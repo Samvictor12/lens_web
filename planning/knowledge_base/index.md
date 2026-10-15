@@ -40,4 +40,5 @@
 | KB-033 | DC Customer Card layout (84×55) | req-dc-customer-card-layout |
 | KB-034 | DC Customer Barcode layout (card-like) | req-dispatch-barcode-card-design |
 | KB-035 | Progressive R/L in Initialize Stock and Stock Summary | req-progressive-init-stock-eyes |
+| KB-036 | Customer and vendor ledger Excel/PDF export | PRD-4.17, DD-2.1, req-032 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |

@@ -105,10 +105,10 @@ To prevent race conditions and inventory mismatches:
 ## DD-2.1 Financial accounting surfaces
 
 Primary UI paths:
-- **Billing and invoicing (shipped 2026-08-27; PRD-4.16 2026-09-16):** `src/pages/Accounting/BillingAndInvoicing/` → `/accounts/billing-and-invoicing`; tab-aware header CTAs (Awaiting→Create Invoice, Invoices→Record Payment, Credit Notes→New Credit Note); Record Payment in-page dialog; legacy `/record-payment` redirects to hub. Stats `draftedInvoiceCount`; outstanding optional `status`; Collection tab Target/Actual/Balance table.
+- **Billing and invoicing (shipped 2026-08-27; PRD-4.16 2026-09-16; Customer Ledger export PRD-4.17 2026-10-03):** `src/pages/Accounting/BillingAndInvoicing/` → `/accounts/billing-and-invoicing`; tab-aware header CTAs (Awaiting→Create Invoice, Invoices→Record Payment, Credit Notes→New Credit Note); Record Payment in-page dialog; legacy `/record-payment` redirects to hub. Stats `draftedInvoiceCount`; outstanding optional `status`; Collection tab Target/Actual/Balance table. Customer Ledger tab: `exportLedgerStatementExcel` / `exportLedgerStatementPdf` in `reportExport.jsx` after Generate (no export API).
 - Legacy redirects: `/billing`, `/accounts/customer-payments` → merged workspace
 - Income: `src/pages/Accounting/Income/` → `/accounts/income` (nav label **Income and loans**; Loan via category filter)
-- **Vendor & payments (shipped 2026-08-30):** `src/pages/Accounting/VendorPayments/` → `/accounts/vendor-payments`; Record Payment in-page dialog (header on Vendor Bills tab); legacy `/record-payment` redirects to hub; nav **Vendor & payments**
+- **Vendor & payments (shipped 2026-08-30; Vendor Ledger export PRD-4.17 2026-10-03):** `src/pages/Accounting/VendorPayments/` → `/accounts/vendor-payments`; Record Payment in-page dialog (header on Vendor Bills tab); legacy `/record-payment` redirects to hub; nav **Vendor & payments**. Vendor Ledger tab: same client-side Excel/PDF export helpers as Customer Ledger.
 - Expenses: `src/pages/Accounting/Expenses/` → `/accounts/expenses` (non-vendor overhead only)
 - **Finance Dashboard (shipped 2026-08-31; PRD-4.15 2026-09-14; KPI bind + local dates + Row-1 month-start 2026-09-15):** `src/pages/Accounting/FinanceDashboard/` → `/accounts/finance-dashboard`. Row-1 `today.*` = calendar month start → asOf EOD (`monthStart`); labels Sales/Collection/Purchases/Expenses. FY trend still Apr–Mar. Row-2 `position.*` snapshots. Bind via `unwrapDashboardPayload`.
 - Financial Reports: `/accounts/reports` redirects to Finance Dashboard

@@ -2,8 +2,22 @@ import { apiClient } from './apiClient';
 
 const API_BASE = import.meta.env.VITE_WEB_API_URL || 'http://localhost:5001/api';
 const PROACTIVE_SKEW_MS = 60 * 1000;
+const PROACTIVE_RETRY_MS = 30 * 1000;
 
 let proactiveTimer = null;
+
+class RefreshAuthError extends Error {
+  constructor(message, { fatal = false, status } = {}) {
+    super(message);
+    this.name = 'RefreshAuthError';
+    this.fatal = fatal;
+    this.status = status;
+  }
+}
+
+function isFatalRefreshFailure(status) {
+  return status === 401 || status === 403;
+}
 
 function clearLocalAuth() {
   localStorage.removeItem('lens_management_token');
@@ -62,7 +76,7 @@ function decodeJwtExpMs(token) {
 async function silentRefreshViaFetch() {
   const refreshToken = localStorage.getItem('lens_management_refresh_token');
   if (!refreshToken) {
-    throw new Error('No refresh token available');
+    throw new RefreshAuthError('No refresh token available', { fatal: true });
   }
 
   const res = await fetch(`${API_BASE}/auth/refresh`, {
@@ -77,7 +91,10 @@ async function silentRefreshViaFetch() {
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok || !data.success || !data.data?.accessToken) {
-    throw new Error(data.message || 'Token refresh failed');
+    throw new RefreshAuthError(data.message || 'Token refresh failed', {
+      fatal: isFatalRefreshFailure(res.status),
+      status: res.status,
+    });
   }
 
   localStorage.setItem('lens_management_token', data.data.accessToken);
@@ -104,8 +121,16 @@ function scheduleProactiveRefresh() {
     try {
       await silentRefreshViaFetch();
       scheduleProactiveRefresh();
-    } catch (_) {
-      await forceLogout();
+    } catch (err) {
+      const fatal =
+        err instanceof RefreshAuthError
+          ? err.fatal
+          : false;
+      if (fatal) {
+        await forceLogout();
+        return;
+      }
+      proactiveTimer = setTimeout(() => scheduleProactiveRefresh(), PROACTIVE_RETRY_MS);
     }
   }, delay);
 }

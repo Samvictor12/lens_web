@@ -2,23 +2,24 @@
 v: 1
 modules: [accounting, billing, sales, crm, inventory, procurement, quality, admin]
 requirements:
-  - {id: PRD-4.1, title: "Billing and invoicing merge", status: shipped, module: accounting, line: 45, end: 62, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
-  - {id: PRD-4.2, title: "Income and loans workspace", status: shipped, module: accounting, line: 63, end: 73, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
-  - {id: PRD-4.3, title: "Customer 360 view", status: shipped, module: accounting, line: 74, end: 84, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.3]}
-  - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 85, end: 99, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
-  - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 100, end: 112, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
-  - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 113, end: 126, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
-  - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 161, end: 168, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
-  - {id: PRD-4.8, title: "Inventory Audit and dashboard overhaul", status: shipped, module: inventory, line: 169, end: 181, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.9, title: "Inventory unit-cost transaction ledger", status: shipped, module: inventory, line: 127, end: 138, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.10, title: "Document-dated GL and sale inventory credit", status: shipped, module: accounting, line: 139, end: 149, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
-  - {id: PRD-4.11, title: "Capital Loans COA and expense dates", status: shipped, module: accounting, line: 150, end: 160, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
-  - {id: PRD-4.12, title: "Inventory dashboard KPI and chart corrections", status: shipped, module: inventory, line: 182, end: 192, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.13, title: "Inventory dashboard layout and navigation polish", status: shipped, module: inventory, line: 193, end: 202, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.14, title: "Inventory tray transfer and cycle-count audit", status: shipped, module: inventory, line: 203, end: 210, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.15, title: "Finance dashboard collection report and statutory reports", status: shipped, module: accounting, line: 211, end: 222, tsd: [TSD-1.1], dd: [DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.4]}
-  - {id: PRD-4.16, title: "Billing KPI draft count, invoice status filter, collection target list", status: shipped, module: accounting, line: 223, end: 233, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [], fd: [FD-2.1]}
-  - {id: PRD-5.1, title: "Authentication session continuity", status: shipped, module: admin, line: 234, end: 239, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: []}
+  - {id: PRD-4.1, title: "Billing and invoicing merge", status: shipped, module: accounting, line: 46, end: 63, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
+  - {id: PRD-4.2, title: "Income and loans workspace", status: shipped, module: accounting, line: 64, end: 74, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
+  - {id: PRD-4.3, title: "Customer 360 view", status: shipped, module: accounting, line: 75, end: 85, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.3]}
+  - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 86, end: 100, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
+  - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 101, end: 113, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
+  - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 114, end: 127, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
+  - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 162, end: 169, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
+  - {id: PRD-4.8, title: "Inventory Audit and dashboard overhaul", status: shipped, module: inventory, line: 170, end: 182, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.9, title: "Inventory unit-cost transaction ledger", status: shipped, module: inventory, line: 128, end: 139, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.10, title: "Document-dated GL and sale inventory credit", status: shipped, module: accounting, line: 140, end: 150, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
+  - {id: PRD-4.11, title: "Capital Loans COA and expense dates", status: shipped, module: accounting, line: 151, end: 161, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
+  - {id: PRD-4.12, title: "Inventory dashboard KPI and chart corrections", status: shipped, module: inventory, line: 183, end: 193, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.13, title: "Inventory dashboard layout and navigation polish", status: shipped, module: inventory, line: 194, end: 203, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.14, title: "Inventory tray transfer and cycle-count audit", status: shipped, module: inventory, line: 204, end: 211, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.15, title: "Finance dashboard collection report and statutory reports", status: shipped, module: accounting, line: 212, end: 223, tsd: [TSD-1.1], dd: [DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.4]}
+  - {id: PRD-4.16, title: "Billing KPI draft count, invoice status filter, collection target list", status: shipped, module: accounting, line: 224, end: 234, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [], fd: [FD-2.1]}
+  - {id: PRD-5.1, title: "Authentication session continuity", status: shipped, module: admin, line: 235, end: 239, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: []}
+  - {id: PRD-4.17, title: "Customer and vendor ledger report export", status: shipped, module: accounting, line: 241, end: 252, tsd: [], dd: [DD-2.1], sd: [SD-1.1], fd: [], note: "req-032"}
 ---
 
 # Project Requirements Document
@@ -236,6 +237,19 @@ On `/accounts/billing-and-invoicing`: Drafted Invoice count KPI; Invoices-tab St
 **Status:** shipped (`req-001`, 2026-09-06).
 
 Operators stay signed in for the configured access + refresh TTL while they are using the app. A login on another browser or machine does not instantly evict an existing valid session or present it as a session timeout. Session-expired UI is reserved for a truly expired or revoked token on that device. One `RefreshToken` row per device (`User.refreshTokens` 1:n).
+
+## PRD-4.17 Customer and vendor ledger report export
+
+**Status:** shipped (`req-032`, 2026-10-03). Extends PRD-4.1 (Customer Ledger) and PRD-4.4 (Vendor Ledger).
+
+After Generate on the Customer Ledger tab (`/accounts/billing-and-invoicing`) and the Vendor Ledger tab (Vendor and expenses), operators can download the generated ledger statement as Excel and as PDF. Export uses the statement already on screen (party, date range, opening, closing, and line rows). No new API.
+
+### Acceptance
+- Customer Ledger shows Export Excel and Export PDF, enabled only after a statement is generated.
+- Vendor Ledger shows the same two actions with the same enablement rule.
+- Both files include party name, from/to dates, opening balance, closing balance, and each entry: date, transaction number, reference, narration, debit, credit, running balance.
+- When a row has an invoice/document breakdown or advance, that detail is included in the export.
+- Amounts match the on-screen statement for the same Generate result.
 
 ## Shipped index (legacy)
 

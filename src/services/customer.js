@@ -72,7 +72,11 @@ const mapFromBackend = (backendData) => {
     createdAt: backendData.createdAt,
     updatedAt: backendData.updatedAt,
     ledgerCode: backendData.ledger?.ledgerCode || null,
-    ledgerBalance: backendData.ledger?.currentBalance ?? null,
+    // Operational receivable (matches cleared invoices); GL currentBalance can lag when paying from advance.
+    ledgerBalance:
+      backendData.outstanding_credit != null
+        ? backendData.outstanding_credit
+        : backendData.ledger?.currentBalance ?? null,
   };
 };
 

@@ -10,6 +10,10 @@ function escapeXml(value) {
     .replace(/"/g, "&quot;");
 }
 
+function escapeHtml(value) {
+  return escapeXml(value);
+}
+
 function cellXml(value) {
   if (typeof value === "number" && Number.isFinite(value)) {
     return `<Cell><Data ss:Type="Number">${value}</Data></Cell>`;
@@ -64,9 +68,111 @@ export function ReportExportButtons({ disabled, onExcel, onPdf }) {
 }
 
 export function tableHtml(headers, rows, title) {
-  const head = headers.map((h) => `<th>${h}</th>`).join("");
+  const head = headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
   const body = (rows || [])
-    .map((r) => `<tr>${r.map((c) => `<td>${c ?? ""}</td>`).join("")}</tr>`)
+    .map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join("")}</tr>`)
     .join("");
-  return `<h1>${title}</h1><table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${headers.length}">No data</td></tr>`}</tbody></table>`;
+  return `<h1>${escapeHtml(title)}</h1><table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${headers.length}">No data</td></tr>`}</tbody></table>`;
+}
+
+export function excelNum(n) {
+  const v = parseFloat(n);
+  return Number.isFinite(v) ? v : 0;
+}
+
+function ledgerFmtDate(d) {
+  if (!d) return "";
+  return new Date(d).toLocaleDateString("en-IN");
+}
+
+function ledgerFmtDisplay(n) {
+  return `₹${parseFloat(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
+}
+
+function ledgerBreakdownLine(breakdown) {
+  if (!breakdown) return "";
+  const parts = (breakdown.items || []).map(
+    (it) => `${it.invoiceNo || it.documentNo}: ${ledgerFmtDisplay(it.amount)}`
+  );
+  if (parseFloat(breakdown.advanceAmount || 0) > 0) {
+    parts.push(`Advance ${ledgerFmtDisplay(breakdown.advanceAmount)}`);
+  }
+  return parts.join(" · ");
+}
+
+const LEDGER_HEADERS = ["Date", "Txn No", "Ref", "Narration", "Debit", "Credit", "Balance"];
+
+function ledgerEntryExcelRows(entries) {
+  const rows = [];
+  for (const e of entries || []) {
+    rows.push([
+      ledgerFmtDate(e.date),
+      e.transactionNumber,
+      e.referenceNumber || "",
+      e.narration,
+      excelNum(e.debit),
+      excelNum(e.credit),
+      excelNum(e.balance),
+    ]);
+    const detail = ledgerBreakdownLine(e.breakdown);
+    if (detail) {
+      rows.push(["", "", "", detail, "", "", ""]);
+    }
+  }
+  return rows;
+}
+
+function ledgerEntryPdfRows(entries) {
+  const rows = [];
+  for (const e of entries || []) {
+    rows.push([
+      ledgerFmtDate(e.date),
+      e.transactionNumber,
+      e.referenceNumber || "",
+      e.narration,
+      parseFloat(e.debit) > 0 ? ledgerFmtDisplay(e.debit) : "",
+      parseFloat(e.credit) > 0 ? ledgerFmtDisplay(e.credit) : "",
+      ledgerFmtDisplay(e.balance),
+    ]);
+    const detail = ledgerBreakdownLine(e.breakdown);
+    if (detail) {
+      rows.push(["", "", "", detail, "", "", ""]);
+    }
+  }
+  return rows;
+}
+
+/** Excel/PDF export for in-memory ledger statement (Customer/Vendor ledger tabs). */
+export function exportLedgerStatementExcel({
+  filenamePrefix,
+  sheetName,
+  reportTitle,
+  partyName,
+  from,
+  to,
+  data,
+}) {
+  const meta = [
+    [reportTitle],
+    [partyName],
+    [`From: ${from || "—"}`, `To: ${to || "—"}`],
+    ["Opening balance", excelNum(data.openingBalance)],
+    ["Closing balance", excelNum(data.closingBalance)],
+    [],
+  ];
+  downloadExcel({
+    filename: `${filenamePrefix}_${from}_${to}`,
+    sheetName,
+    headers: LEDGER_HEADERS,
+    rows: [...meta, ...ledgerEntryExcelRows(data.entries)],
+  });
+}
+
+export function exportLedgerStatementPdf({ reportTitle, partyName, from, to, data }) {
+  if (!data) return;
+  const meta = `<p><strong>Party:</strong> ${escapeHtml(partyName || "—")}</p>
+<p><strong>Period:</strong> ${escapeHtml(from || "—")} to ${escapeHtml(to || "—")}</p>
+<p><strong>Opening:</strong> ${escapeHtml(ledgerFmtDisplay(data.openingBalance))} &nbsp; <strong>Closing:</strong> ${escapeHtml(ledgerFmtDisplay(data.closingBalance))}</p>`;
+  const tablePart = tableHtml(LEDGER_HEADERS, ledgerEntryPdfRows(data.entries), reportTitle);
+  exportPdf(reportTitle, meta + tablePart);
 }

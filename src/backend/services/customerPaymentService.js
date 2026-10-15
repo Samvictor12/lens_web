@@ -1,6 +1,11 @@
 import prisma from '../config/prisma.js';
 import { APIError } from '../middleware/errorHandler.js';
-import { generateReceiptNumber, postCustomerPaymentReceipt, postReversingTransaction } from './accountingService.js';
+import {
+  generateReceiptNumber,
+  postCustomerPaymentReceipt,
+  postCustomerAdvanceApplied,
+  postReversingTransaction,
+} from './accountingService.js';
 import { distributePayment } from '../utils/paymentAllocation.js';
 
 function round2(n) {
@@ -479,6 +484,20 @@ export class CustomerPaymentService {
         }, userId);
       }
 
+      if (applyPrior > 0) {
+        await postCustomerAdvanceApplied(
+          tx,
+          {
+            voucherId: voucher.id,
+            receiptNumber,
+            amount: applyPrior,
+            customer,
+            transactionDate: voucher.paymentDate,
+          },
+          userId
+        );
+      }
+
       return voucher;
     });
   }
@@ -514,16 +533,15 @@ export class CustomerPaymentService {
       throw new APIError('Receipt already cancelled', 400, 'ALREADY_CANCELLED');
     }
 
-    const originalTxn = await prisma.financialTransaction.findFirst({
+    const originalTxns = await prisma.financialTransaction.findMany({
       where: {
-        transactionType: 'RECEIPT',
         referenceType: 'RECEIPT',
         referenceId: voucherId,
         isPosted: true,
       },
       orderBy: { createdAt: 'asc' },
     });
-    if (originalTxn?.isReconciled) {
+    if (originalTxns.some((t) => t.isReconciled)) {
       throw new APIError(
         'Payment is bank-reconciled and cannot be cancelled',
         400,
@@ -537,10 +555,11 @@ export class CustomerPaymentService {
     );
 
     return prisma.$transaction(async (tx) => {
-      if (originalTxn) {
+      for (const txn of originalTxns) {
+        if (txn.description?.startsWith('REVERSAL of ')) continue;
         await postReversingTransaction(
           tx,
-          originalTxn.id,
+          txn.id,
           userId,
           `Cancel receipt ${voucher.receiptNumber}`
         );
