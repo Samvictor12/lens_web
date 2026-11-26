@@ -190,6 +190,32 @@ export function aggregateSpecSales(txns = []) {
   return bySpec;
 }
 
+/** Aggregate OUTWARD_SALE rows by lens_id only (RX product grain). Omits sph, cyl, and add. */
+export function aggregateProductSales(txns = []) {
+  const byProduct = {};
+  for (const txn of txns) {
+    const item = txn.inventoryItem;
+    const lensId = item?.lens_id;
+    if (!lensId) continue;
+    if (!byProduct[lensId]) {
+      byProduct[lensId] = {
+        lens_id: lensId,
+        lens_name: item.lensProduct?.lens_name ?? `Lens #${lensId}`,
+        product_code: item.lensProduct?.product_code ?? "",
+        unitsSold: 0,
+      };
+    }
+    byProduct[lensId].unitsSold += Math.abs(Number(txn.quantity) || 0);
+  }
+  return byProduct;
+}
+
+/** RX → one row per lens_id. STOCK, null, and unknown godownType stay spec grain. */
+export function aggregateSellingGrain(txns = [], godownType) {
+  if (normalizeGodownType(godownType) === "RX") return aggregateProductSales(txns);
+  return aggregateSpecSales(txns);
+}
+
 /** Top high→low; Low low→high among specs with sales. Bar % denom = sum of that list of 10. */
 export function rankTopLowSelling(bySpec, limit = 10) {
   const withSales = Object.values(bySpec).filter((row) => (row.unitsSold || 0) > 0);
@@ -3747,8 +3773,8 @@ export class InventoryService {
   }
 
   /**
-   * Top 10 and Low 10 selling specs by OUTWARD_SALE volume.
-   * Grain: lens_id + coalescePower(sph, cyl, add).
+   * Top 10 and Low 10 selling rows by OUTWARD_SALE volume.
+   * RX: one row per lens_id (no sph/cyl/add). STOCK and any other godown: spec grain.
    * @param {Object} params - { days: 30 | 60 | 90, godownType }
    */
   async getTopLowSellingProducts({ days = 30, godownType } = {}) {
@@ -3784,8 +3810,8 @@ export class InventoryService {
         },
       });
 
-      const bySpec = aggregateSpecSales(txns);
-      const { top10, low10 } = rankTopLowSelling(bySpec, 10);
+      const byGrain = aggregateSellingGrain(txns, godownType);
+      const { top10, low10 } = rankTopLowSelling(byGrain, 10);
 
       return { top10, low10, days: parsedDays };
     } catch (error) {

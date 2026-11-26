@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getSpecAlerts } from "@/services/inventory";
 import {
   buildBulkSelectionFromSpecs,
@@ -44,6 +45,7 @@ export default function InventoryAlertList({
   const [pagination, setPagination] = useState({ page: 1, limit, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState(() => new Set());
+  const [productFilter, setProductFilter] = useState("all");
 
   const canSelect = alertType === "low" || alertType === "out";
 
@@ -88,6 +90,7 @@ export default function InventoryAlertList({
   useEffect(() => {
     setPage(1);
     setSelectedKeys(new Set());
+    setProductFilter("all");
   }, [alertType, godownType, lens_id]);
 
   useEffect(() => {
@@ -96,6 +99,25 @@ export default function InventoryAlertList({
 
   const badge = TYPE_BADGE[alertType] || TYPE_BADGE.low;
   const groups = useMemo(() => groupSpecAlertsByProduct(rows), [rows]);
+  const showProductFilter = alertType === "out" && rows.length > 0;
+  const visibleGroups = useMemo(() => {
+    if (alertType !== "out" || productFilter === "all") return groups;
+    return groups.filter((group) => String(group.lens_id) === productFilter);
+  }, [alertType, groups, productFilter]);
+
+  useEffect(() => {
+    if (productFilter === "all") return;
+    const stillLoaded = groups.some((group) => String(group.lens_id) === productFilter);
+    if (!stillLoaded) {
+      setProductFilter("all");
+      setSelectedKeys(new Set());
+    }
+  }, [groups, productFilter]);
+
+  const onProductFilterChange = (value) => {
+    setProductFilter(value);
+    setSelectedKeys(new Set());
+  };
 
   const selectedRows = useMemo(
     () => rows.filter((row) => selectedKeys.has(specAlertRowKey(row))),
@@ -163,8 +185,24 @@ export default function InventoryAlertList({
         ) : rows.length === 0 ? (
           <p className="text-sm text-muted-foreground py-4 text-center">No alerts</p>
         ) : (
-          <div className="space-y-2 max-h-80 overflow-y-auto">
-            {groups.map((group) => {
+          <div className="space-y-2">
+            {showProductFilter && (
+              <Select value={productFilter} onValueChange={onProductFilterChange}>
+                <SelectTrigger className="h-8 text-xs" aria-label="Product">
+                  <SelectValue placeholder="All products" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All products</SelectItem>
+                  {groups.map((group) => (
+                    <SelectItem key={group.lens_id} value={String(group.lens_id)}>
+                      {group.lens_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <div className="space-y-2 max-h-80 overflow-y-auto">
+            {visibleGroups.map((group) => {
               const productState = productGroupSelectState(selectedKeys, group.specs);
               return (
                 <div key={group.lens_id} className="rounded-md border">
@@ -223,6 +261,7 @@ export default function InventoryAlertList({
                 </div>
               );
             })}
+            </div>
           </div>
         )}
         {canSelect && (

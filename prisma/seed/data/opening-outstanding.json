@@ -1,7 +1,7 @@
 {
   "_readme": "Copy to opening-outstanding.json. taxableAmount = GST-inclusive total; gstAmount is tax inside that total (not added again).",
   "version": 1,
-  "cutoverDate": "2026-10-01",
+  "cutoverDate": "2026-11-01",
   "options": {
     "dryRun": false,
     "skipGlPosting": false,
@@ -10,235 +10,54 @@
   },
   "customers": [
     {
-      "customerCode": "VIT 001",
-      "customerName": "ABBAS OPTICALS",
+      "customerName": "Praveen Opticals",
       "lines": [
         {
           "bucket": "0_30",
-          "taxableAmount": 69985.91,
+          "taxableAmount": 140,
           "gstAmount": 0,
-          "billDate": "2026-09-01",
-          "dueDate": "2026-09-30",
-          "referenceInvoiceNumbers": [
-            "9242",
-            "9236"
-          ],
-          "migrationKey": "VIT 001|30|2026-10-01"
+          "billDate": "2026-10-01",
+          "dueDate": "2026-10-30",
+          "referenceInvoiceNumbers": [],
+          "migrationKey": "Praveen Opticals|30|2026-11-01"
         },
         {
           "bucket": "31_60",
-          "taxableAmount": 46179.00,
+          "taxableAmount": 630,
           "gstAmount": 0,
-          "billDate": "2026-08-01",
-          "dueDate": "2026-08-30",
-          "referenceInvoiceNumbers": [
-            "9189"
-          ],
-          "migrationKey": "VIT 001|60|2026-10-01"
+          "billDate": "2026-09-01",
+          "dueDate": "2026-09-30",
+          "referenceInvoiceNumbers": [],
+          "migrationKey": "Praveen Opticals|60|2026-11-01"
         },
         {
-          "bucket": "61_90",
-          "taxableAmount": 49696.00,
+          "bucket": "90+",
+          "taxableAmount": 16450,
           "gstAmount": 0,
           "billDate": "2026-07-01",
           "dueDate": "2026-07-30",
           "referenceInvoiceNumbers": [
-            "9111",
-            "9108"
+            "7850",
+            "7915",
+            "7978"
           ],
-          "migrationKey": "VIT 001|90|2026-10-01"
-        },
-        {
-          "bucket": "90+",
-          "taxableAmount": 178612.65,
-          "gstAmount": 0,
-          "billDate": "2026-06-01",
-          "dueDate": "2026-06-30",
-          "referenceInvoiceNumbers": [
-            "9050",
-            "9039"
-          ],
-          "migrationKey": "VIT 001|90+|2026-10-01"
+          "migrationKey": "Praveen Opticals|90+|2026-11-01"
         }
       ]
     },
     {
-      "customerCode": "VIT-005",
-      "customerName": "Specskare",
+      "customerName": "Vizyon Eye carer",
       "lines": [
         {
           "bucket": "0_30",
-          "taxableAmount": 4273.23,
+          "taxableAmount": 5515.64,
           "gstAmount": 0,
-          "billDate": "2026-09-01",
-          "dueDate": "2026-09-30",
+          "billDate": "2026-10-01",
+          "dueDate": "2026-10-30",
           "referenceInvoiceNumbers": [
-            "9266"
+            "9349"
           ],
-          "migrationKey": "VIT-005|30|2026-10-01"
-        },
-        {
-          "bucket": "31_60",
-          "taxableAmount": 10234.00,
-          "gstAmount": 0,
-          "billDate": "2026-08-01",
-          "dueDate": "2026-08-30",
-          "referenceInvoiceNumbers": [
-            "9184"
-          ],
-          "migrationKey": "VIT-005|60|2026-10-01"
-        },
-        {
-          "bucket": "61_90",
-          "taxableAmount": 13767.00,
-          "gstAmount": 0,
-          "billDate": "2026-07-01",
-          "dueDate": "2026-07-30",
-          "referenceInvoiceNumbers": [
-            "9129"
-          ],
-          "migrationKey": "VIT-005|90|2026-10-01"
-        },
-        {
-          "bucket": "90+",
-          "taxableAmount": 21636.99,
-          "gstAmount": 0,
-          "billDate": "2026-06-01",
-          "dueDate": "2026-06-30",
-          "referenceInvoiceNumbers": [
-            "9068",
-            "9004",
-            "8941"
-          ],
-          "migrationKey": "VIT-005|90+|2026-10-01"
-        }
-      ]
-    },
-    {
-      "customerCode": "VIT-002",
-      "customerName": "American Eye Care Centre",
-      "lines": [
-        {
-          "bucket": "0_30",
-          "taxableAmount": 40139.40,
-          "gstAmount": 0,
-          "billDate": "2026-09-01",
-          "dueDate": "2026-09-30",
-          "referenceInvoiceNumbers": [
-            "9243"
-          ],
-          "migrationKey": "VIT-002|30|2026-10-01"
-        },
-        {
-          "bucket": "31_60",
-          "taxableAmount": 37137.00,
-          "gstAmount": 0,
-          "billDate": "2026-08-01",
-          "dueDate": "2026-08-30",
-          "referenceInvoiceNumbers": [
-            "9113"
-          ],
-          "migrationKey": "VIT-002|60|2026-10-01"
-        },
-        {
-          "bucket": "61_90",
-          "taxableAmount": 41640.00,
-          "gstAmount": 0,
-          "billDate": "2026-07-01",
-          "dueDate": "2026-07-30",
-          "referenceInvoiceNumbers": [
-            "9113"
-          ],
-          "migrationKey": "VIT-002|90|2026-10-01"
-        },
-        {
-          "bucket": "90+",
-          "taxableAmount": 51851.62,
-          "gstAmount": 0,
-          "billDate": "2026-06-01",
-          "dueDate": "2026-06-30",
-          "referenceInvoiceNumbers": [
-            "9052"
-          ],
-          "migrationKey": "VIT-002|90+|2026-10-01"
-        }
-      ]
-    },
-    {
-      "customerCode": "VIT-006",
-      "customerName": "FAA OPTICALS",
-      "lines": [
-        {
-          "bucket": "0_30",
-          "taxableAmount": 1091.50,
-          "gstAmount": 0,
-          "billDate": "2026-09-01",
-          "dueDate": "2026-09-30",
-          "referenceInvoiceNumbers": [
-            "9173"
-          ],
-          "migrationKey": "VIT-006|30|2026-10-01"
-        },
-        {
-          "bucket": "90+",
-          "taxableAmount": 33000.50,
-          "gstAmount": 0,
-          "billDate": "2026-06-01",
-          "dueDate": "2026-06-30",
-          "referenceInvoiceNumbers": [
-            "9052"
-          ],
-          "migrationKey": "VIT-006|90+|2026-10-01"
-        }
-      ]
-    },
-    {
-      "customerCode": "VIT-003",
-      "customerName": "Vision Xperts Eye Hospital",
-      "lines": [
-        {
-          "bucket": "0_30",
-          "taxableAmount": 67438.41,
-          "gstAmount": 0,
-          "billDate": "2026-09-01",
-          "dueDate": "2026-09-30",
-          "referenceInvoiceNumbers": [
-            "9275","9274","9231"
-          ],
-          "migrationKey": "VIT-003|30|2026-10-01"
-        },
-        {
-          "bucket": "31_60",
-          "taxableAmount": 32636.00,
-          "gstAmount": 0,
-          "billDate": "2026-08-01",
-          "dueDate": "2026-08-30",
-          "referenceInvoiceNumbers": [
-            "9186"
-          ],
-          "migrationKey": "VIT-003|60|2026-10-01"
-        },
-        {
-          "bucket": "61_90",
-          "taxableAmount": 41360.00,
-          "gstAmount": 0,
-          "billDate": "2026-07-01",
-          "dueDate": "2026-07-30",
-          "referenceInvoiceNumbers": [
-            "9186"
-          ],
-          "migrationKey": "VIT-003|90|2026-10-01"
-        },
-        {
-          "bucket": "90+",
-          "taxableAmount": 210753.66,
-          "gstAmount": 0,
-          "billDate": "2026-06-01",
-          "dueDate": "2026-06-30",
-          "referenceInvoiceNumbers": [
-            "9139","9106","9078","9077","9014","9013","8924","8914","8896","8895"
-          ],
-          "migrationKey": "VIT-003|90+|2026-10-01"
+          "migrationKey": "Vizyon Eye carer|30|2026-11-01"
         }
       ]
     }

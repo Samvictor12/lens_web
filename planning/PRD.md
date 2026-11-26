@@ -2,24 +2,26 @@
 v: 1
 modules: [accounting, billing, sales, crm, inventory, procurement, quality, admin]
 requirements:
-  - {id: PRD-4.1, title: "Billing and invoicing merge", status: shipped, module: accounting, line: 46, end: 63, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
-  - {id: PRD-4.2, title: "Income and loans workspace", status: shipped, module: accounting, line: 64, end: 74, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
-  - {id: PRD-4.3, title: "Customer 360 view", status: shipped, module: accounting, line: 75, end: 85, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.3]}
-  - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 86, end: 100, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
-  - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 101, end: 113, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
-  - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 114, end: 127, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
-  - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 162, end: 169, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
-  - {id: PRD-4.8, title: "Inventory Audit and dashboard overhaul", status: shipped, module: inventory, line: 170, end: 182, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.9, title: "Inventory unit-cost transaction ledger", status: shipped, module: inventory, line: 128, end: 139, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.10, title: "Document-dated GL and sale inventory credit", status: shipped, module: accounting, line: 140, end: 150, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
-  - {id: PRD-4.11, title: "Capital Loans COA and expense dates", status: shipped, module: accounting, line: 151, end: 161, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
-  - {id: PRD-4.12, title: "Inventory dashboard KPI and chart corrections", status: shipped, module: inventory, line: 183, end: 193, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.13, title: "Inventory dashboard layout and navigation polish", status: shipped, module: inventory, line: 194, end: 203, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.14, title: "Inventory tray transfer and cycle-count audit", status: shipped, module: inventory, line: 204, end: 211, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.15, title: "Finance dashboard collection report and statutory reports", status: shipped, module: accounting, line: 212, end: 223, tsd: [TSD-1.1], dd: [DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.4]}
-  - {id: PRD-4.16, title: "Billing KPI draft count, invoice status filter, collection target list", status: shipped, module: accounting, line: 224, end: 234, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [], fd: [FD-2.1]}
-  - {id: PRD-5.1, title: "Authentication session continuity", status: shipped, module: admin, line: 235, end: 239, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: []}
-  - {id: PRD-4.17, title: "Customer and vendor ledger report export", status: shipped, module: accounting, line: 241, end: 252, tsd: [], dd: [DD-2.1], sd: [SD-1.1], fd: [], note: "req-032"}
+  - {id: PRD-4.1, title: "Billing and invoicing merge", status: shipped, module: accounting, line: 48, end: 65, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
+  - {id: PRD-4.2, title: "Income and loans workspace", status: shipped, module: accounting, line: 66, end: 76, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
+  - {id: PRD-4.3, title: "Customer 360 view", status: shipped, module: accounting, line: 77, end: 87, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.3]}
+  - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 88, end: 102, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
+  - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 103, end: 115, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
+  - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 116, end: 129, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
+  - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 164, end: 171, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
+  - {id: PRD-4.8, title: "Inventory Audit and dashboard overhaul", status: shipped, module: inventory, line: 172, end: 184, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.9, title: "Inventory unit-cost transaction ledger", status: shipped, module: inventory, line: 130, end: 141, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.10, title: "Document-dated GL and sale inventory credit", status: shipped, module: accounting, line: 142, end: 152, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
+  - {id: PRD-4.11, title: "Capital Loans COA and expense dates", status: shipped, module: accounting, line: 153, end: 163, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
+  - {id: PRD-4.12, title: "Inventory dashboard KPI and chart corrections", status: shipped, module: inventory, line: 185, end: 195, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.13, title: "Inventory dashboard layout and navigation polish", status: shipped, module: inventory, line: 196, end: 205, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.14, title: "Inventory tray transfer and cycle-count audit", status: shipped, module: inventory, line: 206, end: 213, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.15, title: "Finance dashboard collection report and statutory reports", status: shipped, module: accounting, line: 214, end: 225, tsd: [TSD-1.1], dd: [DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.4]}
+  - {id: PRD-4.16, title: "Billing KPI draft count, invoice status filter, collection target list", status: shipped, module: accounting, line: 226, end: 236, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [], fd: [FD-2.1]}
+  - {id: PRD-5.1, title: "Authentication session continuity", status: shipped, module: admin, line: 237, end: 241, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: []}
+  - {id: PRD-4.17, title: "Customer and vendor ledger report export", status: shipped, module: accounting, line: 243, end: 254, tsd: [], dd: [DD-2.1], sd: [SD-1.1], fd: [], note: "req-032"}
+  - {id: PRD-4.18, title: "Out stock product filter", status: shipped, module: inventory, line: 256, end: 269, tsd: [], dd: [], sd: [], fd: [FD-2.5], note: "req-033"}
+  - {id: PRD-4.19, title: "RX Godown top and low sellers by product", status: shipped, module: inventory, line: 270, end: 281, tsd: [], dd: [DD-1.1], sd: [], fd: [FD-2.5], note: "req-034"}
 ---
 
 # Project Requirements Document
@@ -250,6 +252,33 @@ After Generate on the Customer Ledger tab (`/accounts/billing-and-invoicing`) an
 - Both files include party name, from/to dates, opening balance, closing balance, and each entry: date, transaction number, reference, narration, debit, credit, running balance.
 - When a row has an invoice/document breakdown or advance, that detail is included in the export.
 - Amounts match the on-screen statement for the same Generate result.
+
+## PRD-4.18 Out stock product filter
+
+**Status:** shipped (`req-033`, 2026-11-25). Extends PRD-4.8 and PRD-4.12.
+
+Dashboard **Out stock** dialog and the Audit tab **Out of Stock** card show a product dropdown above the spec list. Options are **All products** and each product that has at least one out-of-stock spec in the active godown. A product shows only that product's specs. The spec list scrolls; the dropdown stays at the top. Low stock and Over stock have no dropdown. Raise PO is unchanged. The filter uses specs already loaded. No API change.
+
+### Acceptance
+- Out stock dialog shows a product dropdown above the spec list.
+- Dropdown options are All products and each product with an out-of-stock spec in the current godown.
+- Selecting a product hides other products; All products shows every out-of-stock spec.
+- The spec list scrolls; the dropdown remains at the top.
+- Raise PO still uses the visible selected specs of one product.
+- Low stock and Over stock dialogs and cards have no product dropdown.
+
+## PRD-4.19 RX Godown top and low sellers by product
+
+**Status:** shipped (`req-034`, 2026-11-25). Extends PRD-4.12.
+
+On the Inventory dashboard for RX Godown, Top 10 and Low 10 rank and display products only. Each row is a product (name, and product code when present) with units sold summed across that product's specs in the selected window. SPH, CYL, and ADD are not shown. Stock Godown is unchanged: still ranked and shown by product plus SPH/CYL/ADD.
+
+### Acceptance
+- RX Godown Top 10 and Low 10 show the product only — no SPH, CYL, or ADD.
+- RX units sold are the sum of OUTWARD_SALE quantity for that product in the 30/60/90 day window.
+- RX section titles say products, not specs.
+- Stock Godown still shows product plus SPH/CYL/ADD and ranks by spec.
+- Day window and bar share of the listed 10 stay the same on both godowns.
 
 ## Shipped index (legacy)
 

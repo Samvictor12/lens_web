@@ -149,7 +149,7 @@ function Section({ title, icon: Icon, iconClass, children, actions, fillHeight =
   );
 }
 
-function SellingList({ rows, barClass, emptyLabel, loading }) {
+function SellingList({ rows, barClass, emptyLabel, loading, productGrain = false }) {
   const sum = rows.reduce((s, r) => s + (Number(r.unitsSold) || 0), 0);
   if (loading) {
     return <div className="h-40 flex items-center justify-center text-sm text-muted-foreground">Loading…</div>;
@@ -161,18 +161,27 @@ function SellingList({ rows, barClass, emptyLabel, loading }) {
     <div className="space-y-1.5 max-h-72 overflow-y-auto">
       {rows.map((prod, idx) => {
         const pct = sum > 0 ? Math.round(((Number(prod.unitsSold) || 0) / sum) * 100) : 0;
+        const rowKey = productGrain
+          ? String(prod.lens_id)
+          : `${prod.lens_id}-${prod.sph}-${prod.cyl}-${prod.add}`;
         return (
           <div
-            key={`${prod.lens_id}-${prod.sph}-${prod.cyl}-${prod.add}`}
+            key={rowKey}
             className="flex items-center gap-3 text-xs"
           >
             <span className="w-5 text-muted-foreground font-mono text-right shrink-0">{idx + 1}</span>
             <div className="flex-1 min-w-0">
               <p className="font-medium truncate">{prod.lens_name}</p>
-              <p className="text-muted-foreground">
-                SPH {prod.sph} · CYL {prod.cyl} · ADD {prod.add}
-                {prod.product_code ? ` · ${prod.product_code}` : ""}
-              </p>
+              {productGrain ? (
+                prod.product_code ? (
+                  <p className="text-muted-foreground">{prod.product_code}</p>
+                ) : null
+              ) : (
+                <p className="text-muted-foreground">
+                  SPH {prod.sph} · CYL {prod.cyl} · ADD {prod.add}
+                  {prod.product_code ? ` · ${prod.product_code}` : ""}
+                </p>
+              )}
               <div className="mt-0.5 w-full bg-muted rounded-full h-1">
                 <div className={cn("h-full rounded-full", barClass)} style={{ width: `${pct}%` }} />
               </div>
@@ -270,6 +279,10 @@ export default function InventoryDashboard({ stats = {}, isLoading = false, onRe
   const openAlert = (alertType, title) => {
     setAlertPopup({ alertType, title });
   };
+
+  const sellingByProduct = String(godownType || "").trim().toUpperCase() === "RX";
+  const topSellingTitle = sellingByProduct ? "Top 10 Selling Products" : "Top 10 Selling Specs";
+  const lowSellingTitle = sellingByProduct ? "Low 10 Selling Products" : "Low 10 Selling Specs";
 
   const daysSelect = (
     <div className="flex items-center gap-2">
@@ -432,21 +445,23 @@ export default function InventoryDashboard({ stats = {}, isLoading = false, onRe
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Section title="Top 10 Selling Specs" icon={ArrowUpRight} iconClass="text-green-500" actions={daysSelect}>
+        <Section title={topSellingTitle} icon={ArrowUpRight} iconClass="text-green-500" actions={daysSelect}>
           <SellingList
             rows={topLowData.top10 || []}
             barClass="bg-green-500"
             emptyLabel="No sales data for this period"
             loading={topLowLoading}
+            productGrain={sellingByProduct}
           />
         </Section>
 
-        <Section title="Low 10 Selling Specs" icon={ArrowDownRight} iconClass="text-red-500" actions={daysSelect}>
+        <Section title={lowSellingTitle} icon={ArrowDownRight} iconClass="text-red-500" actions={daysSelect}>
           <SellingList
             rows={topLowData.low10 || []}
             barClass="bg-red-400"
             emptyLabel="No sales data for this period"
             loading={topLowLoading}
+            productGrain={sellingByProduct}
           />
         </Section>
       </div>
