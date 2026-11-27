@@ -8,6 +8,8 @@ export const DUMMY_PRINT_ORDER = {
   mrdRefNo: "MRD-5562",
   itemRefNo: "21/04",
   customer_name: "Eagle Vision Optical",
+  procurementType: "STOCK",
+  lensType: { id: 1, name: "STOCK" },
   lensIndex: "1.560",
   lensProductName: "ECO SV BLUCUT CLAIRITE",
   rightEye: true,
@@ -41,11 +43,30 @@ export const DUMMY_AUTH_CARD_ORDER = {
   leftDia: "70",
 };
 
+export const BARCODE_LABEL_DIMENSIONS = {
+  Label_50x30: { id: "Label_50x30", label: "50 × 30 mm", widthMm: 50, heightMm: 30, widthDots: 400, heightDots: 240 },
+  Label_60x20: { id: "Label_60x20", label: "60 × 20 mm", widthMm: 60, heightMm: 20, widthDots: 480, heightDots: 160 },
+  Label_60x30: { id: "Label_60x30", label: "60 × 30 mm", widthMm: 60, heightMm: 30, widthDots: 480, heightDots: 240 },
+  Label_75x50: { id: "Label_75x50", label: "75 × 50 mm", widthMm: 75, heightMm: 50, widthDots: 600, heightDots: 400 },
+  // Backward compatibility alias for existing DB records:
+  Label_50x75: { id: "Label_75x50", label: "75 × 50 mm", widthMm: 75, heightMm: 50, widthDots: 600, heightDots: 400 },
+};
+
+export const DEFAULT_BARCODE_LABEL_SIZE = "Label_50x30";
+
+export const JOB_CARD_DIMENSIONS = {
+  Label_50x20: { id: "Label_50x20", label: "50 × 20 mm", widthMm: 50, heightMm: 20, widthDots: 400, heightDots: 160 },
+  Label_50x25: { id: "Label_50x25", label: "50 × 25 mm", widthMm: 50, heightMm: 25, widthDots: 400, heightDots: 200 },
+  Label_25x10: { id: "Label_25x10", label: "25 × 10 mm (Legacy)", widthMm: 25, heightMm: 10, widthDots: 200, heightDots: 80 },
+};
+
+export const DEFAULT_JOB_CARD_SIZE = "Label_50x20";
+
 /** Preview tabs in Settings → Print Service */
 export const PREVIEW_TEMPLATE_TABS = [
   { id: "AUTHENTICITY_CARD", label: "DC Card",   media: "84 × 55 mm" },
-  { id: "BARCODE_LABEL",     label: "Barcode",   media: "75 × 50 mm" },
-  { id: "JOB_CARD",          label: "Job Card",  media: "25 × 10 mm" },
+  { id: "BARCODE_LABEL",     label: "Barcode",   media: "50×30 / 60×20 / 60×30 / 75×50 mm" },
+  { id: "JOB_CARD",          label: "Job Card",  media: "50 × 20 mm" },
   { id: "SALE_ORDER",        label: "Invoice",   media: "A4" },
   { id: "DISPATCH_NOTE",     label: "DC",        media: "A4" },
 ];
@@ -63,21 +84,33 @@ export const PRINT_CONFIG_META = {
   },
   BARCODE_LABEL: {
     label: "DC Customer Barcode",
-    desc: "TSC · 75 × 50 mm (W×H) · R then L · Chrome: headers off, margins none",
+    desc: "TSC · 50×30, 60×20, 60×30, 75×50 mm · R then L · Chrome / EXE",
     usesService: true,
     chromeOnly: false,
     defaultMode: "exe",
-    paperSizes: ["Label_50x75"],
-    defaultPaper: "Label_50x75",
+    paperSizes: ["Label_50x30", "Label_60x20", "Label_60x30", "Label_75x50"],
+    paperSizeLabels: {
+      Label_50x30: "50 × 30 mm",
+      Label_60x20: "60 × 20 mm",
+      Label_60x30: "60 × 30 mm",
+      Label_75x50: "75 × 50 mm",
+      Label_50x75: "75 × 50 mm",
+    },
+    defaultPaper: "Label_50x30",
   },
   JOB_CARD: {
     label: "Job Card",
-    desc: "25 × 10 mm · QR = orderNo",
+    desc: "PSF-KP307 / POS-80 · 50 × 20 mm · Thermal Paper (Auto-Cut) · USB / LAN (Port 9100)",
     usesService: true,
     chromeOnly: false,
     defaultMode: "exe",
-    paperSizes: ["Label_25x10"],
-    defaultPaper: "Label_25x10",
+    paperSizes: ["Label_50x20", "Label_50x25", "Label_25x10"],
+    paperSizeLabels: {
+      Label_50x20: "50 × 20 mm (Recommended)",
+      Label_50x25: "50 × 25 mm",
+      Label_25x10: "25 × 10 mm (Legacy)",
+    },
+    defaultPaper: "Label_50x20",
   },
   SALE_ORDER: {
     label: "Invoice",

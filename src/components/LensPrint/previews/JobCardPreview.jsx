@@ -2,14 +2,19 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 
 /**
- * Job Card — 25 mm × 10 mm
- * Left: QR (orderNo) | Right: SO number, Ref, date (DD-MM-YYYY)
+ * Job Card — 50 mm × 20 mm
+ * Left: QR (orderNo) | Right: SO number, Lens Type, Ref, date (DD-MM-YYYY)
  */
 export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
   const [qr, setQr] = useState(qrProp || null);
   const orderNo = data?.orderNo || "SO-2026-087";
   const ref = data?.customerRefNo && data.customerRefNo !== "-" ? data.customerRefNo : "-";
   const dateStr = data?.orderDateDdMmYyyy || data?.orderDate || "";
+  const lensType =
+    (typeof data?.lensType === "string" && data.lensType !== "-" ? data.lensType : null) ||
+    data?.procurementType ||
+    data?.lensType?.name ||
+    "STOCK";
 
   useEffect(() => {
     if (qrProp) {
@@ -17,7 +22,7 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
       return;
     }
     let cancelled = false;
-    QRCode.toDataURL(orderNo, { width: 120, margin: 0, errorCorrectionLevel: "M" })
+    QRCode.toDataURL(orderNo, { width: 140, margin: 0, errorCorrectionLevel: "M" })
       .then((url) => {
         if (!cancelled) setQr(url);
       })
@@ -33,8 +38,8 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
     <div
       className="bg-white text-black shadow-md border border-gray-400 overflow-hidden select-none"
       style={{
-        width: "25mm",
-        height: "10mm",
+        width: "50mm",
+        height: "20mm",
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "row",
@@ -44,18 +49,18 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
     >
       <div
         style={{
-          width: "9mm",
+          width: "18mm",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          padding: "0.6mm",
+          padding: "1mm",
           flexShrink: 0,
         }}
       >
         {qr ? (
-          <img src={qr} alt="QR" style={{ width: "8mm", height: "8mm" }} />
+          <img src={qr} alt="QR" style={{ width: "16mm", height: "16mm", imageRendering: "pixelated" }} />
         ) : (
-          <div style={{ width: "8mm", height: "8mm", background: "#eee" }} />
+          <div style={{ width: "16mm", height: "16mm", background: "#eee" }} />
         )}
       </div>
       <div
@@ -64,7 +69,7 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
           background: "#333",
           flexShrink: 0,
           alignSelf: "stretch",
-          margin: "0.8mm 0",
+          margin: "1mm 0",
         }}
       />
       <div
@@ -72,19 +77,24 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
           flex: 1,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "center",
-          padding: "0.5mm 1mm",
+          justifyContent: "space-evenly",
+          padding: "1mm 2mm",
           minWidth: 0,
           lineHeight: 1.15,
         }}
       >
-        <div style={{ fontSize: "5.5px", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <div style={{ fontSize: "7.5pt", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {orderNo}
         </div>
-        <div style={{ fontSize: "4.5px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <div style={{ fontSize: "5.5pt", fontWeight: 600, color: "#111", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          Type: {lensType}
+        </div>
+        <div style={{ fontSize: "5pt", color: "#333", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           Ref: {ref}
         </div>
-        <div style={{ fontSize: "4.5px", whiteSpace: "nowrap" }}>{dateStr}</div>
+        <div style={{ fontSize: "5pt", color: "#444", whiteSpace: "nowrap" }}>
+          Date: {dateStr}
+        </div>
       </div>
     </div>
   );

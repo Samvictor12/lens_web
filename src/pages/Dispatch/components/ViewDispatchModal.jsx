@@ -441,7 +441,16 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
                                     })}
                                 </div>
                                 {record.deliverySignature && (
-                                    <div className="mt-2 text-xs text-green-700">✓ Signature captured</div>
+                                    <div className="mt-2.5 flex flex-col gap-1.5">
+                                        <span className="text-xs font-medium text-green-800">Customer Signature:</span>
+                                        <div className="border border-green-200 rounded-md bg-white p-2 inline-block w-fit max-w-[240px]">
+                                            <img
+                                                src={record.deliverySignature}
+                                                alt="Customer Signature"
+                                                className="max-h-16 max-w-full object-contain block"
+                                            />
+                                        </div>
+                                    </div>
                                 )}
                             </div>
                         )}

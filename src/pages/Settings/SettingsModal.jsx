@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { DEFAULT_GST_RATES } from "@/utils/gstRates";
 import { prepareCompanyLogo } from "@/utils/companyLogo";
-import { PRINT_CONFIG_META } from "@/constants/printPreviewFixtures";
+import { PRINT_CONFIG_META, BARCODE_LABEL_DIMENSIONS, JOB_CARD_DIMENSIONS } from "@/constants/printPreviewFixtures";
 import PrintSettingsPreviewPanel, {
   configTypeToPreviewTab,
   previewTabToConfigType,
@@ -692,11 +692,17 @@ const PRINT_SERVICE_DOWNLOAD_URL = "/LensPrintService.zip"; // packaged zip with
 
 function emptyConfig(type) {
   const meta = PRINT_CONFIG_META[type];
+  const isBarcode = type === "BARCODE_LABEL";
+  const isJobCard = type === "JOB_CARD";
+  const defaultPaper = meta?.defaultPaper || "A4";
+  const barcodeDim = isBarcode ? BARCODE_LABEL_DIMENSIONS[defaultPaper] : null;
+  const jobCardDim = isJobCard ? (JOB_CARD_DIMENSIONS[defaultPaper] || JOB_CARD_DIMENSIONS.Label_50x20) : null;
+
   return {
     printer_name: "",
-    paper_size: meta?.defaultPaper || "A4",
-    label_width: type === "BARCODE_LABEL" ? 600 : type === "JOB_CARD" ? 200 : null,
-    label_height: type === "BARCODE_LABEL" ? 400 : type === "JOB_CARD" ? 80 : null,
+    paper_size: defaultPaper,
+    label_width: isBarcode ? (barcodeDim?.widthDots || 400) : isJobCard ? (jobCardDim?.widthDots || 400) : null,
+    label_height: isBarcode ? (barcodeDim?.heightDots || 240) : isJobCard ? (jobCardDim?.heightDots || 160) : null,
     printMode: meta?.chromeOnly ? "chrome" : meta?.defaultMode || "exe",
     extra_config: buildExtra(meta?.chromeOnly ? "chrome" : meta?.defaultMode || "exe"),
   };
@@ -744,11 +750,14 @@ function PrintServiceTab() {
             const printMode = meta.chromeOnly
               ? "chrome"
               : (extra.printMode === "chrome" ? "chrome" : "exe");
+            const savedPaper = c.paper_size || meta.defaultPaper || "";
+            const barcodeDim = type === "BARCODE_LABEL" ? (BARCODE_LABEL_DIMENSIONS[savedPaper] || BARCODE_LABEL_DIMENSIONS.Label_50x30) : null;
+            const jobCardDim = type === "JOB_CARD" ? (JOB_CARD_DIMENSIONS[savedPaper] || JOB_CARD_DIMENSIONS.Label_50x20) : null;
             map[type] = {
               printer_name:  c.printer_name  || "",
-              paper_size:    c.paper_size    || meta.defaultPaper || "",
-              label_width:   c.label_width   ?? (type === "BARCODE_LABEL" ? 600 : type === "JOB_CARD" ? 200 : null),
-              label_height:  c.label_height  ?? (type === "BARCODE_LABEL" ? 400 : type === "JOB_CARD" ? 80 : null),
+              paper_size:    savedPaper,
+              label_width:   c.label_width   ?? (barcodeDim ? barcodeDim.widthDots : jobCardDim ? jobCardDim.widthDots : null),
+              label_height:  c.label_height  ?? (barcodeDim ? barcodeDim.heightDots : jobCardDim ? jobCardDim.heightDots : null),
               printMode,
               extra_config:  buildExtra(printMode),
             };
@@ -821,6 +830,7 @@ function PrintServiceTab() {
       <PrintSettingsPreviewPanel
         activeTemplate={previewTemplate}
         onTemplateChange={handlePreviewTabChange}
+        configs={configs}
       />
 
       {/* ── Service Status ── */}
@@ -963,24 +973,39 @@ function PrintServiceTab() {
 
             <FieldRow label="Printer Name">
               {meta.usesService && serviceStatus && localPrinters.length > 0 ? (
-                <select
-                  value={cfg.printer_name}
-                  onChange={(e) => setField(type, "printer_name", e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <option value="">— Select printer —</option>
-                  {localPrinters.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name} {p.status ? `(${p.status})` : ""}
-                    </option>
-                  ))}
-                </select>
+                <div className="space-y-1.5 w-full">
+                  <select
+                    value={localPrinters.some((p) => p.name === cfg.printer_name) ? cfg.printer_name : cfg.printer_name ? "__custom__" : ""}
+                    onChange={(e) => {
+                      if (e.target.value !== "__custom__") {
+                        setField(type, "printer_name", e.target.value);
+                      }
+                    }}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <option value="">— Select printer —</option>
+                    {localPrinters.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name} {p.status ? `(${p.status})` : ""}
+                      </option>
+                    ))}
+                    <option value="__custom__">Custom Name / Network IP (e.g. 192.168.1.150:9100)</option>
+                  </select>
+                  {(!localPrinters.some((p) => p.name === cfg.printer_name) || cfg.printer_name?.includes(":")) && (
+                    <Input
+                      value={cfg.printer_name}
+                      onChange={(e) => setField(type, "printer_name", e.target.value)}
+                      placeholder="e.g. PSF-KP307 or 192.168.1.150:9100"
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  )}
+                </div>
               ) : (
                 <Input
                   value={cfg.printer_name}
                   onChange={(e) => setField(type, "printer_name", e.target.value)}
-                  placeholder={meta.chromeOnly ? "Optional (Chrome print)" : "Start service to auto-detect printers"}
+                  placeholder={meta.chromeOnly ? "Optional (Chrome print)" : "e.g. PSF-KP307 or 192.168.1.150:9100"}
                   onClick={(e) => e.stopPropagation()}
                 />
               )}
@@ -989,45 +1014,83 @@ function PrintServiceTab() {
             <FieldRow label="Paper / Label Size">
               <select
                 value={cfg.paper_size}
-                onChange={(e) => setField(type, "paper_size", e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setField(type, "paper_size", val);
+                  if (type === "BARCODE_LABEL") {
+                    const dim = BARCODE_LABEL_DIMENSIONS[val];
+                    if (dim) {
+                      setField(type, "label_width", dim.widthDots);
+                      setField(type, "label_height", dim.heightDots);
+                    }
+                  } else if (type === "JOB_CARD") {
+                    const dim = JOB_CARD_DIMENSIONS[val];
+                    if (dim) {
+                      setField(type, "label_width", dim.widthDots);
+                      setField(type, "label_height", dim.heightDots);
+                    }
+                  }
+                }}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 onClick={(e) => e.stopPropagation()}
               >
-                {(meta.paperSizes || ["A4"]).map((s) => <option key={s} value={s}>{s}</option>)}
+                {(meta.paperSizes || ["A4"]).map((s) => (
+                  <option key={s} value={s}>
+                    {meta.paperSizeLabels?.[s] || s}
+                  </option>
+                ))}
               </select>
             </FieldRow>
 
-            {type === "BARCODE_LABEL" && (
-              <>
-                <p className="text-[11px] text-muted-foreground col-span-full px-0.5">
-                  Physical label 75 × 50 mm (W×H). Preview = print. R then L = 2 labels.
-                  Prefer EXE + TSC for production.
-                  Chrome: Headers &amp; footers OFF, Margins None, Scale 100%, paper 75×50 mm.
-                </p>
-                <FieldRow label="Label Width (dots)" hint="75 mm ≈ 600 dots @ 203 dpi">
-                  <Input
-                    type="number"
-                    value={cfg.label_width ?? ""}
-                    onChange={(e) =>
-                      setField(type, "label_width", e.target.value ? parseInt(e.target.value, 10) : null)
-                    }
-                    placeholder="600"
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                </FieldRow>
-                <FieldRow label="Label Height (dots)" hint="50 mm ≈ 400 dots @ 203 dpi">
-                  <Input
-                    type="number"
-                    value={cfg.label_height ?? ""}
-                    onChange={(e) =>
-                      setField(type, "label_height", e.target.value ? parseInt(e.target.value, 10) : null)
-                    }
-                    placeholder="400"
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                </FieldRow>
-              </>
-            )}
+            {type === "JOB_CARD" && (() => {
+              const dim = JOB_CARD_DIMENSIONS[cfg.paper_size] || JOB_CARD_DIMENSIONS.Label_50x20;
+              return (
+                <div className="col-span-full px-0.5 space-y-1">
+                  <p className="text-[11px] text-muted-foreground">
+                    Job Card {dim.widthMm} × {dim.heightMm} mm ({dim.widthDots} × {dim.heightDots} dots @ 203 DPI).
+                    Prints compact ticket with QR, SO No, Lens Type, Ref, and Date on thermal paper with auto-cut.
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    <strong>Dual Connection:</strong> Select installed Windows printer (for USB) OR type printer network IP (e.g. <code className="text-primary font-mono text-[10px]">192.168.1.150:9100</code>).
+                  </p>
+                </div>
+              );
+            })()}
+
+            {type === "BARCODE_LABEL" && (() => {
+              const dim = BARCODE_LABEL_DIMENSIONS[cfg.paper_size] || BARCODE_LABEL_DIMENSIONS.Label_50x30;
+              return (
+                <>
+                  <p className="text-[11px] text-muted-foreground col-span-full px-0.5">
+                    Physical label {dim.widthMm} × {dim.heightMm} mm (W×H). Preview = print. R then L = 2 labels.
+                    Prefer EXE + TSC for production.
+                    Chrome: Headers &amp; footers OFF, Margins None, Scale 100%, paper {dim.widthMm}×{dim.heightMm} mm.
+                  </p>
+                  <FieldRow label="Label Width (dots)" hint={`${dim.widthMm} mm ≈ ${dim.widthDots} dots @ 203 dpi`}>
+                    <Input
+                      type="number"
+                      value={cfg.label_width ?? ""}
+                      onChange={(e) =>
+                        setField(type, "label_width", e.target.value ? parseInt(e.target.value, 10) : null)
+                      }
+                      placeholder={String(dim.widthDots)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </FieldRow>
+                  <FieldRow label="Label Height (dots)" hint={`${dim.heightMm} mm ≈ ${dim.heightDots} dots @ 203 dpi`}>
+                    <Input
+                      type="number"
+                      value={cfg.label_height ?? ""}
+                      onChange={(e) =>
+                        setField(type, "label_height", e.target.value ? parseInt(e.target.value, 10) : null)
+                      }
+                      placeholder={String(dim.heightDots)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </FieldRow>
+                </>
+              );
+            })()}
           </div>
         </div>
         );

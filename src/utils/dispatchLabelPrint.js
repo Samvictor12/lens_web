@@ -11,6 +11,40 @@ import {
   makeOrderQrDataUrl,
 } from "@/utils/customerCardPrint";
 import { printHtmlDocument } from "@/utils/printHtmlDocument";
+import { BARCODE_LABEL_DIMENSIONS } from "@/constants/printPreviewFixtures";
+
+/**
+ * Resolves width/height in mm and dots from printer config or paper_size key.
+ * Defaults to 50x30 mm if not set.
+ */
+export function resolveBarcodeLabelDimensions(configOrSize) {
+  const key =
+    typeof configOrSize === "string"
+      ? configOrSize
+      : configOrSize?.paper_size;
+
+  if (key && BARCODE_LABEL_DIMENSIONS[key]) {
+    return BARCODE_LABEL_DIMENSIONS[key];
+  }
+
+  if (
+    typeof configOrSize === "object" &&
+    configOrSize?.label_width &&
+    configOrSize?.label_height
+  ) {
+    const wMm = Math.round(configOrSize.label_width / 8);
+    const hMm = Math.round(configOrSize.label_height / 8);
+    return {
+      widthMm: wMm,
+      heightMm: hMm,
+      widthDots: configOrSize.label_width,
+      heightDots: configOrSize.label_height,
+      label: `${wMm} × ${hMm} mm`,
+    };
+  }
+
+  return BARCODE_LABEL_DIMENSIONS.Label_50x30;
+}
 
 /**
  * Eyes to print for one SO — Right first, then Left (only selected eyes).
@@ -91,13 +125,16 @@ export function buildBarcodePayload(order) {
 }
 
 const PX_PER_MM = 8;
-/** Physical label: 75 mm wide × 50 mm tall (landscape). */
-const LABEL_W = 75 * PX_PER_MM;
-const LABEL_H = 50 * PX_PER_MM;
 const FONT = "Arial, Helvetica, sans-serif";
 
 export const BARCODE_CHROME_PRINT_HINT =
-  "Chrome: Headers & footers OFF · Margins None · Scale 100% · Layout Portrait · Paper 75×50 mm";
+  "Chrome: Headers & footers OFF · Margins None · Scale 100% · Layout Portrait · Paper matching your printer";
+
+export function getBarcodeChromePrintHint(dim) {
+  const w = dim?.widthMm || 50;
+  const h = dim?.heightMm || 30;
+  return `Chrome: Headers & footers OFF · Margins None · Scale 100% · Layout Portrait · Paper ${w}×${h} mm`;
+}
 
 function resolveBarcodeRow(p) {
   if (p?.row?.eye) return p.row;
@@ -113,7 +150,7 @@ function resolveBarcodeRow(p) {
 }
 
 /**
- * Shared label paint — 75×50 mm landscape (preview + print).
+ * Shared label paint — scalable to 50x30, 60x20, 60x30, 75x50 mm (preview + print).
  */
 async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
   ctx.fillStyle = "#fff";
@@ -124,42 +161,51 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
   const p = payload || {};
   const row = resolveBarcodeRow(p);
   const showAdd = !!p.showAdd;
-  const scale = height / LABEL_H;
-  const pad = Math.round(26 * scale);
-  const qrSize = Math.round(86 * scale);
-  const metaMaxW = width - pad * 2 - qrSize - Math.round(10 * scale);
-  const lensSize = Math.round(20 * scale);
-  const metaSize = Math.round(17 * scale);
-  const metaLine = Math.round(21 * scale);
-  const footSize = Math.round(16 * scale);
-  const rowH = Math.round(32 * scale);
+
+  // Baseline 75x50 mm = 600x400 px @ 8 px/mm
+  const scaleH = height / 400;
+  const scaleW = width / 600;
+  const scale = Math.min(scaleW, scaleH);
+
+  const pad = Math.max(6, Math.round(24 * scale));
+  const qrSize = Math.max(28, Math.round(84 * scale));
+  const metaMaxW = width - pad * 2 - qrSize - Math.max(6, Math.round(10 * scale));
+
+  const lensSize = Math.max(10, Math.round(20 * scale));
+  const metaSize = Math.max(8, Math.round(16 * scale));
+  const metaLine = Math.max(10, Math.round(20 * scale));
+  const footSize = Math.max(8, Math.round(15 * scale));
+  const rowH = Math.max(14, Math.round(30 * scale));
 
   if (qrDataUrl) {
     await drawImage(ctx, qrDataUrl, width - pad - qrSize, pad, qrSize, qrSize);
   }
 
   ctx.font = `bold ${lensSize}px ${FONT}`;
+  const maxLensLines = height <= 180 ? 1 : 2;
   let y = wrapText(
     ctx,
     p.lensLine || p.productLine || "Lens name: -",
     pad,
     pad,
     metaMaxW,
-    Math.round(24 * scale),
-    2
+    Math.max(11, Math.round(22 * scale)),
+    maxLensLines
   );
+
   ctx.font = `${metaSize}px ${FONT}`;
-  for (const line of [
+  const metaLines = [
     `Coating: ${p.coating || "-"}`,
     `Category: ${p.category || p.categoryName || "-"}`,
-    `Customer name: ${p.customerName || "-"}`,
-  ]) {
+    `Customer: ${p.customerName || "-"}`,
+  ];
+  for (const line of metaLines) {
     ctx.fillText(fitText(ctx, line, metaMaxW), pad, y);
     y += metaLine;
   }
 
-  const tableTop = Math.max(y + Math.round(6 * scale), pad + qrSize + Math.round(6 * scale));
-  const footY = Math.max(tableTop + rowH * 2 + Math.round(4 * scale), height - pad - footSize);
+  const tableTop = Math.max(y + Math.round(4 * scale), pad + qrSize + Math.round(4 * scale));
+  const footY = Math.max(tableTop + rowH * 2 + Math.round(2 * scale), height - pad - footSize);
 
   const headers = ["", "sph", "cyl", "Ax", ...(showAdd ? ["Add"] : []), "FH"];
   const vals = [
@@ -171,9 +217,9 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
     String(row.fh || row.dia || "-"),
   ];
   const colW = (width - pad * 2) / headers.length;
-  const headSize = Math.round(18 * scale);
-  const valSize = Math.round(22 * scale);
-  const eyeSize = Math.round(24 * scale);
+  const headSize = Math.max(8, Math.round(17 * scale));
+  const valSize = Math.max(9, Math.round(20 * scale));
+  const eyeSize = Math.max(10, Math.round(22 * scale));
 
   headers.forEach((h, c) => {
     drawCellText(ctx, h, pad + c * colW, tableTop, colW, rowH, headSize, true);
@@ -192,31 +238,36 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
   });
 
   ctx.font = `${footSize}px ${FONT}`;
-  ctx.fillText(`cust Ref: ${p.customerRefNo || "-"}`, pad, footY);
+  ctx.fillText(fitText(ctx, `Ref: ${p.customerRefNo || "-"}`, (width - pad * 2) * 0.55), pad, footY);
   const dateStr = `Date: ${p.orderDate || "-"}`;
   ctx.fillText(dateStr, width - pad - ctx.measureText(dateStr).width, footY);
 }
 
-/** 75×50 mm landscape — preview and Chrome/EXE artwork. */
-export async function renderBarcodeArtworkCanvas(payload, qrDataUrl) {
+/** Render barcode artwork onto canvas with target label dimensions. */
+export async function renderBarcodeArtworkCanvas(payload, qrDataUrl, dimensions = null) {
+  const dim = resolveBarcodeLabelDimensions(dimensions || payload?.dimensions);
+  const w = dim.widthDots || dim.widthMm * PX_PER_MM;
+  const h = dim.heightDots || dim.heightMm * PX_PER_MM;
+
   const canvas = document.createElement("canvas");
-  canvas.width = LABEL_W;
-  canvas.height = LABEL_H;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas not available for barcode print.");
-  await paintBarcodeLabel(ctx, LABEL_W, LABEL_H, payload, qrDataUrl);
+  await paintBarcodeLabel(ctx, w, h, payload, qrDataUrl);
   return canvas;
 }
 
 /** @deprecated alias — same as renderBarcodeArtworkCanvas */
-export async function renderBarcodePrintCanvas(payload, qrDataUrl) {
-  return renderBarcodeArtworkCanvas(payload, qrDataUrl);
+export async function renderBarcodePrintCanvas(payload, qrDataUrl, dimensions = null) {
+  return renderBarcodeArtworkCanvas(payload, qrDataUrl, dimensions);
 }
 
 /** Upright artwork as a PNG data URL (for on-screen preview). */
-export async function buildBarcodeArtworkDataUrl(payload) {
+export async function buildBarcodeArtworkDataUrl(payload, dimensions = null) {
+  const dim = resolveBarcodeLabelDimensions(dimensions || payload?.dimensions);
   const qr = await makeOrderQrDataUrl(payload?.orderNo);
-  const canvas = await renderBarcodeArtworkCanvas(payload, qr);
+  const canvas = await renderBarcodeArtworkCanvas(payload, qr, dim);
   return canvas.toDataURL("image/png");
 }
 
@@ -268,10 +319,14 @@ function drawImage(ctx, src, x, y, w, h) {
 }
 
 /**
- * Chrome print — one 75×50 mm PNG page per eye (same canvas as preview).
+ * Chrome print — one PNG page per eye matching configured label dimensions (same canvas as preview).
  */
-export async function chromePrintBarcodeLabels(payloads) {
+export async function chromePrintBarcodeLabels(payloads, dimensions = null) {
   if (!payloads.length) return;
+  const dim = resolveBarcodeLabelDimensions(dimensions || payloads[0]?.dimensions);
+  const wMm = dim.widthMm || 50;
+  const hMm = dim.heightMm || 30;
+
   const qrMap = {};
   for (const p of payloads) {
     if (p.orderNo && !qrMap[p.orderNo]) {
@@ -281,20 +336,24 @@ export async function chromePrintBarcodeLabels(payloads) {
 
   const imgs = [];
   for (const p of payloads) {
-    const canvas = await renderBarcodeArtworkCanvas(p, qrMap[p.orderNo] || null);
+    const canvas = await renderBarcodeArtworkCanvas(p, qrMap[p.orderNo] || null, dim);
     imgs.push(canvas.toDataURL("image/png"));
   }
+
+  const pageW = `${(wMm - 0.5).toFixed(1)}mm`;
+  const pageH = `${(hMm - 0.5).toFixed(1)}mm`;
 
   const pages = imgs
     .map(
       (src) =>
-        `<div class="page"><img src="${src}" width="75mm" height="50mm" alt=""/></div>`
+        `<div class="page"><img src="${src}" width="${wMm}mm" height="${hMm}mm" alt=""/></div>`
     )
     .join("");
 
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><title></title>
 <style>
 @page {
+  size: ${wMm}mm ${hMm}mm;
   margin: 0;
 }
 * {
@@ -320,10 +379,10 @@ html, body {
   line-height: 0;
 }
 .page {
-  width: 74.5mm;
-  height: 49.5mm;
-  max-width: 74.5mm;
-  max-height: 49.5mm;
+  width: ${pageW};
+  height: ${pageH};
+  max-width: ${pageW};
+  max-height: ${pageH};
   overflow: hidden;
   margin: 0 !important;
   padding: 0 !important;
@@ -341,10 +400,10 @@ html, body {
   break-after: avoid;
 }
 .page img {
-  width: 74.5mm;
-  height: 49.5mm;
-  max-width: 74.5mm;
-  max-height: 49.5mm;
+  width: ${pageW};
+  height: ${pageH};
+  max-width: ${pageW};
+  max-height: ${pageH};
   display: block;
   object-fit: fill;
   margin: 0 !important;
@@ -370,10 +429,17 @@ export async function printCustomerBarcode(order, opts = {}) {
   const configs = opts.configs || (await loadPrinterConfigMap());
   const cfg = configs.BARCODE_LABEL || {};
   const mode = getPrintModeFromConfig(cfg, false, "exe");
-  const payloads = eyes.map((eye) => buildSingleEyeBarcodePayload(order, eye));
+  const barcodeDimensions = resolveBarcodeLabelDimensions(cfg);
+
+  const payloads = eyes.map((eye) => ({
+    ...buildSingleEyeBarcodePayload(order, eye),
+    widthMm: barcodeDimensions.widthMm,
+    heightMm: barcodeDimensions.heightMm,
+    dimensions: barcodeDimensions,
+  }));
 
   if (mode === "chrome") {
-    await chromePrintBarcodeLabels(payloads);
+    await chromePrintBarcodeLabels(payloads, barcodeDimensions);
     return { mode: "chrome", labels: payloads.length };
   }
 
@@ -405,6 +471,7 @@ export async function buildDispatchPrintPlan(orders, flags = {}) {
   const barcodeCfg = configs.BARCODE_LABEL || {};
   const cardMode = printCard ? getPrintModeFromConfig(cardCfg, false, "exe") : null;
   const barcodeMode = printBarcode ? getPrintModeFromConfig(barcodeCfg, false, "exe") : null;
+  const barcodeDimensions = resolveBarcodeLabelDimensions(barcodeCfg);
 
   const cardOrders = printCard ? list : [];
   const cardPayloads = cardOrders.map((o) => ({
@@ -418,7 +485,12 @@ export async function buildDispatchPrintPlan(orders, flags = {}) {
         barcodeItems.push({
           order,
           eye,
-          payload: buildSingleEyeBarcodePayload(order, eye),
+          payload: {
+            ...buildSingleEyeBarcodePayload(order, eye),
+            widthMm: barcodeDimensions.widthMm,
+            heightMm: barcodeDimensions.heightMm,
+            dimensions: barcodeDimensions,
+          },
         });
       }
     }
@@ -435,6 +507,7 @@ export async function buildDispatchPrintPlan(orders, flags = {}) {
     configs,
     cardMode,
     barcodeMode,
+    barcodeDimensions,
     cardOrders,
     cardPayloads,
     barcodeItems,
@@ -458,6 +531,7 @@ export async function executeDispatchPrintPlan(plan) {
     configs,
     printCard,
     printBarcode,
+    barcodeDimensions,
   } = plan;
 
   let printed = 0;
@@ -485,7 +559,7 @@ export async function executeDispatchPrintPlan(plan) {
 
   if (printBarcode && barcodeItems.length) {
     if (barcodeMode === "exe") {
-      const cfg = configs.BARCODE_LABEL || {};
+      const cfg = configs?.BARCODE_LABEL || {};
       try {
         const health = await checkPrintServiceHealth();
         if (!health) throw new Error("Print service not running. Start LensPrintService.exe.");
@@ -511,7 +585,8 @@ export async function executeDispatchPrintPlan(plan) {
       }
     } else if (barcodeMode === "chrome") {
       try {
-        await chromePrintBarcodeLabels(barcodeItems.map((i) => i.payload));
+        const dim = barcodeDimensions || resolveBarcodeLabelDimensions(configs?.BARCODE_LABEL);
+        await chromePrintBarcodeLabels(barcodeItems.map((i) => i.payload), dim);
         printed += barcodeItems.length;
       } catch (e) {
         errors.push(`barcode chrome: ${e.message}`);

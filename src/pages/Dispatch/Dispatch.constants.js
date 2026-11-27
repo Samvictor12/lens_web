@@ -61,6 +61,16 @@ export function buildDispatchHtml(dispatch, companyOverride) {
   const printNow = new Date().toLocaleString("en-IN");
   const statusLabel = escapeHtml(dash(dispatch?.status));
 
+  const customerSignature =
+    dispatch?.deliverySignature ||
+    orders.find((o) => o?.deliverySignature)?.deliverySignature ||
+    "";
+  const receivedSignHtml = customerSignature
+    ? `<img src="${customerSignature}" alt="Customer Signature" class="sign-img"/>`
+    : "";
+  const isDelivered = dispatch?.status === "DELIVERED" || Boolean(actualDate);
+  const deliveryPersonName = isDelivered ? (deliveryPerson.name || dispatch?.driverName || "") : "";
+
   const orderRows = orders
     .map((o, idx) => {
       const qty = lineQty(o);
@@ -151,12 +161,19 @@ export function buildDispatchHtml(dispatch, companyOverride) {
         <footer class="footer">
           <div class="sign-row">
             <div class="sign">
-              <div class="sign-box"></div>
-              <div class="sign-caption">Prepared By</div>
+              <div class="sign-box ${deliveryPersonName ? "has-sign" : ""}">
+                ${deliveryPersonName ? `<div class="sign-name">${escapeHtml(deliveryPersonName)}</div>` : ""}
+              </div>
+              <div class="sign-caption">Delivered By</div>
             </div>
             <div class="sign">
-              <div class="sign-box"></div>
-              <div class="sign-caption">Received By</div>
+              <div class="sign-box ${receivedSignHtml ? "has-sign" : ""}">
+                ${receivedSignHtml}
+              </div>
+              <div class="sign-caption">
+                Received By
+                ${actualDate ? ` &middot; ${actualDate}` : ""}
+              </div>
             </div>
           </div>
           <div class="print-meta">Printed ${escapeHtml(printNow)}</div>
@@ -260,8 +277,27 @@ export function buildDispatchHtml(dispatch, companyOverride) {
     }
     .sign-box {
       border-bottom: 1px solid #0f172a;
-      height: 42px;
+      height: 48px;
       margin-bottom: 3px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .sign-box.has-sign {
+      padding-bottom: 2px;
+    }
+    .sign-img {
+      max-height: 44px;
+      max-width: 140px;
+      object-fit: contain;
+      display: block;
+    }
+    .sign-name {
+      font-size: 11px;
+      font-weight: 700;
+      color: #0f172a;
+      letter-spacing: .02em;
+      padding-bottom: 2px;
     }
     .sign-caption {
       font-size: 8px;
