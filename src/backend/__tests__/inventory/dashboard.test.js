@@ -5,6 +5,8 @@ import {
   parseTopLowSellingDays,
   aggregateMonthInOut,
   aggregateSpecSales,
+  aggregateProductSales,
+  aggregateSellingGrain,
   rankTopLowSelling,
   shareOfTenPct,
   fifoPendingInwards,
@@ -267,5 +269,141 @@ describe('req-001 inventory dashboard', () => {
 
     const cleared = toggleProductSpecSelection(selected, groups[0].specs, false);
     expect(cleared.size).toBe(0);
+  });
+});
+
+describe('req-034 top/low selling product vs spec grain', () => {
+  const sales = [
+    {
+      quantity: -4,
+      inventoryItem: {
+        lens_id: 1,
+        rightEye: true,
+        leftEye: false,
+        rightSpherical: '-1.00',
+        rightCylindrical: '-0.50',
+        rightAdd: '0.00',
+        lensProduct: { lens_name: 'Alpha', product_code: 'A1' },
+      },
+    },
+    {
+      quantity: -6,
+      inventoryItem: {
+        lens_id: 1,
+        rightEye: false,
+        leftEye: true,
+        leftSpherical: '0.00',
+        leftCylindrical: '0.00',
+        leftAdd: '1.50',
+        lensProduct: { lens_name: 'Alpha', product_code: 'A1' },
+      },
+    },
+    {
+      quantity: -3,
+      inventoryItem: {
+        lens_id: 2,
+        rightEye: true,
+        leftEye: false,
+        rightSpherical: '1.00',
+        rightCylindrical: '0.00',
+        rightAdd: '0.00',
+        lensProduct: { lens_name: 'Beta', product_code: 'B2' },
+      },
+    },
+    {
+      quantity: 0,
+      inventoryItem: {
+        lens_id: 3,
+        rightEye: true,
+        leftEye: false,
+        rightSpherical: '2.00',
+        rightCylindrical: '0.00',
+        rightAdd: '0.00',
+        lensProduct: { lens_name: 'Zero', product_code: 'Z0' },
+      },
+    },
+  ];
+
+  it('RX sums abs OUTWARD_SALE qty by lens_id and omits sph, cyl, and add', () => {
+    const byProduct = aggregateSellingGrain(sales, 'RX');
+    expect(byProduct).toEqual(aggregateProductSales(sales));
+    expect(aggregateSellingGrain(sales, 'rx')).toEqual(byProduct);
+    expect(Object.keys(byProduct)).toHaveLength(3);
+
+    const alpha = byProduct[1];
+    expect(alpha).toEqual({
+      lens_id: 1,
+      lens_name: 'Alpha',
+      product_code: 'A1',
+      unitsSold: 10,
+    });
+    expect(alpha).not.toHaveProperty('sph');
+    expect(alpha).not.toHaveProperty('cyl');
+    expect(alpha).not.toHaveProperty('add');
+    expect(byProduct[2].unitsSold).toBe(3);
+    expect(byProduct[2].product_code).toBe('B2');
+
+    const { top10, low10 } = rankTopLowSelling(byProduct, 10);
+    expect(top10.map((r) => r.lens_id)).toEqual([1, 2]);
+    expect(top10.map((r) => r.unitsSold)).toEqual([10, 3]);
+    expect(low10.map((r) => r.unitsSold)).toEqual([3, 10]);
+    expect(top10.some((r) => r.lens_id === 3)).toBe(false);
+    expect(top10.every((r) => !('sph' in r) && !('cyl' in r) && !('add' in r))).toBe(true);
+
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      quantity: -(i + 1),
+      inventoryItem: {
+        lens_id: 100 + i,
+        rightEye: true,
+        rightSpherical: String(i),
+        rightCylindrical: '0',
+        rightAdd: '0',
+        lensProduct: { lens_name: `Lens ${i}`, product_code: `P${i}` },
+      },
+    }));
+    const limited = rankTopLowSelling(aggregateSellingGrain(many, 'RX'), 10);
+    expect(limited.top10).toHaveLength(10);
+    expect(limited.low10).toHaveLength(10);
+    expect(limited.top10[0].unitsSold).toBe(12);
+    expect(limited.low10[0].unitsSold).toBe(1);
+    expect(limited.top10[0]).not.toHaveProperty('sph');
+  });
+
+  it('STOCK and a missing godownType keep spec rows with sph, cyl, and add', () => {
+    for (const godownType of ['STOCK', undefined, null, '', 'WAREHOUSE']) {
+      const bySpec = aggregateSellingGrain(sales, godownType);
+      expect(bySpec).toEqual(aggregateSpecSales(sales));
+      const lens1 = Object.values(bySpec).filter((r) => r.lens_id === 1);
+      expect(lens1).toHaveLength(2);
+      expect(lens1.map((r) => r.sph).sort()).toEqual(['-1.00', '0.00']);
+      for (const row of lens1) {
+        expect(row.cyl).toBeDefined();
+        expect(row.add).toBeDefined();
+      }
+
+      const { top10, low10 } = rankTopLowSelling(bySpec, 10);
+      expect(top10.map((r) => r.unitsSold)).toEqual([6, 4, 3]);
+      expect(low10.map((r) => r.unitsSold)).toEqual([3, 4, 6]);
+      expect(top10.some((r) => r.lens_id === 3)).toBe(false);
+      expect(top10.every((r) => r.sph != null && r.cyl != null && r.add != null)).toBe(true);
+    }
+  });
+
+  it('both grains keep 30/60/90 days and bar share of that list of 10', () => {
+    expect(parseTopLowSellingDays(30)).toBe(30);
+    expect(parseTopLowSellingDays('60')).toBe(60);
+    expect(parseTopLowSellingDays(90)).toBe(90);
+    expect(parseTopLowSellingDays(45)).toBe(30);
+    expect(parseTopLowSellingDays('RX')).toBe(30);
+
+    for (const godownType of ['RX', 'STOCK', undefined]) {
+      const { top10, low10 } = rankTopLowSelling(aggregateSellingGrain(sales, godownType), 10);
+      const topShare = top10.reduce((s, r) => s + shareOfTenPct(r.unitsSold, top10), 0);
+      const lowShare = low10.reduce((s, r) => s + shareOfTenPct(r.unitsSold, low10), 0);
+      expect(topShare).toBeCloseTo(1);
+      expect(lowShare).toBeCloseTo(1);
+      const listed = top10.reduce((s, r) => s + r.unitsSold, 0);
+      expect(shareOfTenPct(top10[0].unitsSold, top10)).toBeCloseTo(top10[0].unitsSold / listed);
+    }
   });
 });

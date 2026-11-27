@@ -1,0 +1,52 @@
+{
+  "_readme": "Copy to opening-outstanding.json. taxableAmount = GST-inclusive total; gstAmount is tax inside that total (not added again).",
+  "version": 1,
+  "cutoverDate": "2026-10-01",
+  "options": {
+    "dryRun": false,
+    "skipGlPosting": false,
+    "customerPartyKey": "code",
+    "vendorPartyKey": "code"
+  },
+  "customers": [
+    {
+      "customerCode": "VIT 001",
+      "customerName": "ABBAS OPTICALS",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 11800,
+          "gstAmount": 1800,
+          "billDate": "2026-09-01",
+          "dueDate": "2026-09-20",
+          "referenceInvoiceNumbers": ["OLD-INV-1001"],
+          "migrationKey": "CUST-001|0_30|2026-10-01"
+        },
+        {
+          "bucket": "31_60",
+          "taxableAmount": 5900,
+          "gstAmount": 900,
+          "dueDate": "2026-08-15",
+          "referenceInvoiceNumbers": ["OLD-INV-0888"],
+          "migrationKey": "CUST-001|31_60|2026-10-01"
+        }
+      ]
+    }
+  ],
+  // "vendors": [
+  //   {
+  //     "vendorCode": "VEND-001",
+  //     "vendorName": "Example Vendor",
+  //     "lines": [
+  //       {
+  //         "taxableAmount": 11800,
+  //         "gstAmount": 1800,
+  //         "invoiceDate": "2026-08-01",
+  //         "dueDate": "2026-09-15",
+  //         "referenceVendorInvoices": ["SUP-9901"],
+  //         "migrationKey": "VEND-001|SUP-9901|2026-10-01"
+  //       }
+  //     ]
+  //   }
+  // ]
+}

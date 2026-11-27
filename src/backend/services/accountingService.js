@@ -414,6 +414,48 @@ export async function postCustomerPaymentReceipt(tx, { voucherId, receiptNumber,
 }
 
 /**
+ * AR clearance when allocating invoices from customer advance (no new cash).
+ * Offsets against AC-5002 (same pattern as customer opening balance adjustments).
+ */
+export async function postCustomerAdvanceApplied(
+  tx,
+  { voucherId, receiptNumber, amount, customer, transactionDate },
+  userId
+) {
+  const [arLedger, equityLedger] = await Promise.all([
+    getOwnedLedger(tx, customer, 'Customer'),
+    getLedger(tx, 'AC-5002'),
+  ]);
+
+  return postTransaction(
+    tx,
+    {
+      transactionType: 'JOURNAL',
+      referenceType: 'RECEIPT',
+      referenceId: voucherId,
+      referenceNumber: receiptNumber,
+      description: `Customer advance applied — ${receiptNumber}`,
+      transactionDate,
+    },
+    [
+      {
+        ledgerId: equityLedger.id,
+        entryType: 'DEBIT',
+        amount,
+        description: `Advance applied — ${receiptNumber}`,
+      },
+      {
+        ledgerId: arLedger.id,
+        entryType: 'CREDIT',
+        amount,
+        description: `AR cleared from advance — ${receiptNumber}`,
+      },
+    ],
+    userId
+  );
+}
+
+/**
  * Auto-post on vendor payment voucher.
  * Dr vendor's AP ledger (child of AC-2001), Cr Cash/Bank (bankLedgerId)
  */

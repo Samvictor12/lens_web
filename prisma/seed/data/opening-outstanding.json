@@ -1,0 +1,65 @@
+{
+  "_readme": "Copy to opening-outstanding.json. taxableAmount = GST-inclusive total; gstAmount is tax inside that total (not added again).",
+  "version": 1,
+  "cutoverDate": "2026-11-01",
+  "options": {
+    "dryRun": false,
+    "skipGlPosting": false,
+    "customerPartyKey": "code",
+    "vendorPartyKey": "code"
+  },
+  "customers": [
+    {
+      "customerName": "Praveen Opticals",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 140,
+          "gstAmount": 0,
+          "billDate": "2026-10-01",
+          "dueDate": "2026-10-30",
+          "referenceInvoiceNumbers": [],
+          "migrationKey": "Praveen Opticals|30|2026-11-01"
+        },
+        {
+          "bucket": "31_60",
+          "taxableAmount": 630,
+          "gstAmount": 0,
+          "billDate": "2026-09-01",
+          "dueDate": "2026-09-30",
+          "referenceInvoiceNumbers": [],
+          "migrationKey": "Praveen Opticals|60|2026-11-01"
+        },
+        {
+          "bucket": "90+",
+          "taxableAmount": 16450,
+          "gstAmount": 0,
+          "billDate": "2026-07-01",
+          "dueDate": "2026-07-30",
+          "referenceInvoiceNumbers": [
+            "7850",
+            "7915",
+            "7978"
+          ],
+          "migrationKey": "Praveen Opticals|90+|2026-11-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Vizyon Eye carer",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 5515.64,
+          "gstAmount": 0,
+          "billDate": "2026-10-01",
+          "dueDate": "2026-10-30",
+          "referenceInvoiceNumbers": [
+            "9349"
+          ],
+          "migrationKey": "Vizyon Eye carer|30|2026-11-01"
+        }
+      ]
+    }
+  ]
+}

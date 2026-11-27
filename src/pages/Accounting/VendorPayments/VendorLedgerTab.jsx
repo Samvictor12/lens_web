@@ -8,6 +8,11 @@ import { FormSelect } from "@/components/ui/form-select";
 import { useToast } from "@/hooks/use-toast";
 import { getLedgerStatement } from "@/services/financialReport";
 import { getVendorById } from "@/services/vendor";
+import {
+  ReportExportButtons,
+  exportLedgerStatementExcel,
+  exportLedgerStatementPdf,
+} from "../FinancialReports/reportExport";
 
 function fmt(n) {
   return `₹${parseFloat(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
@@ -56,6 +61,35 @@ export default function VendorLedgerTab({ vendors = [], filters }) {
     }
   };
 
+  const partyLabel =
+    data?.ledger?.ledgerName ||
+    vendors.find((v) => String(v.id) === String(vendorId))?.name ||
+    "";
+
+  const handleExportExcel = () => {
+    if (!data) return;
+    exportLedgerStatementExcel({
+      filenamePrefix: "vendor-ledger",
+      sheetName: "Vendor Ledger",
+      reportTitle: "Vendor Ledger",
+      partyName: partyLabel,
+      from,
+      to,
+      data,
+    });
+  };
+
+  const handleExportPdf = () => {
+    if (!data) return;
+    exportLedgerStatementPdf({
+      reportTitle: "Vendor Ledger",
+      partyName: partyLabel,
+      from,
+      to,
+      data,
+    });
+  };
+
   return (
     <div className="flex flex-col gap-3 min-h-0 flex-1 overflow-hidden">
       <Card className="p-2 flex-shrink-0">
@@ -92,6 +126,11 @@ export default function VendorLedgerTab({ vendors = [], filters }) {
           <Button size="sm" className="h-8" onClick={load} disabled={loading}>
             {loading ? "Loading…" : "Generate"}
           </Button>
+          <ReportExportButtons
+            disabled={!data || loading}
+            onExcel={handleExportExcel}
+            onPdf={handleExportPdf}
+          />
         </div>
       </Card>
 

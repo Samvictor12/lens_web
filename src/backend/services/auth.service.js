@@ -165,7 +165,11 @@ export class AuthService {
       });
     } catch (error) {
       console.error('Store refresh token error:', error);
-      // Don't throw error here as login should still succeed
+      throw new APIError(
+        'Failed to persist login session. Please try again or contact support.',
+        500,
+        'SESSION_PERSIST_FAILED'
+      );
     }
   }
 

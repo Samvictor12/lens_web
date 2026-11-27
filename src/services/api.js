@@ -48,12 +48,22 @@ async function revokeSessionBestEffort(refreshToken) {
   }
 }
 
+function isRefreshAuthFailure(err) {
+  const status = err?.response?.status;
+  return status === 401 || status === 403;
+}
+
 async function failRefreshAndForceLogout(error, refreshToken) {
   processQueue(error, null);
   isRefreshing = false;
   await revokeSessionBestEffort(refreshToken);
   clearLocalAuth();
   window.dispatchEvent(new CustomEvent("auth:session-expired"));
+}
+
+function releaseRefreshLock(error) {
+  processQueue(error, null);
+  isRefreshing = false;
 }
 
 // Auto-inject headers
@@ -150,10 +160,18 @@ api.interceptors.response.use(
           const failError = new Error(
             response.data?.message || "Token refresh failed"
           );
-          await failRefreshAndForceLogout(failError, refreshToken);
+          if (isRefreshAuthFailure({ response: { status: response.status } })) {
+            await failRefreshAndForceLogout(failError, refreshToken);
+          } else {
+            releaseRefreshLock(failError);
+          }
           return Promise.reject(failError);
         } catch (refreshError) {
-          await failRefreshAndForceLogout(refreshError, refreshToken);
+          if (isRefreshAuthFailure(refreshError)) {
+            await failRefreshAndForceLogout(refreshError, refreshToken);
+          } else {
+            releaseRefreshLock(refreshError);
+          }
           return Promise.reject(refreshError);
         }
       }

@@ -1,6 +1,7 @@
 Form  Local to server
-scp -r D:\Personal\workspace\Lens_Project\Sources\lens_web\Docker\prod root@187.127.182.76:~/Clair
 scp  D:\Personal\workspace\Lens_Project\Sources\lens_web\Docker\prod\clair.tar root@187.127.182.76:~/Clair
+scp  D:\Personal\workspace\Lens_Project\Sources\lens_web\prisma\seed\data\opening-outstanding.json root@187.127.182.76:~/Clair
+scp -r D:\Personal\workspace\Lens_Project\Sources\lens_web\Docker\prod root@187.127.182.76:~/Clair
 
 Form server to Local
 scp root@187.127.182.76:~/Clair/backups/lens_prod_backup_2026-07-26_172037.sql D:\Personal\workspace\Lens_Project\Sources\lens_web\Docker\dev\backups
@@ -8,3 +9,5 @@ scp root@187.127.182.76:~/Clair/backups/lens_prod_backup_2026-07-26_172037.sql D
 
 Clair-1806@26-0656
 ssh root@187.127.182.76
+
+docker compose cp /Clair/opening-outstanding.json backend:/app/prisma/seed/data
