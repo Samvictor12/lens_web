@@ -1,4 +1,6 @@
+import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CUSTOMER_360_PATH } from "@/constants/accountingPaths";
 
 function fmtMoney(n) {
   const amount = Number.isFinite(Number(n)) ? Number(n) : 0;
@@ -6,6 +8,7 @@ function fmtMoney(n) {
 }
 
 export default function CollectionByCustomerTable({ rows, loading }) {
+  const navigate = useNavigate();
   const list = Array.isArray(rows) ? rows : [];
   const totals = list.reduce(
     (acc, r) => ({
@@ -46,7 +49,15 @@ export default function CollectionByCustomerTable({ rows, loading }) {
                 ) : (
                   list.map((r) => (
                     <tr key={r.customerId} className="border-b">
-                      <td className="p-2">{r.customerName}</td>
+                      <td className="p-2">
+                        <button
+                          type="button"
+                          className="text-primary hover:underline text-left"
+                          onClick={() => navigate(`${CUSTOMER_360_PATH}?customerId=${r.customerId}`)}
+                        >
+                          {r.customerName}
+                        </button>
+                      </td>
                       <td className="p-2 text-right">{r.creditDays == null ? "" : r.creditDays}</td>
                       <td className="p-2 text-right">{fmtMoney(r.target)}</td>
                       <td className="p-2 text-right">{fmtMoney(r.actual)}</td>
