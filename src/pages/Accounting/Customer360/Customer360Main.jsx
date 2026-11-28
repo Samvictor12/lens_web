@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -17,12 +18,18 @@ import Customer360Tabs from "./Customer360Tabs";
  */
 export default function Customer360Main() {
   const { toast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryCustomerId = searchParams.get("customerId") || "";
   const [customers, setCustomers] = useState([]);
-  const [customerId, setCustomerId] = useState("");
+  const [customerId, setCustomerId] = useState(queryCustomerId);
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [activeCardKey, setActiveCardKey] = useState("ordersMonth");
+
+  useEffect(() => {
+    setCustomerId(queryCustomerId);
+  }, [queryCustomerId]);
 
   useEffect(() => {
     (async () => {
@@ -82,7 +89,11 @@ export default function Customer360Main() {
           <FormSelect
             options={customers}
             value={customerId || null}
-            onChange={(v) => setCustomerId(v != null ? String(v) : "")}
+            onChange={(v) => {
+              const next = v != null ? String(v) : "";
+              setCustomerId(next);
+              setSearchParams(next ? { customerId: next } : {}, { replace: true });
+            }}
             placeholder="Select customer"
             isSearchable
             isClearable

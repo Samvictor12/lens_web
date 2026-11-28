@@ -1,5 +1,6 @@
 import prisma from '../config/prisma.js';
 import { APIError } from '../middleware/errorHandler.js';
+import { isInvoiceCollectible } from './collectionByCustomer.js';
 
 const CARD_KEYS = [
   'ordersMonth',
@@ -32,6 +33,12 @@ function monthBounds(now = new Date()) {
   const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
   return { start, end };
+}
+
+function endOfToday(now = new Date()) {
+  const end = new Date(now);
+  end.setHours(23, 59, 59, 999);
+  return end;
 }
 
 function parseCustomerId(customerId) {
@@ -154,7 +161,6 @@ function cardWhere(cardKey, customerId, { start, end }) {
           customerId,
           deleteStatus: false,
           status: { in: ['ISSUED', 'PARTIALLY_PAID'] },
-          dueDate: { gte: start, lte: end },
         },
       };
     case 'collectionActual':
@@ -276,9 +282,14 @@ export class Customer360Service {
           customerId: id,
           deleteStatus: false,
           status: { in: ['ISSUED', 'PARTIALLY_PAID'] },
-          dueDate: { gte: start, lte: end },
         },
-        select: { totalAmount: true, paidAmount: true },
+        select: {
+          totalAmount: true,
+          paidAmount: true,
+          billDate: true,
+          dueDate: true,
+          customer: { select: { credit_days: true } },
+        },
       }),
       prisma.customerPaymentVoucher.aggregate({
         where: {
@@ -344,7 +355,9 @@ export class Customer360Service {
       aging[k].amount = Math.round(aging[k].amount * 100) / 100;
     }
 
-    const collectionTargetAmount = targetInvoices.reduce(
+    const collectionCap = endOfToday(now);
+    const collectibleInvoices = targetInvoices.filter((inv) => isInvoiceCollectible(inv, collectionCap));
+    const collectionTargetAmount = collectibleInvoices.reduce(
       (s, inv) => s + outstandingBalance(inv),
       0
     );
@@ -375,7 +388,7 @@ export class Customer360Service {
         inDispatch: { count: inDispatch },
         delivered: { count: delivered },
         collectionTarget: {
-          count: targetInvoices.length,
+          count: collectibleInvoices.length,
           amount: Math.round(collectionTargetAmount * 100) / 100,
         },
         collectionActual: {
@@ -444,29 +457,35 @@ export class Customer360Service {
     }
 
     if (type === 'invoice') {
-      const [rows, total] = await Promise.all([
-        prisma.invoice.findMany({
-          where,
-          skip,
-          take: pageSize,
-          orderBy: { dueDate: 'asc' },
-          select: {
-            id: true,
-            invoiceNo: true,
-            status: true,
-            totalAmount: true,
-            paidAmount: true,
-            dueDate: true,
-            createdAt: true,
-          },
-        }),
-        prisma.invoice.count({ where }),
-      ]);
+      const rows = await prisma.invoice.findMany({
+        where,
+        orderBy: { dueDate: 'asc' },
+        select: {
+          id: true,
+          invoiceNo: true,
+          status: true,
+          totalAmount: true,
+          paidAmount: true,
+          dueDate: true,
+          billDate: true,
+          createdAt: true,
+          customer: { select: { credit_days: true } },
+        },
+      });
+      const collectible = rows.filter((r) => isInvoiceCollectible(r, endOfToday()));
+      const total = collectible.length;
+      const pageRows = collectible.slice(skip, skip + pageSize);
       return {
         cardKey,
-        data: rows.map((r) => ({
-          ...r,
-          balance: outstandingBalance(r),
+        data: pageRows.map((row) => ({
+          id: row.id,
+          invoiceNo: row.invoiceNo,
+          status: row.status,
+          totalAmount: row.totalAmount,
+          paidAmount: row.paidAmount,
+          dueDate: row.dueDate,
+          createdAt: row.createdAt,
+          balance: outstandingBalance(row),
         })),
         pagination: {
           page: pageNum,

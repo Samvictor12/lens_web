@@ -55,8 +55,8 @@ Merged top-level Billing and Accounting Customer Payments into **Billing and inv
 - Canonical UI: `/accounts/billing-and-invoicing`; Record Payment: `/accounts/billing-and-invoicing/record-payment`
 - Redirects: `/billing`, `/accounts/customer-payments` (incl. `openForm=1`)
 - Shared filters (default current month, customer, product) → KPIs + tabs
-- KPIs: Total Billing, Outstanding, Awaiting Bills, Drafted Invoice count (PRD-4.16), Target Collection (cumulative collectible: unpaid on `ISSUED`/`PARTIALLY_PAID` where `dueDate <= LEAST(today, filter.endDate)` — includes prior-month overdue; no `startDate` lower bound), Total/Today Collection
-- Tabs: Awaiting Invoices | Invoices (customer-grouped + multi-select + Status filter) | Payments | Credit Notes | Collection (Customer / Target / Actual / Balance to collect) | Customer Ledger
+- KPIs: Total Billing, Outstanding, Awaiting Bills, Drafted Invoice count (PRD-4.16), Target Collection (cumulative collectible: unpaid on `ISSUED`/`PARTIALLY_PAID` in the 30 / 60 / 90+ splits as of `LEAST(today, filter.endDate)`; credit days of 30 or less include every split, 31–60 include 60 and 90+, above 60 include 90+ only — includes prior-month overdue; no `startDate` lower bound), Total/Today Collection
+- Tabs: Awaiting Invoices | Invoices (customer-grouped + multi-select + Status filter) | Payments | Credit Notes | Collection (Customer, Credit days, Target, Actual, Balance to collect; Target = Balance + Actual; Balance is the unpaid amount in the credit-day splits (30 or less: all; 31–60: 60 and 90+; above 60: 90+ only) as of min(today, filter end), including earlier months) | Customer Ledger
 - Record Payment page: 5 sections; apply prior `advance_credit` + FIFO; POST `/api/customer-payments`
 - CN remains document-only
 
@@ -81,7 +81,7 @@ Invoices tab lists all outstanding (customer/product filtered); month filter emp
 - Route: `/accounts/customer-360` (Accounting sidebar).
 - Customer dropdown.
 - Section 1: Two columns — left: customer identity (name, shop, email, phone, sales person, delivery person, address); right: billing cycle, credit limit, outstanding, open credit notes (ISSUED), last payment, discount total (₹ sum).
-- Section 2: Clickable KPI cards with inline list below (5 rows + pagination, no side drawer): Orders this month, in Production, in Dispatch, Delivered, Collection target, Collection actual.
+- Section 2: Clickable KPI cards with inline list below (5 rows + pagination, no side drawer): Orders this month, in Production, in Dispatch, Delivered, Collection target (unpaid in the 30 / 60 / 90+ splits kept by the customer's credit days, as of today; no month-start cutoff), Collection actual (receipts in the current month).
 - Section 3: Top lens orders by product + SPH/CYL/ADD spec; Credit Analysis (30/60/90 days due count + amount).
 - Section 4 tabs: Invoices (outstanding), Payments, Credit Notes, Customer Ledger. Each tab exports the currently loaded rows/statement to Excel (client SpreadsheetML; no extra fetch).
 
@@ -215,10 +215,10 @@ Do not create active `execution_state` work for PRD-4.7 until briefed.
 
 **Status:** shipped (`req-001`, 2026-09-14). Extends PRD-4.6 / FD-2.4.
 
-Replace the MTD P&L snapshot with a customer Target vs Actual collection table (Customer, Target, Actual, Balance) for the current month. Cash & Bank KPI scrolls to an embedded Cash & Bank accounts list with current balances and Add; Accounting sidebar Bank Accounts removed (`/accounts/bank-accounts` redirects). Report tabs: Trial Balance, two-column detailed Balance Sheet, industrial MTD P&L, Day Book, General Ledger, Cash & Bank, GST invoice register (Excel template). Export Excel on all report tabs (no Export PDF).
+Replace the MTD P&L snapshot with a customer Target vs Actual collection table (Customer, Credit days, Target, Actual, Balance to collect) through the as-of day. Target = Balance + Actual. Balance is the unpaid amount in the credit-day splits (30 or less: all; 31–60: 60 and 90+; above 60: 90+ only) as of the as-of day, including earlier months. The collectionTarget KPI sums Balance. Cash & Bank KPI scrolls to an embedded Cash & Bank accounts list with current balances and Add; Accounting sidebar Bank Accounts removed (`/accounts/bank-accounts` redirects). Report tabs: Trial Balance, two-column detailed Balance Sheet, industrial MTD P&L, Day Book, General Ledger, Cash & Bank, GST invoice register (Excel template). Export Excel on all report tabs (no Export PDF).
 
 ### Acceptance
-- Dashboard P&L Snapshot (MTD) is replaced by customer collection Target / Actual / Balance for the current month.
+- Dashboard P&L Snapshot (MTD) is replaced by customer collection Credit days / Target / Actual / Balance to collect through the as-of day. collectionTarget sums Balance.
 - Cash & Bank Total is clickable and scrolls to Cash & Bank report; operators can add cash/bank ledgers there; sidebar Bank Accounts is removed.
 - Reports tab set: Trial Balance, Balance Sheet (assets left / liabilities right, detailed), Profit & Loss (current month, detailed), Day Book, General Ledger, Cash & Bank, GST Report (Excel template columns).
 - Every report tab exports Excel only (no PDF). GST Excel layout matches `GST Report Format.xlsx` (SlNo through Postage).
@@ -227,12 +227,12 @@ Replace the MTD P&L snapshot with a customer Target vs Actual collection table (
 
 **Status:** shipped (`req-031`, 2026-09-16). Extends PRD-4.1.
 
-On `/accounts/billing-and-invoicing`: Drafted Invoice count KPI; Invoices-tab Status dropdown next to Group by; Collection tab current-month list of collection target vs actual (Customer, Target, Actual, Balance to collect).
+On `/accounts/billing-and-invoicing`: Drafted Invoice count KPI; Invoices-tab Status dropdown next to Group by; Collection tab list of collection target vs actual (Customer, Credit days, Target, Actual, Balance to collect). Target = Balance + Actual. Balance is the unpaid amount in the credit-day splits (30 or less: all; 31–60: 60 and 90+; above 60: 90+ only) as of min(today, filter end). Actual includes every non-cancelled receipt in that window.
 
 ### Acceptance
 - KPI row includes Drafted Invoice count (number of `DRAFT` invoices in filter scope).
 - Invoices tab has a Status dropdown beside Group by.
-- Collection tab is a list (Customer, Target, Actual, Balance to collect) for the current month.
+- Collection tab is a list (Customer, Credit days, Target, Actual, Balance to collect). Null credit days stays blank. Target Collection KPI stays the unpaid Balance.
 
 ## PRD-5.1 Authentication session continuity
 
