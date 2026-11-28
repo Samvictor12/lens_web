@@ -18,6 +18,7 @@ import { Table } from "@/components/ui/table";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { openAppOrNavigate } from "@/utils/openAppWindow";
 import {
   getSaleOrders,
   getSaleOrderStats,
@@ -431,11 +432,13 @@ export default function SaleOrderMain() {
             <X className="h-3.5 w-3.5 mr-1" />
             Clear
           </Button>
-          <Button size="xs" className="gap-1.5 h-8" asChild>
-            <a href="/sales/orders/add" target="_blank" rel="noopener noreferrer">
-              <Plus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Add Order</span>
-            </a>
+          <Button
+            size="xs"
+            className="gap-1.5 h-8"
+            onClick={() => openAppOrNavigate("/sales/orders/add", navigate)}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Add Order</span>
           </Button>
         </div>
       </div>

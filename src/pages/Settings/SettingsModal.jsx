@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { DEFAULT_GST_RATES } from "@/utils/gstRates";
 import { prepareCompanyLogo } from "@/utils/companyLogo";
-import { PRINT_CONFIG_META, BARCODE_LABEL_DIMENSIONS, JOB_CARD_DIMENSIONS } from "@/constants/printPreviewFixtures";
+import { PRINT_CONFIG_META, BARCODE_LABEL_DIMENSIONS, JOB_CARD_DIMENSIONS, resolveJobCardDimensions } from "@/constants/printPreviewFixtures";
 import PrintSettingsPreviewPanel, {
   configTypeToPreviewTab,
   previewTabToConfigType,
@@ -696,7 +696,7 @@ function emptyConfig(type) {
   const isJobCard = type === "JOB_CARD";
   const defaultPaper = meta?.defaultPaper || "A4";
   const barcodeDim = isBarcode ? BARCODE_LABEL_DIMENSIONS[defaultPaper] : null;
-  const jobCardDim = isJobCard ? (JOB_CARD_DIMENSIONS[defaultPaper] || JOB_CARD_DIMENSIONS.Label_50x20) : null;
+  const jobCardDim = isJobCard ? resolveJobCardDimensions(defaultPaper) : null;
 
   return {
     printer_name: "",
@@ -750,9 +750,12 @@ function PrintServiceTab() {
             const printMode = meta.chromeOnly
               ? "chrome"
               : (extra.printMode === "chrome" ? "chrome" : "exe");
-            const savedPaper = c.paper_size || meta.defaultPaper || "";
+            let savedPaper = c.paper_size || meta.defaultPaper || "";
+            if (type === "JOB_CARD" && !JOB_CARD_DIMENSIONS[savedPaper]) {
+              savedPaper = meta.defaultPaper;
+            }
             const barcodeDim = type === "BARCODE_LABEL" ? (BARCODE_LABEL_DIMENSIONS[savedPaper] || BARCODE_LABEL_DIMENSIONS.Label_50x30) : null;
-            const jobCardDim = type === "JOB_CARD" ? (JOB_CARD_DIMENSIONS[savedPaper] || JOB_CARD_DIMENSIONS.Label_50x20) : null;
+            const jobCardDim = type === "JOB_CARD" ? resolveJobCardDimensions(savedPaper) : null;
             map[type] = {
               printer_name:  c.printer_name  || "",
               paper_size:    savedPaper,
@@ -794,15 +797,33 @@ function PrintServiceTab() {
   };
 
   const handleTestPrint = async (type) => {
-    const printerName = configs[type].printer_name;
+    const cfg = configs[type];
+    const printerName = cfg?.printer_name;
     if (!printerName) {
       toast({ title: "No Printer Selected", description: "Please select or enter a printer name before testing.", variant: "destructive" });
       return;
     }
     setTesting((t) => ({ ...t, [type]: true }));
     try {
-      await testLocalPrinter({ printerName, printType: type });
-      toast({ title: "Success", description: `Test print request spooled to ${printerName}` });
+      let widthMm = 50;
+      let heightMm = 30;
+      if (type === "BARCODE_LABEL") {
+        const dim = BARCODE_LABEL_DIMENSIONS[cfg.paper_size] || BARCODE_LABEL_DIMENSIONS.Label_50x30;
+        widthMm = dim.widthMm;
+        heightMm = dim.heightMm;
+      } else if (type === "JOB_CARD") {
+        const dim = resolveJobCardDimensions(cfg.paper_size);
+        widthMm = dim.widthMm;
+        heightMm = dim.heightMm;
+      }
+      await testLocalPrinter({
+        printerName,
+        printType: type,
+        widthMm,
+        heightMm,
+        paper_size: cfg.paper_size,
+      });
+      toast({ title: "Success", description: `Test print (${widthMm}×${heightMm} mm) spooled to ${printerName}` });
     } catch (err) {
       toast({ title: "Test Print Failed", description: err.message || "Could not execute test print.", variant: "destructive" });
     } finally {
@@ -1043,12 +1064,13 @@ function PrintServiceTab() {
             </FieldRow>
 
             {type === "JOB_CARD" && (() => {
-              const dim = JOB_CARD_DIMENSIONS[cfg.paper_size] || JOB_CARD_DIMENSIONS.Label_50x20;
+              const dim = resolveJobCardDimensions(cfg.paper_size);
               return (
                 <div className="col-span-full px-0.5 space-y-1">
                   <p className="text-[11px] text-muted-foreground">
                     Job Card {dim.widthMm} × {dim.heightMm} mm ({dim.widthDots} × {dim.heightDots} dots @ 203 DPI).
-                    Prints compact ticket with QR, SO No, Lens Type, Ref, and Date on thermal paper with auto-cut.
+                    Left 15 mm stays blank for the stapler. Text scales with the label height.
+                    Prints QR, order number, lens name, category, type, reference, and date.
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     <strong>Dual Connection:</strong> Select installed Windows printer (for USB) OR type printer network IP (e.g. <code className="text-primary font-mono text-[10px]">192.168.1.150:9100</code>).
@@ -1062,7 +1084,7 @@ function PrintServiceTab() {
               return (
                 <>
                   <p className="text-[11px] text-muted-foreground col-span-full px-0.5">
-                    Physical label {dim.widthMm} × {dim.heightMm} mm (W×H). Preview = print. R then L = 2 labels.
+                    Physical label {dim.widthMm} × {dim.heightMm} mm (W×H). Artwork prints {(dim.widthMm - 5)} × {(dim.heightMm - 5)} mm, centered, so the edges stay clear. Preview = print. R then L = 2 labels.
                     Prefer EXE + TSC for production.
                     Chrome: Headers &amp; footers OFF, Margins None, Scale 100%, paper {dim.widthMm}×{dim.heightMm} mm.
                   </p>

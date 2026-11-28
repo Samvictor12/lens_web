@@ -45,11 +45,11 @@ export async function printBarcodeLabels({ printerName, topLabel, barcodeSerials
   return res.json();
 }
 
-export async function testLocalPrinter({ printerName, printType }) {
+export async function testLocalPrinter({ printerName, printType, widthMm, heightMm, paper_size }) {
   const res = await fetch(`${PRINT_SERVICE_URL}/api/printers/test-print`, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ printerName, printType }),
+    body: JSON.stringify({ printerName, printType, widthMm, heightMm, paper_size }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

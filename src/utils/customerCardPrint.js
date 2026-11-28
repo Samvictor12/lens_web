@@ -269,7 +269,7 @@ export async function makeOrderQrDataUrl(orderNo) {
   if (!orderNo) return null;
   try {
     return await QRCode.toDataURL(String(orderNo), {
-      width: 160,
+      width: 320,
       margin: 0,
       errorCorrectionLevel: "M",
     });

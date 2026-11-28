@@ -1,5 +1,6 @@
 import QRCode from "qrcode";
-import { formatJobCardDate } from "@/components/LensPrint/previews/JobCardPreview";
+import { formatJobCardDate, jobCardLayout } from "@/components/LensPrint/previews/JobCardPreview";
+import { resolveJobCardDimensions } from "@/constants/printPreviewFixtures";
 import {
   checkPrintServiceHealth,
   getPrinterConfigs,
@@ -55,37 +56,59 @@ export function resolveJobCardLensType(order) {
   return "STOCK";
 }
 
-function buildJobCardHtml({ orderNo, customerRefNo, orderDate, qrDataUrl, lensType }) {
+function dash(value) {
+  const text = String(value ?? "").trim();
+  return text || "-";
+}
+
+export function resolveJobCardLensName(order) {
+  return dash(order?.lensProduct?.lens_name || order?.lensProductName || order?.lensName);
+}
+
+export function resolveJobCardCategory(order) {
+  return dash(order?.category?.name || order?.lensProduct?.category?.name || order?.categoryName);
+}
+
+function buildJobCardHtml({
+  orderNo,
+  customerRefNo,
+  orderDate,
+  qrDataUrl,
+  lensType,
+  lensName,
+  categoryName,
+  widthMm,
+  heightMm,
+}) {
   const ref = customerRefNo && String(customerRefNo).trim() ? customerRefNo : "-";
   const dateStr = formatJobCardDate(orderDate);
   const typeText = lensType && String(lensType).trim() ? String(lensType).trim() : "-";
+  const layout = jobCardLayout(widthMm, heightMm);
+  const w = layout.widthMm;
+  const h = layout.heightMm;
 
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"/>
 <title>Job Card ${orderNo}</title>
 <style>
-  /* Physical label size when printing — 50 mm x 20 mm */
-  @page { size: 50mm 20mm; margin: 0; }
+  @page { size: ${w}mm ${h}mm; margin: 0; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
-
   .card {
-    width: 50mm; height: 20mm;
+    width: ${w}mm; height: ${h}mm;
     display: flex; flex-direction: row; align-items: stretch;
     font-family: Arial, Helvetica, sans-serif; overflow: hidden;
     background: #fff; color: #000;
   }
-  .qr { width: 18mm; display: flex; align-items: center; justify-content: center; padding: 1mm; flex-shrink: 0; }
-  .qr img { width: 16mm; height: 16mm; display: block; image-rendering: pixelated; }
-  .sep { width: 0.4mm; background: #333; margin: 1mm 0; flex-shrink: 0; }
+  .staple { width: ${layout.stapleMm}mm; flex-shrink: 0; }
+  .qr { width: ${layout.qrMm}mm; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .qr img { width: ${layout.qrMm}mm; height: ${layout.qrMm}mm; display: block; image-rendering: pixelated; }
+  .sep { width: 0.35mm; background: #000; margin: ${layout.padY}mm 0.8mm; flex-shrink: 0; }
   .info {
     flex: 1; display: flex; flex-direction: column; justify-content: space-evenly;
-    padding: 0.8mm 2mm; line-height: 1.15; min-width: 0;
+    padding: ${layout.padY}mm 1.2mm ${layout.padY}mm 0; min-width: 0; line-height: 1.05;
   }
-  .so { font-size: 7.5pt; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .type { font-size: 5.5pt; font-weight: 600; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ref, .dt { font-size: 5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #333; }
-
-  /* Screen / Chrome dialog: scale up so 50×20 mm is comfortable to read */
+  .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #000; font-weight: 600; font-size: ${layout.bodyMm}mm; }
+  .so { font-weight: 700; font-size: ${layout.orderMm}mm; }
   @media screen {
     html, body {
       width: 100%; height: 100%;
@@ -94,45 +117,32 @@ function buildJobCardHtml({ orderNo, customerRefNo, orderDate, qrDataUrl, lensTy
     }
     .hint {
       font-family: system-ui, sans-serif;
-      font-size: 13px; color: #444; margin-bottom: 16px; text-align: center; max-width: 380px;
+      font-size: 13px; color: #444; margin-bottom: 16px; text-align: center; max-width: 420px;
     }
-    .stage {
-      background: #fff;
-      padding: 24px;
-      border-radius: 8px;
-      box-shadow: 0 4px 24px rgba(0,0,0,.12);
-    }
-    .card {
-      width: 320px; height: 128px;
-      border: 1px solid #ccc;
-    }
-    .qr { width: 115px; padding: 6px; }
-    .qr img { width: 102px; height: 102px; }
-    .sep { width: 2px; margin: 6px 0; }
-    .info { padding: 6px 12px; }
-    .so { font-size: 16px; }
-    .type { font-size: 12px; }
-    .ref, .dt { font-size: 11px; }
+    .stage { background: #fff; padding: 16px; border-radius: 8px; box-shadow: 0 4px 24px rgba(0,0,0,.12); }
+    .card { border: 1px solid #ccc; }
   }
-
   @media print {
-    .hint, .stage { display: contents; }
     .hint { display: none !important; }
-    html, body { width: 50mm; height: 20mm; background: #fff; }
-    .card { width: 50mm; height: 20mm; border: none; }
+    .stage { display: contents; }
+    html, body { width: ${w}mm; height: ${h}mm; background: #fff; }
+    .card { border: none; }
   }
 </style></head><body>
-<p class="hint">Job Card preview (actual print size <strong>50 × 20 mm</strong>).<br/>
-In the print dialog, choose your <strong>thermal printer</strong> or set paper to 50×20 mm.</p>
+<p class="hint">Job Card print size <strong>${w} × ${h} mm</strong>. Left 15 mm is blank for the stapler.<br/>
+In the print dialog set paper to ${w}×${h} mm, margins none, scale 100%.</p>
 <div class="stage">
 <div class="card">
+  <div class="staple"></div>
   <div class="qr">${qrDataUrl ? `<img src="${qrDataUrl}" alt="QR"/>` : ""}</div>
   <div class="sep"></div>
   <div class="info">
-    <div class="so">${escapeHtml(orderNo)}</div>
-    <div class="type">Type: ${escapeHtml(typeText)}</div>
-    <div class="ref">Ref: ${escapeHtml(ref)}</div>
-    <div class="dt">Date: ${escapeHtml(dateStr)}</div>
+    <div class="line so">${escapeHtml(orderNo)}</div>
+    <div class="line">Lens: ${escapeHtml(dash(lensName))}</div>
+    <div class="line">Category: ${escapeHtml(dash(categoryName))}</div>
+    <div class="line">Type: ${escapeHtml(typeText)}</div>
+    <div class="line">Ref: ${escapeHtml(ref)}</div>
+    <div class="line">Date: ${escapeHtml(dateStr)}</div>
   </div>
 </div>
 </div>
@@ -202,6 +212,9 @@ export async function printJobCard(order, opts = {}) {
   const cfg = configs.JOB_CARD || {};
   const mode = getPrintModeFromConfig(cfg, false, "exe");
   const lensType = resolveJobCardLensType(order);
+  const lensName = resolveJobCardLensName(order);
+  const categoryName = resolveJobCardCategory(order);
+  const dim = resolveJobCardDimensions(cfg);
   const qrDataUrl = await QRCode.toDataURL(orderNo, {
     width: 200,
     margin: 0,
@@ -213,6 +226,10 @@ export async function printJobCard(order, opts = {}) {
     orderDate: order?.orderDate,
     qrDataUrl,
     lensType,
+    lensName,
+    categoryName,
+    widthMm: dim.widthMm,
+    heightMm: dim.heightMm,
   });
 
   if (mode === "chrome") {
@@ -239,8 +256,10 @@ export async function printJobCard(order, opts = {}) {
         orderDate: formatJobCardDate(order?.orderDate),
         qrValue: orderNo,
         lensType,
-        widthMm: 50,
-        heightMm: 20,
+        lensName,
+        categoryName,
+        widthMm: dim.widthMm,
+        heightMm: dim.heightMm,
       },
     });
     return { mode: "exe", printerName };

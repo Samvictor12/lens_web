@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Trash2, Printer } from "lucide-react";
 import { statusColors, formatOrderDateTimeCompact } from "./SaleOrder.constants";
+import { isMobileOrTablet } from "@/utils/openAppWindow";
 
 import { STATUS_LABELS, procurementBadgeStyles } from "@/constants/saleOrderStatus";
 
@@ -14,8 +15,14 @@ export const useSaleOrderColumns = (navigate, handleDeleteClick, onStatusClick, 
       cell: (row) => (
         <a
           href={`/sales/orders/view/${row.id}`}
-          target="_blank"
+          target={isMobileOrTablet() ? "_self" : "_blank"}
           rel="noopener noreferrer"
+          onClick={(e) => {
+            if (isMobileOrTablet()) {
+              e.preventDefault();
+              navigate(`/sales/orders/view/${row.id}`);
+            }
+          }}
           className="flex items-center gap-1.5 hover:underline cursor-pointer"
         >
           <div>

@@ -32,7 +32,7 @@ import {
 import { purchaseOrderFilters, getIstDateString, VENDOR_BILL_ELIGIBLE_STATUSES, ALL_STATUS, DATE_TYPE_ALL, DATE_TYPE_RECEIVED, PENDING_STATUS } from "./PurchaseOrder.constants";
 import PurchaseOrderFilter from "./PurchaseOrderFilter";
 import VendorBillTab from "./VendorBillTab";
-import { openAppWindow } from "@/utils/openAppWindow";
+import { openAppWindow, openAppOrNavigate } from "@/utils/openAppWindow";
 import { usePurchaseOrderColumns } from "./usePurchaseOrderColumns";
 import CreateVendorInvoiceDialog from "@/pages/Accounting/VendorPayments/CreateVendorInvoiceDialog";
 import DownloadPODialog from "./DownloadPODialog";
@@ -715,12 +715,10 @@ export default function PurchaseOrders() {
           <Button
             size="xs"
             className="gap-1.5 h-8"
-            asChild
+            onClick={() => openAppOrNavigate("/masters/purchase-orders/add", navigate)}
           >
-            <a href="/masters/purchase-orders/add" target="_blank" rel="noopener noreferrer">
-              <Plus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Add Purchase Order</span>
-            </a>
+            <Plus className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Add Purchase Order</span>
           </Button>
         </div>
       </div>

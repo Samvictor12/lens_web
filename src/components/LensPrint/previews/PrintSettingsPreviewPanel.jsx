@@ -8,6 +8,7 @@ import {
   buildSingleEyeBarcodePayload,
   resolveBarcodeLabelDimensions,
 } from "@/utils/dispatchLabelPrint";
+import { resolveJobCardDimensions } from "@/constants/printPreviewFixtures";
 import { cn } from "@/lib/utils";
 import AuthenticityCardPreview from "./AuthenticityCardPreview";
 import BarcodeLabelPreview from "./BarcodeLabelPreview";
@@ -26,7 +27,7 @@ function getPreviewScale(templateId, zoomId) {
   if (manual) return manual;
   if (templateId === "SALE_ORDER" || templateId === "DISPATCH_NOTE") return 0.42;
   if (templateId === "BARCODE_LABEL") return 1.2;
-  if (templateId === "JOB_CARD") return 1.8;
+  if (templateId === "JOB_CARD") return 1.15;
   return 1.15;
 }
 
@@ -40,6 +41,7 @@ export default function PrintSettingsPreviewPanel({
 
   const templateId = activeTemplate || "JOB_CARD";
   const barcodeDim = resolveBarcodeLabelDimensions(configs?.BARCODE_LABEL);
+  const jobCardDim = resolveJobCardDimensions(configs?.JOB_CARD);
 
   const previewData = useMemo(() => {
     const order = getPreviewOrderForTemplate(templateId);
@@ -70,7 +72,13 @@ export default function PrintSettingsPreviewPanel({
           </div>
         );
       case "JOB_CARD":
-        return <JobCardPreview data={previewData} />;
+        return (
+          <JobCardPreview
+            data={previewData}
+            widthMm={jobCardDim.widthMm}
+            heightMm={jobCardDim.heightMm}
+          />
+        );
       case "SALE_ORDER":
         return <InvoiceBillPreview data={previewData} />;
       case "DISPATCH_NOTE":
@@ -92,7 +100,11 @@ export default function PrintSettingsPreviewPanel({
               {previewData?.orderNo ||
                 previewData?.R?.orderNo ||
                 "—"}{" "}
-              · {templateId === "BARCODE_LABEL" ? barcodeDim?.label || tabMeta?.media : tabMeta?.media}
+              · {templateId === "BARCODE_LABEL"
+                ? barcodeDim?.label || tabMeta?.media
+                : templateId === "JOB_CARD"
+                  ? jobCardDim?.label || tabMeta?.media
+                  : tabMeta?.media}
             </p>
           </div>
         </div>

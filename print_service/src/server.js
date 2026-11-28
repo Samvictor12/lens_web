@@ -79,30 +79,36 @@ function createServer(port = 9333) {
         }
 
         if (printType === 'JOB_CARD') {
-          const orderNo = payload.orderNo || payload.qrValue || '';
-          const ref = payload.customerRefNo || '-';
-          const dt = payload.orderDate || '';
-          const lensType = payload.lensType || '-';
+          const cardInfo = {
+            orderNo: payload.orderNo || payload.qrValue || '',
+            ref: payload.customerRefNo || '-',
+            dateStr: payload.orderDate || '',
+            lensType: payload.lensType || '-',
+            lensName: payload.lensName || '-',
+            categoryName: payload.categoryName || '-',
+            widthMm: payload.widthMm || 80,
+            heightMm: payload.heightMm || 25,
+          };
 
           // Case 1: Direct Network TCP printing (e.g. 192.168.1.50:9100) -> send ESC/POS with Auto-Cut
           if (isNetworkTarget(printerName)) {
             const { host, port } = parseNetworkTarget(printerName);
-            const escPosBytes = buildJobCardEscPos(orderNo, ref, dt, lensType);
+            const escPosBytes = buildJobCardEscPos(cardInfo);
             await sendTcpRaw(host, port, escPosBytes);
             return sendJson(res, 200, { message: 'Job Card printed via Network TCP', status: 200 });
           }
 
-          // Case 2: Windows Printer Driver -> Try GDI (high fidelity 50x20mm graphics)
+          // Case 2: Windows Printer Driver -> GDI at the selected 80 mm label size
           const job = await prepareJobCardGdiJob(payload);
           try {
             await printGdiDocument(printerName, job, 'Job-Card');
           } catch (gdiErr) {
             // Fallback for raw ESC/POS or TSPL thermal printers
             try {
-              const escPos = buildJobCardEscPos(orderNo, ref, dt, lensType);
+              const escPos = buildJobCardEscPos(cardInfo);
               await sendRawBytes(printerName, escPos, 'Job-Card');
             } catch (_) {
-              const tspl = buildJobCardTspl(orderNo, ref, dt, lensType);
+              const tspl = buildJobCardTspl(cardInfo);
               await sendRawBytes(printerName, tspl, 'Job-Card');
             }
           } finally {
@@ -160,21 +166,35 @@ function createServer(port = 9333) {
         };
 
         if (printType === 'JOB_CARD') {
+          const testCard = {
+            orderNo: 'SO-TEST-001',
+            ref: 'REF-TEST',
+            dateStr: '29/09/2026',
+            lensType: 'STOCK',
+            lensName: 'ECO SV BLUCUT CLAIRITE',
+            categoryName: 'Single Vision',
+            widthMm: Number(body.widthMm || 80),
+            heightMm: Number(body.heightMm || 25),
+          };
           if (isNetworkTarget(printerName)) {
             const { host, port } = parseNetworkTarget(printerName);
-            const escPosBytes = buildJobCardEscPos('SO-TEST-001', 'REF-TEST', '29/09/2026', 'STOCK');
+            const escPosBytes = buildJobCardEscPos(testCard);
             await sendTcpRaw(host, port, escPosBytes);
           } else {
             const job = await prepareJobCardGdiJob({
-              orderNo: 'SO-TEST-001',
-              customerRefNo: 'REF-TEST',
-              orderDate: '29/09/2026',
-              lensType: 'STOCK',
+              orderNo: testCard.orderNo,
+              customerRefNo: testCard.ref,
+              orderDate: testCard.dateStr,
+              lensType: testCard.lensType,
+              lensName: testCard.lensName,
+              categoryName: testCard.categoryName,
+              widthMm: testCard.widthMm,
+              heightMm: testCard.heightMm,
             });
             try {
               await printGdiDocument(printerName, job, 'Test-JobCard');
             } catch (_) {
-              const escPos = buildJobCardEscPos('SO-TEST-001', 'REF-TEST', '29/09/2026', 'STOCK');
+              const escPos = buildJobCardEscPos(testCard);
               await sendRawBytes(printerName, escPos, 'Test-JobCard');
             } finally {
               job.cleanup();
@@ -188,8 +208,8 @@ function createServer(port = 9333) {
             job.cleanup();
           }
         } else {
-          const widthMm = body.widthMm || 50;
-          const heightMm = body.heightMm || 30;
+          const widthMm = Number(body.widthMm || 50);
+          const heightMm = Number(body.heightMm || 30);
           const job = await prepareBarcodeLabelJob(dummyPayload, widthMm, heightMm);
           try {
             await printGdiDocument(printerName, job, 'Test-Barcode');
@@ -211,7 +231,13 @@ function createServer(port = 9333) {
 
         const serials = Array.isArray(body.barcodeSerial) ? body.barcodeSerial : [body.barcodeSerial || ''];
         for (const s of serials) {
-          const tspl = buildJobCardTspl(s, body.topLabel || '-', new Date().toLocaleDateString('en-GB'));
+          const tspl = buildJobCardTspl({
+            orderNo: s,
+            ref: body.topLabel || '-',
+            dateStr: new Date().toLocaleDateString('en-GB'),
+            widthMm: Number(body.widthMm || 80),
+            heightMm: Number(body.heightMm || 25),
+          });
           await sendRawBytes(printerName, tspl, 'Bulk-Barcode');
         }
         return sendJson(res, 200, { message: 'Bulk barcodes printed', status: 200 });

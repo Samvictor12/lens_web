@@ -306,14 +306,33 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
   $pd.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0, 0, 0, 0)
   $pd.DefaultPageSettings.Landscape = $false
   $pd.OriginAtMargins = $true
-  $pd.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize("CustomSize", $wHu, $hHu)
+
+  # Match printer driver paper form if present, or assign custom size
+  $matchedPaper = $null
+  try {
+    foreach ($ps in $pd.PrinterSettings.PaperSizes) {
+      if ([Math]::Abs($ps.Width - $wHu) -le 15 -and [Math]::Abs($ps.Height - $hHu) -le 15) {
+        $matchedPaper = $ps
+        break
+      }
+    }
+  } catch {}
+  if ($matchedPaper -ne $null) {
+    $pd.DefaultPageSettings.PaperSize = $matchedPaper
+  } else {
+    $pd.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize("CustomSize", $wHu, $hHu)
+  }
 
   $handler = {
     param($sender, $e)
     $g = $e.Graphics
     $g.PageUnit = [System.Drawing.GraphicsUnit]::Millimeter
-    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
-    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+    # Solid black glyphs. Anti-alias draws gray edges that thermal and card printers print light.
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::None
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+    $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighSpeed
+    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::SingleBitPerPixelGridFit
     $g.Clear([System.Drawing.Color]::White)
 
     # For Card: rotate 90 degrees to map 84x55mm artwork onto physical 55x84mm CR80 feed
@@ -323,98 +342,132 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
     }
 
     if ($isJobCard) {
-      $qrSize = 14.5
-      $qrX = 1.5
-      $qrY = 2.5
+      # Left 15 mm stays blank so the label can be stapled.
+      $stapleMm = 15.0
+      $padY = [Math]::Max(0.5, $hMm * 0.05)
+      $qrSize = [Math]::Max(8.0, $hMm - (2.0 * $padY))
+      $qrX = $stapleMm
+      $qrY = ($hMm - $qrSize) / 2.0
       if ($job.qrPath -and (Test-Path $job.qrPath)) {
         $qrImg = [System.Drawing.Image]::FromFile($job.qrPath)
         $g.DrawImage($qrImg, [float]$qrX, [float]$qrY, [float]$qrSize, [float]$qrSize)
         $qrImg.Dispose()
       }
 
-      $penDiv = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(60, 60, 60), 0.3)
-      $g.DrawLine($penDiv, 17.5, 1.5, 17.5, 18.5)
+      $divX = $qrX + $qrSize + 1.0
+      $penDiv = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 0.35)
+      $g.DrawLine($penDiv, [float]$divX, [float]$padY, [float]$divX, [float]($hMm - $padY))
       $penDiv.Dispose()
 
-      $textX = 19.5
-      $maxTextW = $wMm - $textX - 1.0
-      $fontSo = New-Object System.Drawing.Font("Arial", 2.6, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
-      $fontType = New-Object System.Drawing.Font("Arial", 1.9, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
-      $fontInfo = New-Object System.Drawing.Font("Arial", 1.7, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      $textX = $divX + 1.3
+      $maxTextW = [Math]::Max(8.0, $wMm - $textX - 1.0)
+      $lineH = ($hMm - (2.0 * $padY)) / 6.0
+      $orderSize = [Math]::Max(1.3, $lineH * 0.72)
+      $bodySize = [Math]::Max(1.05, $lineH * 0.58)
+      $fontOrder = New-Object System.Drawing.Font("Arial", [float]$orderSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+      $fontBody = New-Object System.Drawing.Font("Arial", [float]$bodySize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
       $brush = [System.Drawing.Brushes]::Black
+      $sf = New-Object System.Drawing.StringFormat
+      $sf.Trimming = [System.Drawing.StringTrimming]::EllipsisCharacter
+      $sf.FormatFlags = [System.Drawing.StringFormatFlags]::NoWrap
+      $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
 
-      $rectSo = New-Object System.Drawing.RectangleF([float]$textX, 1.8, [float]$maxTextW, 3.8)
-      $g.DrawString($job.orderNo, $fontSo, $brush, $rectSo)
+      $lines = @(
+        $job.orderNo,
+        ("Lens: " + $job.lensName),
+        ("Category: " + $job.categoryName),
+        ("Type: " + $job.lensType),
+        ("Ref: " + $job.customerRefNo),
+        ("Date: " + $job.orderDate)
+      )
+      for ($i = 0; $i -lt $lines.Count; $i++) {
+        $font = if ($i -eq 0) { $fontOrder } else { $fontBody }
+        $yLine = $padY + ($i * $lineH)
+        $rect = New-Object System.Drawing.RectangleF([float]$textX, [float]$yLine, [float]$maxTextW, [float]$lineH)
+        $g.DrawString([string]$lines[$i], $font, $brush, $rect, $sf)
+      }
 
-      $rectType = New-Object System.Drawing.RectangleF([float]$textX, 5.8, [float]$maxTextW, 3.4)
-      $g.DrawString("Type: " + $job.lensType, $fontType, $brush, $rectType)
-
-      $rectRef = New-Object System.Drawing.RectangleF([float]$textX, 9.4, [float]$maxTextW, 3.2)
-      $g.DrawString("Ref: " + $job.customerRefNo, $fontInfo, $brush, $rectRef)
-
-      $rectDate = New-Object System.Drawing.RectangleF([float]$textX, 13.0, [float]$maxTextW, 3.2)
-      $g.DrawString("Date: " + $job.orderDate, $fontInfo, $brush, $rectDate)
-
-      $fontSo.Dispose()
-      $fontType.Dispose()
-      $fontInfo.Dispose()
+      $fontOrder.Dispose()
+      $fontBody.Dispose()
+      $sf.Dispose()
       $e.HasMorePages = $false
       return
     }
 
+    # Dispatch barcode: feed the selected label, draw 5 mm smaller and centered.
+    if ($isLabel) {
+      $g.TranslateTransform(2.5, 2.5)
+      $wMm = $wMm - 5.0
+      $hMm = $hMm - 5.0
+      if ($wMm -lt 12) { $wMm = 12 }
+      if ($hMm -lt 10) { $hMm = 10 }
+    }
+
     # Margins and scale:
-    # Scale factor based on label dimensions relative to base 75x50 mm
-    $scaleH = if ($isLabel) { [Math]::Max(0.38, [Math]::Min(1.0, $hMm / 50.0)) } else { 1.0 }
-    $scaleW = if ($isLabel) { [Math]::Max(0.5, [Math]::Min(1.0, $wMm / 75.0)) } else { 1.0 }
+    # Scale factor based on label dimensions relative to base 75x50 mm with a higher floor
+    $scaleH = if ($isLabel) { [Math]::Max(0.65, [Math]::Min(1.1, 0.42 + 0.58 * ($hMm / 50.0))) } else { 1.0 }
+    $scaleW = if ($isLabel) { [Math]::Max(0.65, [Math]::Min(1.1, 0.42 + 0.58 * ($wMm / 75.0))) } else { 1.0 }
     $scale = [Math]::Min($scaleH, $scaleW)
 
-    # For Barcode labels: use proportional margins and scaled fonts.
+    # For Barcode labels: use compact margins and enlarged fonts.
     # For Cards: use standard margins.
-    $marginL = if ($isLabel) { [Math]::Max(2.0, 4.5 * $scaleW) } else { 2.2 }
-    $marginR = if ($isLabel) { $wMm - [Math]::Max(2.0, 4.0 * $scaleW) } else { $wMm - 2.2 }
+    $marginL = if ($isLabel) { [Math]::Max(1.8, 3.5 * $scaleW) } else { 2.2 }
+    $marginR = if ($isLabel) { $wMm - [Math]::Max(1.8, 3.2 * $scaleW) } else { $wMm - 2.2 }
     $topGap = [double]$job.topGapMm
-    $offsetY = if ($isLabel) { [Math]::Max(0.5, 1.0 * $scaleH) } else { 1.2 }
+    $offsetY = if ($isLabel) { [Math]::Max(0.5, 0.8 * $scaleH) } else { 1.2 }
     $y = $topGap + $offsetY
-    $lineH = if ($isLabel) { [Math]::Max(1.3, 3.0 * $scaleH) } else { 3.4 }
+    $lineH = if ($isLabel) { [Math]::Max(2.0, 3.3 * $scaleH) } else { 3.4 }
 
     $fontBold = if ($isLabel) {
-      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(1.1, 2.3 * $scale)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(1.8, 3.0 * $scale)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
       New-Object System.Drawing.Font("Arial", 2.7, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     }
 
     $fontRegular = if ($isLabel) {
-      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(0.9, 1.9 * $scale)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(1.4, 2.3 * $scale)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
-      New-Object System.Drawing.Font("Arial", 2.3, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", 2.3, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     }
 
     $fontSmall = if ($isLabel) {
-      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(0.8, 1.7 * $scale)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(1.3, 2.1 * $scale)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
-      New-Object System.Drawing.Font("Arial", 2.1, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", 2.1, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     }
 
     $fontTableH = if ($isLabel) {
-      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(0.9, 1.9 * $scale)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(1.4, 2.4 * $scale)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
       New-Object System.Drawing.Font("Arial", 2.2, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     }
 
     $fontTableR = if ($isLabel) {
-      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(0.9, 1.9 * $scale)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(1.7, 2.9 * $scale)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
-      New-Object System.Drawing.Font("Arial", 2.2, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", 2.2, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     }
 
     $brushBlack = [System.Drawing.Brushes]::Black
-    $penBorder = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(40, 40, 40), 0.25)
+    $penBorder = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 0.3)
     $brushHeaderBg = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(245, 245, 245))
 
-    # QR Code (Top Right)
-    $qrSize = if ($isLabel) { [Math]::Max(5.0, 11.5 * $scale) } else { 13.5 }
+    # QR (top right). On a dispatch label it grows with the content box
+    # and stops where the prescription rows and footer still fit.
+    if ($isLabel) {
+      $topPad = [Math]::Max(0.4, 0.6 * $scaleH)
+      $footReserve = [Math]::Max(2.0, 3.2 * $scaleH)
+      $rowReserve = 2.0 * [Math]::Max(2.2, 3.4 * $scaleH)
+      $maxQrByHeight = $hMm - $topPad - $footReserve - $rowReserve - 0.6
+      $maxQrByWidth = ($wMm - $marginL - 1.5) * 0.50
+      $qrTarget = [Math]::Max($hMm * 0.42, $wMm * 0.24)
+      $qrSize = [Math]::Min($qrTarget, [Math]::Min($maxQrByHeight, $maxQrByWidth))
+      if ($qrSize -lt 6.0) { $qrSize = [Math]::Max(5.0, $maxQrByHeight) }
+    } else {
+      $qrSize = 13.5
+    }
     $qrX = $marginR - $qrSize
-    $qrOffsetY = if ($isLabel) { [Math]::Max(0.5, 1.0 * $scaleH) } else { 1.2 }
+    $qrOffsetY = if ($isLabel) { [Math]::Max(0.5, 0.8 * $scaleH) } else { 1.2 }
     $qrY = $topGap + $qrOffsetY
     if ($job.qrPath -and (Test-Path $job.qrPath)) {
       $qrImg = [System.Drawing.Image]::FromFile($job.qrPath)
@@ -447,17 +500,24 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
     }
 
     # Rx Table
-    $tableTopBase = if ($isLabel) { 14.5 * $scaleH } else { 18.0 }
+    $tableTopBase = if ($isLabel) { 12.0 * $scaleH } else { 18.0 }
     $tableTop = [Math]::Max($y + 0.4, $topGap + $tableTopBase)
-    $footerH = if ($isLabel) { [Math]::Max(1.6, 3.6 * $scaleH) } else { 4.5 }
+    if ($isLabel) {
+      $tableTop = [Math]::Max($tableTop, $qrY + $qrSize + 0.5)
+    }
+    $footerH = if ($isLabel) { [Math]::Max(2.0, 3.6 * $scaleH) } else { 4.5 }
     $footerY = $hMm - $footerH
-    $rightPad = if ($isLabel) { [Math]::Max(2.0, 4.0 * $scaleW) } else { 2.2 }
+    $rightPad = if ($isLabel) { [Math]::Max(1.8, 3.2 * $scaleW) } else { 2.2 }
     $tableW = $wMm - $marginL - $rightPad
     $rows = @($job.tableRows)
     $rowCount = [Math]::Max(1, $rows.Count)
-    $minRowH = if ($isLabel) { [Math]::Max(1.4, 3.0 * $scaleH) } else { 3.8 }
-    $calcRowH = ($footerY - $tableTop) / $rowCount
-    $rowH = [Math]::Max($minRowH, $calcRowH)
+    $minRowH = if ($isLabel) { [Math]::Max(2.0, 3.8 * $scaleH) } else { 3.8 }
+    $calcRowH = ($footerY - $tableTop - 0.4) / $rowCount
+    if ($isLabel) {
+      $rowH = if ($calcRowH -ge $minRowH) { $calcRowH } else { [Math]::Max(1.5, $calcRowH) }
+    } else {
+      $rowH = [Math]::Max($minRowH, $calcRowH)
+    }
 
     $colCount = [Math]::Max(1, $rows[0].Count)
     $colW = $tableW / $colCount
@@ -484,7 +544,7 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
     }
 
     # Footer
-    $footHOffset = if ($isLabel) { [Math]::Max(1.5, 3.2 * $scaleH) } else { 4.0 }
+    $footHOffset = if ($isLabel) { [Math]::Max(1.8, 3.3 * $scaleH) } else { 4.0 }
     $footY = $hMm - $footHOffset
     $g.DrawString("cust Ref: " + $job.custRef, $fontSmall, $brushBlack, [float]$marginL, [float]$footY)
     $dateStr = "Date: " + $job.orderDate

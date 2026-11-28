@@ -150,6 +150,26 @@ function resolveBarcodeRow(p) {
 }
 
 /**
+ * Dispatch QR in pixels. Same rule as the print service: grow with the
+ * content box, and leave room for two prescription rows plus the footer.
+ */
+function dispatchQrSizePx(width, height) {
+  const wMm = width / PX_PER_MM;
+  const hMm = height / PX_PER_MM;
+  const scaleH = Math.max(0.65, Math.min(1.1, 0.42 + 0.58 * (hMm / 50)));
+  const scaleW = Math.max(0.65, Math.min(1.1, 0.42 + 0.58 * (wMm / 75)));
+  const topPad = Math.max(0.4, 0.6 * scaleH);
+  const footReserve = Math.max(2.0, 3.2 * scaleH);
+  const rowReserve = 2 * Math.max(2.2, 3.4 * scaleH);
+  const maxByHeight = hMm - topPad - footReserve - rowReserve - 0.6;
+  const marginL = Math.max(1.8, 3.5 * scaleW);
+  const maxByWidth = (wMm - marginL - 1.5) * 0.5;
+  const target = Math.max(hMm * 0.42, wMm * 0.24);
+  const qrMm = Math.max(5, Math.min(target, maxByHeight, maxByWidth));
+  return Math.max(28, Math.round(qrMm * PX_PER_MM));
+}
+
+/**
  * Shared label paint — scalable to 50x30, 60x20, 60x30, 75x50 mm (preview + print).
  */
 async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
@@ -157,6 +177,7 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = "#000";
   ctx.textBaseline = "top";
+  ctx.imageSmoothingEnabled = false;
 
   const p = payload || {};
   const row = resolveBarcodeRow(p);
@@ -167,15 +188,17 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
   const scaleW = width / 600;
   const scale = Math.min(scaleW, scaleH);
 
-  const pad = Math.max(6, Math.round(24 * scale));
-  const qrSize = Math.max(28, Math.round(84 * scale));
+  // Typography scale with a higher floor so text stays readable on smaller labels
+  const typoScale = Math.max(0.65, Math.min(1.15, 0.42 + 0.58 * scaleH));
+
+  const pad = Math.max(8, Math.round(18 * scaleW));
+  const qrSize = dispatchQrSizePx(width, height);
   const metaMaxW = width - pad * 2 - qrSize - Math.max(6, Math.round(10 * scale));
 
-  const lensSize = Math.max(10, Math.round(20 * scale));
-  const metaSize = Math.max(8, Math.round(16 * scale));
-  const metaLine = Math.max(10, Math.round(20 * scale));
-  const footSize = Math.max(8, Math.round(15 * scale));
-  const rowH = Math.max(14, Math.round(30 * scale));
+  const lensSize = Math.max(13, Math.round(25 * typoScale));
+  const metaSize = Math.max(11, Math.round(19 * typoScale));
+  const metaLine = Math.max(13, Math.round(24 * typoScale));
+  const footSize = Math.max(10, Math.round(17 * typoScale));
 
   if (qrDataUrl) {
     await drawImage(ctx, qrDataUrl, width - pad - qrSize, pad, qrSize, qrSize);
@@ -189,11 +212,11 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
     pad,
     pad,
     metaMaxW,
-    Math.max(11, Math.round(22 * scale)),
+    Math.max(14, Math.round(26 * typoScale)),
     maxLensLines
   );
 
-  ctx.font = `${metaSize}px ${FONT}`;
+  ctx.font = `bold ${metaSize}px ${FONT}`;
   const metaLines = [
     `Coating: ${p.coating || "-"}`,
     `Category: ${p.category || p.categoryName || "-"}`,
@@ -204,8 +227,10 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
     y += metaLine;
   }
 
-  const tableTop = Math.max(y + Math.round(4 * scale), pad + qrSize + Math.round(4 * scale));
-  const footY = Math.max(tableTop + rowH * 2 + Math.round(2 * scale), height - pad - footSize);
+  const tableTop = Math.max(y + Math.round(3 * scale), pad + qrSize + Math.round(3 * scale));
+  const footY = height - pad - footSize;
+  const availableH = Math.max(16, footY - tableTop - Math.round(4 * scale));
+  const rowH = Math.max(10, Math.min(Math.round(availableH / 2), Math.round(38 * typoScale)));
 
   const headers = ["", "sph", "cyl", "Ax", ...(showAdd ? ["Add"] : []), "FH"];
   const vals = [
@@ -217,9 +242,9 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
     String(row.fh || row.dia || "-"),
   ];
   const colW = (width - pad * 2) / headers.length;
-  const headSize = Math.max(8, Math.round(17 * scale));
-  const valSize = Math.max(9, Math.round(20 * scale));
-  const eyeSize = Math.max(10, Math.round(22 * scale));
+  const headSize = Math.max(11, Math.round(20 * typoScale));
+  const valSize = Math.max(12, Math.round(24 * typoScale));
+  const eyeSize = Math.max(13, Math.round(26 * typoScale));
 
   headers.forEach((h, c) => {
     drawCellText(ctx, h, pad + c * colW, tableTop, colW, rowH, headSize, true);
@@ -237,7 +262,7 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
     );
   });
 
-  ctx.font = `${footSize}px ${FONT}`;
+  ctx.font = `bold ${footSize}px ${FONT}`;
   ctx.fillText(fitText(ctx, `Ref: ${p.customerRefNo || "-"}`, (width - pad * 2) * 0.55), pad, footY);
   const dateStr = `Date: ${p.orderDate || "-"}`;
   ctx.fillText(dateStr, width - pad - ctx.measureText(dateStr).width, footY);
@@ -254,7 +279,16 @@ export async function renderBarcodeArtworkCanvas(payload, qrDataUrl, dimensions 
   canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas not available for barcode print.");
-  await paintBarcodeLabel(ctx, w, h, payload, qrDataUrl);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  // Physical label stays the selected size. Artwork is 5 mm smaller and centered.
+  const inset = 2.5 * PX_PER_MM;
+  const contentW = Math.max(40, w - inset * 2);
+  const contentH = Math.max(32, h - inset * 2);
+  ctx.save();
+  ctx.translate(inset, inset);
+  await paintBarcodeLabel(ctx, contentW, contentH, payload, qrDataUrl);
+  ctx.restore();
   return canvas;
 }
 
@@ -299,9 +333,9 @@ function wrapText(ctx, text, x, y, maxW, lineH, maxLines) {
   return y + shown.length * lineH;
 }
 
-function drawCellText(ctx, text, x, y, w, h, size, bold) {
+function drawCellText(ctx, text, x, y, w, h, size) {
   ctx.fillStyle = "#000";
-  ctx.font = `${bold ? "bold " : ""}${size}px ${FONT}`;
+  ctx.font = `bold ${size}px ${FONT}`;
   const label = fitText(ctx, text, w - 6);
   ctx.fillText(label, x + (w - ctx.measureText(label).width) / 2, y + (h - size) / 2);
 }

@@ -1839,7 +1839,11 @@ export default function SaleOrderForm() {
                     window.alert(`Sale Order updated successfully!\nOrder Number: ${response.data?.orderNo || formData.orderNo}`);
                     setOriginalData(formData);
                     setIsEditing(false);
-                    window.close();
+                    if (window.opener && !window.opener.closed) {
+                        window.close();
+                    } else {
+                        navigate("/sales/orders");
+                    }
                 }
             }
         } catch (error) {
@@ -1856,11 +1860,18 @@ export default function SaleOrderForm() {
                 "Are you sure? Any unsaved changes will be lost."
             );
             if (confirmCancel) {
-                window.close();
+                if (window.opener && !window.opener.closed) {
+                    window.close();
+                } else {
+                    navigate("/sales/orders");
+                }
             }
         } else {
-            window.close();
-
+            if (window.opener && !window.opener.closed) {
+                window.close();
+            } else {
+                navigate("/sales/orders");
+            }
         }
     };
 
@@ -2551,7 +2562,11 @@ export default function SaleOrderForm() {
                 // Close modal and navigate back to orders list
                 closePrintModal();
                 window.alert(`Order created and printed successfully!\nOrder Number: ${formData.orderNo}`);
-                window.close();
+                if (window.opener && !window.opener.closed) {
+                    window.close();
+                } else {
+                    navigate("/sales/orders");
+                }
             } else if (printActionMode === "print-existing") {
                 // Just close the modal
                 closePrintModal();

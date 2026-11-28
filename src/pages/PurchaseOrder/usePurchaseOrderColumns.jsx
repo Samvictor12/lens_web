@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getStatusColor, getStatusLabel } from "./PurchaseOrder.constants";
+import { isMobileOrTablet } from "@/utils/openAppWindow";
 
 // Allow receiving when PO is DRAFT or partially received (and still has pending qty)
 const canReceive = (po) =>
@@ -84,8 +85,14 @@ export const usePurchaseOrderColumns = (
       cell: (po) => (
         <a
           href={`/masters/purchase-orders/view/${po.id}`}
-          target="_blank"
+          target={isMobileOrTablet() ? "_self" : "_blank"}
           rel="noopener noreferrer"
+          onClick={(e) => {
+            if (isMobileOrTablet()) {
+              e.preventDefault();
+              navigate(`/masters/purchase-orders/view/${po.id}`);
+            }
+          }}
           className="flex items-center gap-1.5 hover:underline cursor-pointer text-left whitespace-nowrap"
         >
           <span className="font-medium text-[11px] text-primary">{po.poNumber}</span>

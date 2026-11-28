@@ -8,6 +8,7 @@ async function generateQrBuffer(text) {
   return QRCode.toBuffer(String(text), {
     type: 'png',
     margin: 0,
+    width: 360,
     errorCorrectionLevel: 'M',
   });
 }

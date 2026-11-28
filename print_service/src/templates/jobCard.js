@@ -3,89 +3,109 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 
+function tsplSafe(value) {
+  return String(value || '-').replace(/"/g, "'");
+}
+
 /**
- * 50mm x 20mm Job Card (TSPL Label format).
+ * Job Card in TSPL. Left 15 mm is blank for a stapler.
+ * Text cell size follows the label height.
  */
-function buildJobCardTspl(orderNo, ref, dateStr, lensType = '-') {
-  const refSafe = String(ref || '-').replace(/"/g, "'");
-  const noSafe = String(orderNo || '').replace(/"/g, "'");
-  const dtSafe = String(dateStr || '').replace(/"/g, "'");
-  const typeSafe = String(lensType || '-').replace(/"/g, "'");
+function buildJobCardTspl(info) {
+  const orderNo = info.orderNo || '';
+  const ref = info.ref || info.customerRefNo || '-';
+  const dateStr = info.dateStr || info.orderDate || '';
+  const lensType = info.lensType || '-';
+  const lensName = info.lensName || '-';
+  const categoryName = info.categoryName || '-';
+  const w = Number(info.widthMm) || 80;
+  const h = Number(info.heightMm) || 25;
+  const dpm = 8;
+  const staple = Math.round(15 * dpm);
+  const qrCell = h >= 32 ? 4 : h >= 24 ? 3 : 2;
+  const qrDots = qrCell * 25;
+  const textX = staple + qrDots + 16;
+  const line = Math.max(16, Math.round(((h * dpm) - 16) / 6));
+  const y0 = 8;
+  const mult = h >= 32 ? 2 : 1;
 
   return (
-    'SIZE 50 mm, 20 mm\r\n' +
+    `SIZE ${w} mm, ${h} mm\r\n` +
     'GAP 2 mm, 0\r\n' +
     'DIRECTION 1\r\n' +
+    'DENSITY 12\r\n' +
     'CLS\r\n' +
-    `QRCODE 20,15,M,4,A,0,"${noSafe}"\r\n` +
-    'BAR 150,10,2,140\r\n' +
-    `TEXT 165,15,"0",0,1,1,"${noSafe}"\r\n` +
-    `TEXT 165,52,"0",0,1,1,"Type: ${typeSafe}"\r\n` +
-    `TEXT 165,88,"0",0,1,1,"Ref: ${refSafe}"\r\n` +
-    `TEXT 165,120,"0",0,1,1,"Date: ${dtSafe}"\r\n` +
+    `QRCODE ${staple},${y0},M,${qrCell},A,0,"${tsplSafe(orderNo)}"\r\n` +
+    `BAR ${staple + qrDots + 6},${y0},2,${Math.max(20, Math.round(h * dpm) - 16)}\r\n` +
+    `TEXT ${textX},${y0},"0",0,${mult},${mult},"${tsplSafe(orderNo)}"\r\n` +
+    `TEXT ${textX},${y0 + line},"0",0,1,1,"Lens: ${tsplSafe(lensName)}"\r\n` +
+    `TEXT ${textX},${y0 + line * 2},"0",0,1,1,"Category: ${tsplSafe(categoryName)}"\r\n` +
+    `TEXT ${textX},${y0 + line * 3},"0",0,1,1,"Type: ${tsplSafe(lensType)}"\r\n` +
+    `TEXT ${textX},${y0 + line * 4},"0",0,1,1,"Ref: ${tsplSafe(ref)}"\r\n` +
+    `TEXT ${textX},${y0 + line * 5},"0",0,1,1,"Date: ${tsplSafe(dateStr)}"\r\n` +
     'PRINT 1\r\n'
   );
 }
 
 /**
- * 50mm x 20mm Job Card (ESC/POS Continuous Thermal Paper with Auto-Cut).
- * Supports PSF-KP307 and standard 80mm/58mm ESC/POS thermal printers.
+ * Job Card for ESC/POS thermal printers (auto-cut).
+ * Left margin approximates the 15 mm stapler gap. All text is bold.
  */
-function buildJobCardEscPos(orderNo, ref, dateStr, lensType = '-') {
-  const no = String(orderNo || '').trim();
-  const rf = String(ref || '-').trim();
-  const dt = String(dateStr || '').trim();
-  const tp = String(lensType || '-').trim();
+function buildJobCardEscPos(info) {
+  const no = String(info.orderNo || '').trim();
+  const rf = String(info.ref || info.customerRefNo || '-').trim();
+  const dt = String(info.dateStr || info.orderDate || '').trim();
+  const tp = String(info.lensType || '-').trim();
+  const lens = String(info.lensName || '-').trim();
+  const category = String(info.categoryName || '-').trim();
+  const heightMm = Number(info.heightMm) || 25;
+  const qrModule = heightMm >= 32 ? 6 : heightMm >= 24 ? 5 : 4;
 
   const parts = [];
 
-  // 1. Initialize printer: ESC @ (1B 40)
+  // Initialize, bold + double-strike so thermal output stays dark
   parts.push(Buffer.from([0x1b, 0x40]));
+  parts.push(Buffer.from([0x1b, 0x45, 0x01]));
+  parts.push(Buffer.from([0x1b, 0x47, 0x01]));
+  // Left margin ~15 mm at 203 dpi (120 dots)
+  parts.push(Buffer.from([0x1d, 0x4c, 120, 0x00]));
 
-  // 2. Alignment Center for QR: ESC a 1 (1B 61 01)
-  parts.push(Buffer.from([0x1b, 0x61, 0x01]));
+  parts.push(Buffer.from([0x1b, 0x61, 0x00]));
 
-  // 3. ESC/POS Standard 2D QR Code (Model 2, size 5, Error correction M)
   const qrLen = no.length + 3;
   const pL = qrLen & 0xff;
   const pH = (qrLen >> 8) & 0xff;
   parts.push(Buffer.from([0x1d, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]));
-  parts.push(Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, 0x05]));
+  parts.push(Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, qrModule]));
   parts.push(Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31]));
   parts.push(Buffer.from([0x1d, 0x28, 0x6b, pL, pH, 0x31, 0x50, 0x30]));
   parts.push(Buffer.from(no, 'ascii'));
   parts.push(Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]));
 
-  // 4. Left align for text: ESC a 0 (1B 61 00)
-  parts.push(Buffer.from([0x1b, 0x61, 0x00]));
-
-  // 5. Line 1: Order No (Bold ON, Double height)
-  parts.push(Buffer.from([0x1b, 0x45, 0x01, 0x1d, 0x21, 0x01]));
-  parts.push(Buffer.from(`  ${no}\n`, 'ascii'));
-  parts.push(Buffer.from([0x1b, 0x45, 0x00, 0x1d, 0x21, 0x00]));
-
-  // 6. Line 2: Type
-  parts.push(Buffer.from([0x1b, 0x45, 0x01]));
-  parts.push(Buffer.from(`  Type: ${tp}\n`, 'ascii'));
+  const charScale = heightMm >= 32 ? 0x01 : 0x00;
+  parts.push(Buffer.from([0x1d, 0x21, charScale]));
+  const lines = [
+    no,
+    `Lens: ${lens}`,
+    `Category: ${category}`,
+    `Type: ${tp}`,
+    `Ref: ${rf}`,
+    `Date: ${dt}`,
+  ];
+  for (const line of lines) {
+    parts.push(Buffer.from(`${line}\n`, 'ascii'));
+  }
+  parts.push(Buffer.from([0x1d, 0x21, 0x00]));
+  parts.push(Buffer.from([0x1b, 0x47, 0x00]));
   parts.push(Buffer.from([0x1b, 0x45, 0x00]));
-
-  // 7. Line 3: Ref
-  parts.push(Buffer.from(`  Ref:  ${rf}\n`, 'ascii'));
-
-  // 8. Line 4: Date
-  parts.push(Buffer.from(`  Date: ${dt}\n`, 'ascii'));
-
-  // 9. Feed 3 lines: ESC d 3 (1B 64 03)
   parts.push(Buffer.from([0x1b, 0x64, 0x03]));
-
-  // 10. Auto-cut paper: GS V 'B' 0 (1D 56 42 00)
   parts.push(Buffer.from([0x1d, 0x56, 0x42, 0x00]));
 
   return Buffer.concat(parts);
 }
 
 /**
- * Prepares GDI job data for Windows Driver printing (50 x 20 mm).
+ * Prepares GDI job data. Default label is 80 x 25 mm.
  */
 async function prepareJobCardGdiJob(payload) {
   const orderNo = String(payload.orderNo || payload.qrValue || '').trim();
@@ -104,10 +124,12 @@ async function prepareJobCardGdiJob(payload) {
 
   return {
     docType: 'JOB_CARD',
-    widthMm: Number(payload.widthMm || 50),
-    heightMm: Number(payload.heightMm || 20),
+    widthMm: Number(payload.widthMm || 80),
+    heightMm: Number(payload.heightMm || 25),
     orderNo,
     lensType: String(payload.lensType || '-'),
+    lensName: String(payload.lensName || '-'),
+    categoryName: String(payload.categoryName || '-'),
     customerRefNo: String(payload.customerRefNo || '-'),
     orderDate: String(payload.orderDate || ''),
     qrPath,

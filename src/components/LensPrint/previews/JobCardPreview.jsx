@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 
 /**
- * Job Card — 50 mm × 20 mm
- * Left: QR (orderNo) | Right: SO number, Lens Type, Ref, date (DD-MM-YYYY)
+ * Job Card — 80 × 20 / 25 / 35 mm.
+ * Left 15 mm is blank for a stapler. Then QR (orderNo) and
+ * order number, lens name, category, type, ref, date.
+ * Type size follows the label height.
  */
-export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
+export default function JobCardPreview({ data, qrDataUrl: qrProp, widthMm = 80, heightMm = 25 }) {
   const [qr, setQr] = useState(qrProp || null);
   const orderNo = data?.orderNo || "SO-2026-087";
   const ref = data?.customerRefNo && data.customerRefNo !== "-" ? data.customerRefNo : "-";
@@ -15,6 +17,10 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
     data?.procurementType ||
     data?.lensType?.name ||
     "STOCK";
+  const lensName = data?.lensName || data?.lensProductName || "-";
+  const categoryName = data?.categoryName || data?.category?.name || "-";
+
+  const layout = jobCardLayout(widthMm, heightMm);
 
   useEffect(() => {
     if (qrProp) {
@@ -22,7 +28,7 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
       return;
     }
     let cancelled = false;
-    QRCode.toDataURL(orderNo, { width: 140, margin: 0, errorCorrectionLevel: "M" })
+    QRCode.toDataURL(orderNo, { width: 180, margin: 0, errorCorrectionLevel: "M" })
       .then((url) => {
         if (!cancelled) setQr(url);
       })
@@ -34,42 +40,60 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
     };
   }, [orderNo, qrProp]);
 
+  const lines = [
+    { text: orderNo, weight: 700 },
+    { text: `Lens: ${lensName}`, weight: 600 },
+    { text: `Category: ${categoryName}`, weight: 600 },
+    { text: `Type: ${lensType}`, weight: 600 },
+    { text: `Ref: ${ref}`, weight: 500 },
+    { text: `Date: ${dateStr}`, weight: 500 },
+  ];
+
   return (
     <div
       className="bg-white text-black shadow-md border border-gray-400 overflow-hidden select-none"
       style={{
-        width: "50mm",
-        height: "20mm",
+        width: `${widthMm}mm`,
+        height: `${heightMm}mm`,
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "row",
         alignItems: "stretch",
         fontFamily: "Arial, Helvetica, sans-serif",
+        color: "#000",
       }}
     >
+      <div style={{ width: `${layout.stapleMm}mm`, flexShrink: 0 }} />
       <div
         style={{
-          width: "18mm",
+          width: `${layout.qrMm}mm`,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          padding: "1mm",
           flexShrink: 0,
         }}
       >
         {qr ? (
-          <img src={qr} alt="QR" style={{ width: "16mm", height: "16mm", imageRendering: "pixelated" }} />
+          <img
+            src={qr}
+            alt="QR"
+            style={{
+              width: `${layout.qrMm}mm`,
+              height: `${layout.qrMm}mm`,
+              imageRendering: "pixelated",
+            }}
+          />
         ) : (
-          <div style={{ width: "16mm", height: "16mm", background: "#eee" }} />
+          <div style={{ width: `${layout.qrMm}mm`, height: `${layout.qrMm}mm`, background: "#eee" }} />
         )}
       </div>
       <div
         style={{
-          width: "0.4mm",
-          background: "#333",
+          width: "0.35mm",
+          background: "#000",
           flexShrink: 0,
           alignSelf: "stretch",
-          margin: "1mm 0",
+          margin: `${layout.padY}mm 0.8mm`,
         }}
       />
       <div
@@ -78,26 +102,49 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp }) {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-evenly",
-          padding: "1mm 2mm",
+          padding: `${layout.padY}mm 1.2mm ${layout.padY}mm 0`,
           minWidth: 0,
-          lineHeight: 1.15,
+          lineHeight: 1.05,
         }}
       >
-        <div style={{ fontSize: "7.5pt", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {orderNo}
-        </div>
-        <div style={{ fontSize: "5.5pt", fontWeight: 600, color: "#111", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          Type: {lensType}
-        </div>
-        <div style={{ fontSize: "5pt", color: "#333", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          Ref: {ref}
-        </div>
-        <div style={{ fontSize: "5pt", color: "#444", whiteSpace: "nowrap" }}>
-          Date: {dateStr}
-        </div>
+        {lines.map((line) => (
+          <div
+            key={line.text}
+            style={{
+              fontSize: `${line.weight >= 700 ? layout.orderMm : layout.bodyMm}mm`,
+              fontWeight: line.weight,
+              color: "#000",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {line.text}
+          </div>
+        ))}
       </div>
     </div>
   );
+}
+
+/** Shared millimetre layout so preview, Chrome, and the print service match. */
+export function jobCardLayout(widthMm = 80, heightMm = 25) {
+  const w = Number(widthMm) || 80;
+  const h = Number(heightMm) || 25;
+  const stapleMm = 15;
+  const padY = Math.max(0.5, h * 0.05);
+  const qrMm = Math.max(8, h - padY * 2);
+  const lineH = (h - padY * 2) / 6;
+  return {
+    widthMm: w,
+    heightMm: h,
+    stapleMm,
+    padY,
+    qrMm,
+    lineH,
+    orderMm: lineH * 0.78,
+    bodyMm: lineH * 0.68,
+  };
 }
 
 /** Format date as DD-MM-YYYY */
