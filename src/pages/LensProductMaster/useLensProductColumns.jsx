@@ -57,6 +57,14 @@ export const useLensProductColumns = (navigate, onDelete) => {
       ),
     },
     {
+      accessorKey: "indexName",
+      header: "Index",
+      sortable: true,
+      cell: (product) => (
+        <span className="text-xs">{product.indexName || "-"}</span>
+      ),
+    },
+    {
       accessorKey: "typeName",
       header: "Type",
       sortable: false,

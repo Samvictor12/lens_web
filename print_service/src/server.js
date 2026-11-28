@@ -1,6 +1,6 @@
 const http = require('http');
-const { listPrinters, sendRawBytes, printGdiDocument } = require('./windowsPrint');
-const { buildJobCardTspl } = require('./templates/jobCard');
+const { listPrinters, sendRawBytes, printGdiDocument, isNetworkTarget, sendTcpRaw, parseNetworkTarget } = require('./windowsPrint');
+const { buildJobCardTspl, buildJobCardEscPos, prepareJobCardGdiJob } = require('./templates/jobCard');
 const { prepareBarcodeLabelJob } = require('./templates/barcodeLabel');
 const { prepareCustomerCardJob } = require('./templates/customerCard');
 
@@ -79,17 +79,42 @@ function createServer(port = 9333) {
         }
 
         if (printType === 'JOB_CARD') {
-          const tspl = buildJobCardTspl(
-            payload.orderNo || payload.qrValue || '',
-            payload.customerRefNo || '-',
-            payload.orderDate || ''
-          );
-          await sendRawBytes(printerName, tspl, 'Job-Card');
+          const orderNo = payload.orderNo || payload.qrValue || '';
+          const ref = payload.customerRefNo || '-';
+          const dt = payload.orderDate || '';
+          const lensType = payload.lensType || '-';
+
+          // Case 1: Direct Network TCP printing (e.g. 192.168.1.50:9100) -> send ESC/POS with Auto-Cut
+          if (isNetworkTarget(printerName)) {
+            const { host, port } = parseNetworkTarget(printerName);
+            const escPosBytes = buildJobCardEscPos(orderNo, ref, dt, lensType);
+            await sendTcpRaw(host, port, escPosBytes);
+            return sendJson(res, 200, { message: 'Job Card printed via Network TCP', status: 200 });
+          }
+
+          // Case 2: Windows Printer Driver -> Try GDI (high fidelity 50x20mm graphics)
+          const job = await prepareJobCardGdiJob(payload);
+          try {
+            await printGdiDocument(printerName, job, 'Job-Card');
+          } catch (gdiErr) {
+            // Fallback for raw ESC/POS or TSPL thermal printers
+            try {
+              const escPos = buildJobCardEscPos(orderNo, ref, dt, lensType);
+              await sendRawBytes(printerName, escPos, 'Job-Card');
+            } catch (_) {
+              const tspl = buildJobCardTspl(orderNo, ref, dt, lensType);
+              await sendRawBytes(printerName, tspl, 'Job-Card');
+            }
+          } finally {
+            job.cleanup();
+          }
           return sendJson(res, 200, { message: 'Job Card printed', status: 200 });
         }
 
         if (printType === 'BARCODE_LABEL') {
-          const job = await prepareBarcodeLabelJob(payload);
+          const widthMm = payload.widthMm || 50;
+          const heightMm = payload.heightMm || 30;
+          const job = await prepareBarcodeLabelJob(payload, widthMm, heightMm);
           try {
             await printGdiDocument(printerName, job, 'Barcode-Label');
           } finally {
@@ -135,8 +160,26 @@ function createServer(port = 9333) {
         };
 
         if (printType === 'JOB_CARD') {
-          const tspl = buildJobCardTspl('TEST-JOB-001', 'REF-TEST', '29/09/2026');
-          await sendRawBytes(printerName, tspl, 'Test-JobCard');
+          if (isNetworkTarget(printerName)) {
+            const { host, port } = parseNetworkTarget(printerName);
+            const escPosBytes = buildJobCardEscPos('SO-TEST-001', 'REF-TEST', '29/09/2026', 'STOCK');
+            await sendTcpRaw(host, port, escPosBytes);
+          } else {
+            const job = await prepareJobCardGdiJob({
+              orderNo: 'SO-TEST-001',
+              customerRefNo: 'REF-TEST',
+              orderDate: '29/09/2026',
+              lensType: 'STOCK',
+            });
+            try {
+              await printGdiDocument(printerName, job, 'Test-JobCard');
+            } catch (_) {
+              const escPos = buildJobCardEscPos('SO-TEST-001', 'REF-TEST', '29/09/2026', 'STOCK');
+              await sendRawBytes(printerName, escPos, 'Test-JobCard');
+            } finally {
+              job.cleanup();
+            }
+          }
         } else if (printType === 'AUTHENTICITY_CARD' || printType === 'LENS_SPECIFICATION') {
           const job = await prepareCustomerCardJob(dummyPayload);
           try {
@@ -145,7 +188,9 @@ function createServer(port = 9333) {
             job.cleanup();
           }
         } else {
-          const job = await prepareBarcodeLabelJob(dummyPayload);
+          const widthMm = body.widthMm || 50;
+          const heightMm = body.heightMm || 30;
+          const job = await prepareBarcodeLabelJob(dummyPayload, widthMm, heightMm);
           try {
             await printGdiDocument(printerName, job, 'Test-Barcode');
           } finally {

@@ -19,6 +19,7 @@ import {
   getMaterialDropdown,
   getTypeDropdown,
 } from "@/services/lensProduct";
+import { getLensIndexDropdown } from "@/services/lensIndex";
 
 export default function LensProductFilter({
   open,
@@ -33,23 +34,26 @@ export default function LensProductFilter({
   const [categories, setCategories] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [types, setTypes] = useState([]);
+  const [indexes, setIndexes] = useState([]);
 
   // Fetch dropdown data on mount
   useEffect(() => {
     const fetchDropdowns = async () => {
       try {
-        const [brandsData, categoriesData, materialsData, typesData] =
+        const [brandsData, categoriesData, materialsData, typesData, indexesData] =
           await Promise.all([
             getBrandDropdown(),
             getCategoryDropdown(),
             getMaterialDropdown(),
             getTypeDropdown(),
+            getLensIndexDropdown(),
           ]);
 
         setBrands(brandsData);
         setCategories(categoriesData);
         setMaterials(materialsData);
         setTypes(typesData);
+        setIndexes(indexesData?.data || indexesData || []);
       } catch (error) {
         console.error("Error fetching dropdown data:", error);
       }
@@ -173,6 +177,29 @@ export default function LensProductFilter({
                     onFilterChange({ ...filters, material_id: value })
                   }
                   placeholder="Select material"
+                  isSearchable={true}
+                />
+              </div>
+
+              {/* Index Filter */}
+              <div className="space-y-2">
+                <Label
+                  htmlFor="index-filter"
+                  className="text-sm font-medium"
+                >
+                  Index
+                </Label>
+                <FormSelect
+                  name="index_id"
+                  options={[
+                    { id: null, name: "All Indexes" },
+                    ...indexes,
+                  ]}
+                  value={filters.index_id}
+                  onChange={(value) =>
+                    onFilterChange({ ...filters, index_id: value })
+                  }
+                  placeholder="Select index"
                   isSearchable={true}
                 />
               </div>

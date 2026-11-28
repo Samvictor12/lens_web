@@ -4,7 +4,10 @@ import { useCompany } from "@/contexts/CompanyContext";
 import { PREVIEW_TEMPLATE_TABS } from "@/constants/printPreviewFixtures";
 import { buildPrintPreviewData, getPreviewOrderForTemplate } from "@/utils/printPreviewData";
 import { buildCustomerCardPayload } from "@/utils/customerCardPrint";
-import { buildSingleEyeBarcodePayload } from "@/utils/dispatchLabelPrint";
+import {
+  buildSingleEyeBarcodePayload,
+  resolveBarcodeLabelDimensions,
+} from "@/utils/dispatchLabelPrint";
 import { cn } from "@/lib/utils";
 import AuthenticityCardPreview from "./AuthenticityCardPreview";
 import BarcodeLabelPreview from "./BarcodeLabelPreview";
@@ -22,16 +25,21 @@ function getPreviewScale(templateId, zoomId) {
   const manual = ZOOM_OPTIONS.find((z) => z.id === zoomId)?.scale;
   if (manual) return manual;
   if (templateId === "SALE_ORDER" || templateId === "DISPATCH_NOTE") return 0.42;
-  if (templateId === "BARCODE_LABEL") return 1.1;
-  if (templateId === "JOB_CARD") return 2.8;
+  if (templateId === "BARCODE_LABEL") return 1.2;
+  if (templateId === "JOB_CARD") return 1.8;
   return 1.15;
 }
 
-export default function PrintSettingsPreviewPanel({ activeTemplate, onTemplateChange }) {
+export default function PrintSettingsPreviewPanel({
+  activeTemplate,
+  onTemplateChange,
+  configs = null,
+}) {
   const { company } = useCompany();
   const [zoom, setZoom] = useState("fit");
 
   const templateId = activeTemplate || "JOB_CARD";
+  const barcodeDim = resolveBarcodeLabelDimensions(configs?.BARCODE_LABEL);
 
   const previewData = useMemo(() => {
     const order = getPreviewOrderForTemplate(templateId);
@@ -57,8 +65,8 @@ export default function PrintSettingsPreviewPanel({ activeTemplate, onTemplateCh
       case "BARCODE_LABEL":
         return (
           <div className="flex flex-col items-center gap-3">
-            <BarcodeLabelPreview data={previewData.R} eye="R" />
-            <BarcodeLabelPreview data={previewData.L} eye="L" />
+            <BarcodeLabelPreview data={previewData.R} eye="R" dimensions={barcodeDim} />
+            <BarcodeLabelPreview data={previewData.L} eye="L" dimensions={barcodeDim} />
           </div>
         );
       case "JOB_CARD":
@@ -84,7 +92,7 @@ export default function PrintSettingsPreviewPanel({ activeTemplate, onTemplateCh
               {previewData?.orderNo ||
                 previewData?.R?.orderNo ||
                 "—"}{" "}
-              · {tabMeta?.media}
+              · {templateId === "BARCODE_LABEL" ? barcodeDim?.label || tabMeta?.media : tabMeta?.media}
             </p>
           </div>
         </div>

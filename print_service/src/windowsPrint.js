@@ -117,12 +117,64 @@ try {
   }
 }
 
+const net = require('net');
+
+function isNetworkTarget(target) {
+  if (!target || typeof target !== 'string') return false;
+  const trimmed = target.trim();
+  return /^(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?$/.test(trimmed) || /^[a-zA-Z0-9.-]+:\d+$/.test(trimmed);
+}
+
+function parseNetworkTarget(target, defaultPort = 9100) {
+  const parts = target.trim().split(':');
+  return {
+    host: parts[0],
+    port: parts[1] ? parseInt(parts[1], 10) : defaultPort,
+  };
+}
+
+function sendTcpRaw(host, port, data, timeoutMs = 7000) {
+  return new Promise((resolve, reject) => {
+    const socket = new net.Socket();
+    let handled = false;
+
+    socket.setTimeout(timeoutMs);
+
+    socket.connect(port, host, () => {
+      socket.write(data, () => {
+        socket.end();
+        handled = true;
+        resolve(true);
+      });
+    });
+
+    socket.on('error', (err) => {
+      if (!handled) {
+        handled = true;
+        socket.destroy();
+        reject(new Error(`TCP Print failed to ${host}:${port}: ${err.message}`));
+      }
+    });
+
+    socket.on('timeout', () => {
+      if (!handled) {
+        handled = true;
+        socket.destroy();
+        reject(new Error(`TCP Print connection to ${host}:${port} timed out after ${timeoutMs}ms`));
+      }
+    });
+  });
+}
+
 /**
  * Validates if the target printer is available and online.
  */
 async function checkPrinterStatus(printerName) {
   if (!printerName) {
     throw new Error('Printer name is required.');
+  }
+  if (isNetworkTarget(printerName)) {
+    return { name: printerName, status_code: 0, status: 'Network TCP' };
   }
   const { details } = await listPrinters();
   const match = details.find((p) => p.name.toLowerCase() === printerName.toLowerCase());
@@ -154,6 +206,13 @@ async function sendRawBytes(printerName, rawData, docName = 'Lens-Print-Job') {
   await checkPrinterStatus(printerName);
 
   const rawBytes = Buffer.isBuffer(rawData) ? rawData : Buffer.from(String(rawData), 'utf8');
+
+  if (isNetworkTarget(printerName)) {
+    const { host, port } = parseNetworkTarget(printerName);
+    await sendTcpRaw(host, port, rawBytes);
+    return;
+  }
+
   const tempRawPath = path.join(os.tmpdir(), `lens-raw-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
   fs.writeFileSync(tempRawPath, rawBytes);
 
@@ -230,6 +289,7 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
 
   $isCard = ($job.docType -eq 'AUTHENTICITY_CARD')
   $isLabel = ($job.docType -eq 'BARCODE_LABEL')
+  $isJobCard = ($job.docType -eq 'JOB_CARD')
 
   # Determine physical paper size (Hundredths of an inch)
   # Card printers feed CR80 in portrait (55mm wide x 84mm high).
@@ -262,42 +322,87 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
       $g.RotateTransform(90)
     }
 
+    if ($isJobCard) {
+      $qrSize = 14.5
+      $qrX = 1.5
+      $qrY = 2.5
+      if ($job.qrPath -and (Test-Path $job.qrPath)) {
+        $qrImg = [System.Drawing.Image]::FromFile($job.qrPath)
+        $g.DrawImage($qrImg, [float]$qrX, [float]$qrY, [float]$qrSize, [float]$qrSize)
+        $qrImg.Dispose()
+      }
+
+      $penDiv = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(60, 60, 60), 0.3)
+      $g.DrawLine($penDiv, 17.5, 1.5, 17.5, 18.5)
+      $penDiv.Dispose()
+
+      $textX = 19.5
+      $maxTextW = $wMm - $textX - 1.0
+      $fontSo = New-Object System.Drawing.Font("Arial", 2.6, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+      $fontType = New-Object System.Drawing.Font("Arial", 1.9, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+      $fontInfo = New-Object System.Drawing.Font("Arial", 1.7, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      $brush = [System.Drawing.Brushes]::Black
+
+      $rectSo = New-Object System.Drawing.RectangleF([float]$textX, 1.8, [float]$maxTextW, 3.8)
+      $g.DrawString($job.orderNo, $fontSo, $brush, $rectSo)
+
+      $rectType = New-Object System.Drawing.RectangleF([float]$textX, 5.8, [float]$maxTextW, 3.4)
+      $g.DrawString("Type: " + $job.lensType, $fontType, $brush, $rectType)
+
+      $rectRef = New-Object System.Drawing.RectangleF([float]$textX, 9.4, [float]$maxTextW, 3.2)
+      $g.DrawString("Ref: " + $job.customerRefNo, $fontInfo, $brush, $rectRef)
+
+      $rectDate = New-Object System.Drawing.RectangleF([float]$textX, 13.0, [float]$maxTextW, 3.2)
+      $g.DrawString("Date: " + $job.orderDate, $fontInfo, $brush, $rectDate)
+
+      $fontSo.Dispose()
+      $fontType.Dispose()
+      $fontInfo.Dispose()
+      $e.HasMorePages = $false
+      return
+    }
+
     # Margins and scale:
-    # For Barcode labels: use 4.5mm left margin to avoid thermal edge cutoff and slightly smaller font scale.
+    # Scale factor based on label dimensions relative to base 75x50 mm
+    $scaleH = if ($isLabel) { [Math]::Max(0.38, [Math]::Min(1.0, $hMm / 50.0)) } else { 1.0 }
+    $scaleW = if ($isLabel) { [Math]::Max(0.5, [Math]::Min(1.0, $wMm / 75.0)) } else { 1.0 }
+    $scale = [Math]::Min($scaleH, $scaleW)
+
+    # For Barcode labels: use proportional margins and scaled fonts.
     # For Cards: use standard margins.
-    $marginL = if ($isLabel) { 4.5 } else { 2.2 }
-    $marginR = if ($isLabel) { $wMm - 4.0 } else { $wMm - 2.2 }
+    $marginL = if ($isLabel) { [Math]::Max(2.0, 4.5 * $scaleW) } else { 2.2 }
+    $marginR = if ($isLabel) { $wMm - [Math]::Max(2.0, 4.0 * $scaleW) } else { $wMm - 2.2 }
     $topGap = [double]$job.topGapMm
-    $offsetY = if ($isLabel) { 1.0 } else { 1.2 }
+    $offsetY = if ($isLabel) { [Math]::Max(0.5, 1.0 * $scaleH) } else { 1.2 }
     $y = $topGap + $offsetY
-    $lineH = if ($isLabel) { 3.0 } else { 3.4 }
+    $lineH = if ($isLabel) { [Math]::Max(1.3, 3.0 * $scaleH) } else { 3.4 }
 
     $fontBold = if ($isLabel) {
-      New-Object System.Drawing.Font("Arial", 2.3, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(1.1, 2.3 * $scale)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
       New-Object System.Drawing.Font("Arial", 2.7, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     }
 
     $fontRegular = if ($isLabel) {
-      New-Object System.Drawing.Font("Arial", 1.9, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(0.9, 1.9 * $scale)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
       New-Object System.Drawing.Font("Arial", 2.3, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
     }
 
     $fontSmall = if ($isLabel) {
-      New-Object System.Drawing.Font("Arial", 1.7, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(0.8, 1.7 * $scale)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
       New-Object System.Drawing.Font("Arial", 2.1, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
     }
 
     $fontTableH = if ($isLabel) {
-      New-Object System.Drawing.Font("Arial", 1.9, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(0.9, 1.9 * $scale)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
       New-Object System.Drawing.Font("Arial", 2.2, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     }
 
     $fontTableR = if ($isLabel) {
-      New-Object System.Drawing.Font("Arial", 1.9, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", [float]([Math]::Max(0.9, 1.9 * $scale)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
       New-Object System.Drawing.Font("Arial", 2.2, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Millimeter)
     }
@@ -307,9 +412,9 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
     $brushHeaderBg = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(245, 245, 245))
 
     # QR Code (Top Right)
-    $qrSize = if ($isLabel) { 11.5 } else { 13.5 }
+    $qrSize = if ($isLabel) { [Math]::Max(5.0, 11.5 * $scale) } else { 13.5 }
     $qrX = $marginR - $qrSize
-    $qrOffsetY = if ($isLabel) { 1.0 } else { 1.2 }
+    $qrOffsetY = if ($isLabel) { [Math]::Max(0.5, 1.0 * $scaleH) } else { 1.2 }
     $qrY = $topGap + $qrOffsetY
     if ($job.qrPath -and (Test-Path $job.qrPath)) {
       $qrImg = [System.Drawing.Image]::FromFile($job.qrPath)
@@ -342,15 +447,15 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
     }
 
     # Rx Table
-    $tableTopBase = if ($isLabel) { 14.5 } else { 18.0 }
-    $tableTop = [Math]::Max($y + 1.0, $topGap + $tableTopBase)
-    $footerH = if ($isLabel) { 3.6 } else { 4.5 }
+    $tableTopBase = if ($isLabel) { 14.5 * $scaleH } else { 18.0 }
+    $tableTop = [Math]::Max($y + 0.4, $topGap + $tableTopBase)
+    $footerH = if ($isLabel) { [Math]::Max(1.6, 3.6 * $scaleH) } else { 4.5 }
     $footerY = $hMm - $footerH
-    $rightPad = if ($isLabel) { 4.0 } else { 2.2 }
+    $rightPad = if ($isLabel) { [Math]::Max(2.0, 4.0 * $scaleW) } else { 2.2 }
     $tableW = $wMm - $marginL - $rightPad
     $rows = @($job.tableRows)
     $rowCount = [Math]::Max(1, $rows.Count)
-    $minRowH = if ($isLabel) { 3.0 } else { 3.8 }
+    $minRowH = if ($isLabel) { [Math]::Max(1.4, 3.0 * $scaleH) } else { 3.8 }
     $calcRowH = ($footerY - $tableTop) / $rowCount
     $rowH = [Math]::Max($minRowH, $calcRowH)
 
@@ -379,7 +484,7 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
     }
 
     # Footer
-    $footHOffset = if ($isLabel) { 3.2 } else { 4.0 }
+    $footHOffset = if ($isLabel) { [Math]::Max(1.5, 3.2 * $scaleH) } else { 4.0 }
     $footY = $hMm - $footHOffset
     $g.DrawString("cust Ref: " + $job.custRef, $fontSmall, $brushBlack, [float]$marginL, [float]$footY)
     $dateStr = "Date: " + $job.orderDate
@@ -412,4 +517,7 @@ module.exports = {
   checkPrinterStatus,
   sendRawBytes,
   printGdiDocument,
+  isNetworkTarget,
+  parseNetworkTarget,
+  sendTcpRaw,
 };

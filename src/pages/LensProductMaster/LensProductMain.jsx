@@ -216,6 +216,7 @@ export default function LensProductMain() {
     { id: "brand_id", name: "Brand" },
     { id: "category_id", name: "Category" },
     { id: "material_id", name: "Material" },
+    { id: "index_id", name: "Index" },
     { id: "type_id", name: "Type" },
   ];
 

@@ -13,9 +13,12 @@ async function generateQrBuffer(text) {
 }
 
 /**
- * Normalized 75x50mm Barcode label payload generator and GDI/TSPL rendering job.
+ * Normalized Barcode label payload generator and GDI/TSPL rendering job.
+ * Supports configurable sizes: 50x30, 60x20, 60x30, 75x50 mm.
  */
-async function prepareBarcodeLabelJob(payload, widthMm = 75, heightMm = 50) {
+async function prepareBarcodeLabelJob(payload, widthMm, heightMm) {
+  const finalWidth = Number(payload?.widthMm || widthMm || 50);
+  const finalHeight = Number(payload?.heightMm || heightMm || 30);
   const orderNo = payload.orderNo || '';
   const qrBuffer = await generateQrBuffer(orderNo);
   let qrPath = '';
@@ -50,8 +53,8 @@ async function prepareBarcodeLabelJob(payload, widthMm = 75, heightMm = 50) {
 
   return {
     docType: 'BARCODE_LABEL',
-    widthMm,
-    heightMm,
+    widthMm: finalWidth,
+    heightMm: finalHeight,
     topGapMm: 0,
     lensLine,
     coating,

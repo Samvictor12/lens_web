@@ -162,17 +162,19 @@ class LensProductMasterService {
         category_id,
         material_id,
         type_id,
+        index_id,
         groupBy,
         exactCode,
         exactName,
       } = queryParams;
       console.log(
-        "activeStatus,brand_id,category_id,material_id,type_id,groupBy",
+        "activeStatus,brand_id,category_id,material_id,type_id,index_id,groupBy",
         activeStatus,
         brand_id,
         category_id,
         material_id,
         type_id,
+        index_id,
         groupBy
       );
 
@@ -201,10 +203,11 @@ class LensProductMasterService {
       if (category_id) where.category_id = parseInt(category_id);
       if (material_id) where.material_id = parseInt(material_id);
       if (type_id) where.type_id = parseInt(type_id);
+      if (index_id) where.index_id = parseInt(index_id);
 
       // Handle group by request
       if (groupBy) {
-        const validGroupByFields = ['brand_id', 'category_id', 'material_id', 'type_id'];
+        const validGroupByFields = ['brand_id', 'category_id', 'material_id', 'type_id', 'index_id'];
         const groupByField = groupBy.toLowerCase();
 
         if (validGroupByFields.includes(groupByField)) {
@@ -242,12 +245,17 @@ class LensProductMasterService {
                   where: { id: groupValue },
                   select: { id: true, name: true },
                 });
+              } else if (groupByField === 'index_id' && groupValue) {
+                relatedData = await prisma.lensIndexMaster.findUnique({
+                  where: { id: groupValue },
+                  select: { id: true, index_name: true },
+                });
               }
 
               return {
                 [groupByField]: groupValue,
                 count: group._count.id,
-                name: relatedData?.name || 'Unknown',
+                name: relatedData?.index_name || relatedData?.name || 'Unknown',
               };
             })
           );
@@ -270,6 +278,7 @@ class LensProductMasterService {
         lensName: 'lens_name',
         productCode: 'product_code',
         indexValue: 'index_id',
+        indexName: 'index',
         rangeText: 'range_text',
         activeStatus: 'activeStatus',
         createdAt: 'createdAt',
@@ -287,6 +296,8 @@ class LensProductMasterService {
       if (['brand', 'category', 'material', 'type'].includes(actualSortBy)) {
         // For related tables, use nested orderBy
         orderByClause = { [actualSortBy]: { name: sortOrder } };
+      } else if (actualSortBy === 'index') {
+        orderByClause = { index: { index_name: sortOrder } };
       } else {
         // For direct fields
         orderByClause = { [actualSortBy]: sortOrder };

@@ -4,6 +4,7 @@ export const lensProductFilters = {
   brand_id: null,
   category_id: null,
   material_id: null,
+  index_id: null,
   type_id: null,
 };
 
