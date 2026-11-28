@@ -4,7 +4,11 @@ import { AccountGroupService } from './accountGroupService.js';
 import vendorPaymentService from './vendorPaymentService.js';
 import { LedgerService } from './ledgerService.js';
 import InventoryService from './inventory.service.js';
-import { aggregateCollectionByCustomer, monthEndCollectibleTotal } from './collectionByCustomer.js';
+import {
+  aggregateCollectionByCustomer,
+  isInvoiceCollectible,
+  monthEndCollectibleTotal,
+} from './collectionByCustomer.js';
 import { parseInvoiceCalendarDate, localDayBounds } from '../utils/calendarDate.js';
 
 const accountGroupService = new AccountGroupService();
@@ -726,43 +730,47 @@ export class FinancialReportService {
   }
 
   /**
-   * Per-customer Target (month-end collectible) vs Actual (calendar-month receipts).
+   * Per-customer Balance (unpaid whose credit-days date, or stored dueDate,
+   * is on or before the as-of day) and Actual (receipts from month start
+   * through the as-of day). Target = Balance + Actual.
    */
   async _getCollectionByCustomer(asOfDate) {
     const from = monthStart(asOfDate);
     from.setHours(0, 0, 0, 0);
-    const monthEnd = new Date(asOfDate.getFullYear(), asOfDate.getMonth() + 1, 0);
-    monthEnd.setHours(23, 59, 59, 999);
+    const asOfEnd = new Date(asOfDate);
+    asOfEnd.setHours(23, 59, 59, 999);
 
     const [targetInvoices, paymentVouchers] = await Promise.all([
       prisma.invoice.findMany({
         where: {
           deleteStatus: false,
           status: { in: ['ISSUED', 'PARTIALLY_PAID'] },
-          dueDate: { lte: monthEnd },
         },
         select: {
           customerId: true,
           totalAmount: true,
           paidAmount: true,
-          customer: { select: { name: true } },
+          billDate: true,
+          dueDate: true,
+          customer: { select: { name: true, credit_days: true } },
         },
       }),
       prisma.customerPaymentVoucher.findMany({
         where: {
           delete_status: false,
           cancelledStatus: false,
-          paymentDate: { gte: from, lte: monthEnd },
+          paymentDate: { gte: from, lte: asOfEnd },
         },
         select: {
           customerId: true,
           totalAmount: true,
-          customer: { select: { name: true } },
+          customer: { select: { name: true, credit_days: true } },
         },
       }),
     ]);
 
-    return aggregateCollectionByCustomer(targetInvoices, paymentVouchers);
+    const collectibleInvoices = targetInvoices.filter((inv) => isInvoiceCollectible(inv, asOfEnd));
+    return aggregateCollectionByCustomer(collectibleInvoices, paymentVouchers);
   }
 
   async _getReceivablesRisk(asOfDate) {

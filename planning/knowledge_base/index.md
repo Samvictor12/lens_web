@@ -43,4 +43,6 @@
 | KB-036 | Customer and vendor ledger Excel/PDF export | PRD-4.17, DD-2.1, req-032 |
 | KB-037 | Out stock product filter | PRD-4.18, FD-2.5, req-033 |
 | KB-038 | RX top and low sellers by product | PRD-4.19, DD-1.1, FD-2.5, req-034 |
+| KB-039 | Collection vs Target against credit days | PRD-4.1, PRD-4.3, PRD-4.15, PRD-4.16, DD-2.1, req-035 |
+| KB-040 | Collection target uses bill date plus credit days | PRD-4.1, PRD-4.3, PRD-4.15, PRD-4.16, DD-2.1, req-036 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |

@@ -4,6 +4,7 @@ import { logCreate, logUpdate, logDelete } from '../utils/auditLogger.js';
 import { logDatabaseError, logNotFoundError, logBusinessError } from '../utils/errorLogger.js';
 import { postInvoice, reverseInvoice } from './accountingService.js';
 import { parseInvoiceCalendarDate, todayLocalNoon } from '../utils/calendarDate.js';
+import { isInvoiceCollectible } from './collectionByCustomer.js';
 
 export { parseInvoiceCalendarDate };
 
@@ -827,7 +828,6 @@ export class InvoiceService {
     const targetWhere = {
       ...invoiceBase,
       status: { in: ['ISSUED', 'PARTIALLY_PAID'] },
-      dueDate: { lte: targetDueCap },
     };
 
     const awaitingWhere = {
@@ -899,7 +899,13 @@ export class InvoiceService {
       }),
       prisma.invoice.findMany({
         where: targetWhere,
-        select: { totalAmount: true, paidAmount: true },
+        select: {
+          totalAmount: true,
+          paidAmount: true,
+          billDate: true,
+          dueDate: true,
+          customer: { select: { credit_days: true } },
+        },
       }),
       prisma.saleOrder.count({ where: awaitingWhere }),
       prisma.invoice.aggregate({
@@ -923,10 +929,12 @@ export class InvoiceService {
       (s, inv) => s + Math.max(0, (inv.totalAmount || 0) - (inv.paidAmount || 0)),
       0
     );
-    const targetCollection = targetRows.reduce(
-      (s, inv) => s + Math.max(0, (inv.totalAmount || 0) - (inv.paidAmount || 0)),
-      0
-    );
+    const targetCollection = targetRows
+      .filter((inv) => isInvoiceCollectible(inv, targetDueCap))
+      .reduce(
+        (s, inv) => s + Math.max(0, (inv.totalAmount || 0) - (inv.paidAmount || 0)),
+        0
+      );
 
     const pending =
       (byStatus['DRAFT'] || 0) +

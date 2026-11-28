@@ -7,8 +7,46 @@ function fmt(n) {
   return `₹${parseFloat(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
 }
 
+function round2(n) {
+  return Math.round((parseFloat(n) || 0) * 100) / 100;
+}
+
+function localIsoDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function parseFilterDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ""));
+  if (!match) return null;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  date.setHours(0, 0, 0, 0);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Receipt window ends at min(today, filter endDate). */
+function receiptCapDate(endDate) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const filterEnd = parseFilterDate(endDate);
+  if (!filterEnd || filterEnd > today) return localIsoDate(today);
+  return localIsoDate(filterEnd);
+}
+
+function asCreditDays(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+const RECEIPT_PAGE_SIZE = 200;
+
 /**
- * Collection tab — current-month list of Target, Actual, and Balance to collect per customer.
+ * Collection tab — Customer, Credit days, Target, Actual, Balance to collect.
+ * Balance is unpaid due on or before min(today, filter end). Actual is every
+ * non-cancelled receipt from the period start through that cap. Target = Balance + Actual.
  */
 export default function CollectionTab({ filters, collectibleParams, refreshKey = 0 }) {
   const [payments, setPayments] = useState([]);
@@ -57,17 +95,29 @@ export default function CollectionTab({ filters, collectibleParams, refreshKey =
     (async () => {
       setLoadingPayments(true);
       try {
-        const params = {
-          page: 1,
-          limit: 500,
-          cancelledStatus: false,
-          ...(filters.customerId && { customerId: filters.customerId }),
-          ...(filters.productId && { productId: filters.productId }),
-          ...(filters.startDate && { from: filters.startDate }),
-          ...(filters.endDate && { to: filters.endDate }),
-        };
-        const res = await getCustomerPayments(params);
-        if (!cancelled) setPayments(res.data || []);
+        const collected = [];
+        let page = 1;
+        let totalPages = 1;
+        const to = receiptCapDate(filters.endDate);
+        do {
+          const params = {
+            page,
+            limit: RECEIPT_PAGE_SIZE,
+            cancelledStatus: false,
+            to,
+            ...(filters.customerId && { customerId: filters.customerId }),
+            ...(filters.productId && { productId: filters.productId }),
+            ...(filters.startDate && { from: filters.startDate }),
+          };
+          const res = await getCustomerPayments(params);
+          const batch = Array.isArray(res?.data) ? res.data : [];
+          collected.push(...batch);
+          const reported = Number(res?.pagination?.totalPages);
+          totalPages = Number.isFinite(reported) && reported > 0 ? reported : 1;
+          if (batch.length === 0) break;
+          page += 1;
+        } while (page <= totalPages);
+        if (!cancelled) setPayments(collected);
       } catch {
         if (!cancelled) setPayments([]);
       } finally {
@@ -90,6 +140,7 @@ export default function CollectionTab({ filters, collectibleParams, refreshKey =
           customerId: g.customerId,
           name: g.customerName || g.shopname || `Customer #${g.customerId}`,
           code: g.customerCode || "",
+          creditDays: asCreditDays(g.creditDays),
           remaining,
         };
       })
@@ -106,10 +157,13 @@ export default function CollectionTab({ filters, collectibleParams, refreshKey =
           customerId: key,
           name: p.customer?.name || p.customer?.shopname || `Customer #${key}`,
           code: p.customer?.code || "",
+          creditDays: asCreditDays(p.customer?.credit_days),
           actual: 0,
         });
       }
-      map.get(key).actual += parseFloat(p.totalAmount || 0);
+      const row = map.get(key);
+      row.actual += parseFloat(p.totalAmount || 0);
+      if (row.creditDays == null) row.creditDays = asCreditDays(p.customer?.credit_days);
     }
     return map;
   }, [payments]);
@@ -121,6 +175,7 @@ export default function CollectionTab({ filters, collectibleParams, refreshKey =
         customerId: r.customerId,
         name: r.name,
         code: r.code,
+        creditDays: r.creditDays,
         remaining: r.remaining,
         actual: 0,
       });
@@ -131,19 +186,24 @@ export default function CollectionTab({ filters, collectibleParams, refreshKey =
           customerId: r.customerId,
           name: r.name,
           code: r.code,
+          creditDays: r.creditDays,
           remaining: 0,
           actual: 0,
         });
       }
-      map.get(r.customerId).actual += r.actual;
+      const row = map.get(r.customerId);
+      row.actual += r.actual;
+      if (row.creditDays == null) row.creditDays = r.creditDays;
     }
     return Array.from(map.values())
       .map((r) => ({
         ...r,
         id: r.customerId,
-        target: r.remaining + r.actual,
-        balance: r.remaining,
+        actual: round2(r.actual),
+        target: round2(r.remaining + r.actual),
+        balance: round2(r.remaining),
       }))
+      .filter((r) => r.balance > 0.005 || r.actual > 0.005)
       .sort((a, b) => b.balance - a.balance);
   }, [remainingByCustomer, actualByCustomer]);
 
@@ -161,6 +221,14 @@ export default function CollectionTab({ filters, collectibleParams, refreshKey =
               <div className="text-xs text-muted-foreground">{row.code}</div>
             ) : null}
           </div>
+        ),
+      },
+      {
+        accessorKey: "creditDays",
+        header: "Credit days",
+        align: "right",
+        cell: (row) => (
+          <span className="font-mono">{row.creditDays == null ? "" : row.creditDays}</span>
         ),
       },
       {

@@ -30,15 +30,16 @@ export default function CollectionByCustomerTable({ rows, loading }) {
               <thead>
                 <tr className="bg-muted text-xs">
                   <th className="p-2 text-left">Customer</th>
+                  <th className="p-2 text-right">Credit days</th>
                   <th className="p-2 text-right">Target</th>
                   <th className="p-2 text-right">Actual</th>
-                  <th className="p-2 text-right">Balance</th>
+                  <th className="p-2 text-right">Balance to collect</th>
                 </tr>
               </thead>
               <tbody>
                 {list.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="p-4 text-center text-muted-foreground text-xs">
+                    <td colSpan={5} className="p-4 text-center text-muted-foreground text-xs">
                       No collection target or receipts this month
                     </td>
                   </tr>
@@ -46,6 +47,7 @@ export default function CollectionByCustomerTable({ rows, loading }) {
                   list.map((r) => (
                     <tr key={r.customerId} className="border-b">
                       <td className="p-2">{r.customerName}</td>
+                      <td className="p-2 text-right">{r.creditDays == null ? "" : r.creditDays}</td>
                       <td className="p-2 text-right">{fmtMoney(r.target)}</td>
                       <td className="p-2 text-right">{fmtMoney(r.actual)}</td>
                       <td className="p-2 text-right font-medium">{fmtMoney(r.balance)}</td>
@@ -57,6 +59,7 @@ export default function CollectionByCustomerTable({ rows, loading }) {
                 <tfoot>
                   <tr className="bg-muted font-semibold text-sm">
                     <td className="p-2">Total</td>
+                    <td className="p-2" />
                     <td className="p-2 text-right">{fmtMoney(totals.target)}</td>
                     <td className="p-2 text-right">{fmtMoney(totals.actual)}</td>
                     <td className="p-2 text-right">{fmtMoney(totals.balance)}</td>

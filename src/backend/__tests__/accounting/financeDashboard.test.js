@@ -88,7 +88,7 @@ describe('getDashboard (TC-3)', () => {
     vi.spyOn(service, '_getProfitLossSnapshot').mockResolvedValue({});
     vi.spyOn(service, '_getFyTrend').mockResolvedValue([]);
     vi.spyOn(service, '_getCollectionByCustomer').mockResolvedValue([
-      { customerId: 1, customerName: 'A', target: 140, actual: 0, balance: 140 },
+      { customerId: 1, customerName: 'A', target: 200, actual: 60, balance: 140 },
     ]);
 
     mocks.invoiceAggregate.mockResolvedValue({ _sum: { totalAmount: decimal(1500) } });

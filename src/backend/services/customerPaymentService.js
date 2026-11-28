@@ -7,6 +7,7 @@ import {
   postReversingTransaction,
 } from './accountingService.js';
 import { distributePayment } from '../utils/paymentAllocation.js';
+import { isInvoiceCollectible } from './collectionByCustomer.js';
 
 function round2(n) {
   return Math.round(parseFloat(n) * 100) / 100;
@@ -53,7 +54,7 @@ export class CustomerPaymentService {
       prisma.customerPaymentVoucher.findMany({
         where,
         include: {
-          customer: { select: { id: true, code: true, name: true } },
+          customer: { select: { id: true, code: true, name: true, credit_days: true } },
           bankLedger: { select: { id: true, ledgerName: true } },
           items: {
             include: {
@@ -115,18 +116,18 @@ export class CustomerPaymentService {
     status,
     collectible = false,
   } = {}) {
-    // Collectible: dueDate <= LEAST(today, endDate); never startDate (KB-004).
+    // Collectible: 30 / 60 / 90+ splits as of min(end of today, filter endDate),
+    // kept or dropped by Customer.credit_days. Never a period start.
     // Invoices tab: ignore month dates (PRD-4.1 / KB-009).
-    const dueDate = {};
+    let collectibleCap = null;
     if (collectible) {
-      const cap = new Date();
-      cap.setHours(23, 59, 59, 999);
+      collectibleCap = new Date();
+      collectibleCap.setHours(23, 59, 59, 999);
       if (endDate) {
         const filterEnd = new Date(endDate);
         filterEnd.setHours(23, 59, 59, 999);
-        if (filterEnd < cap) cap.setTime(filterEnd.getTime());
+        if (filterEnd < collectibleCap) collectibleCap.setTime(filterEnd.getTime());
       }
-      dueDate.lte = cap;
     }
 
     const allInvoiceStatuses = ['DRAFT', 'ISSUED', 'PARTIALLY_PAID', 'PAID', 'CANCELLED'];
@@ -161,7 +162,6 @@ export class CustomerPaymentService {
         ...(productId && {
           saleOrders: { some: { lens_id: parseInt(productId) } },
         }),
-        ...(Object.keys(dueDate).length ? { dueDate } : {}),
       },
       include: {
         customer: {
@@ -185,6 +185,7 @@ export class CustomerPaymentService {
     });
 
     const rows = invoices
+      .filter((inv) => collectibleCap == null || isInvoiceCollectible(inv, collectibleCap))
       .map((inv) => {
         const outstanding = round2(inv.totalAmount - inv.paidAmount);
         return {
@@ -218,7 +219,7 @@ export class CustomerPaymentService {
             address: [c.address, c.city, c.state].filter(Boolean).join(', '),
             advanceCredit: round2(c.advance_credit || 0),
             outstandingCredit: round2(c.outstanding_credit || 0),
-            creditDays: c.credit_days ?? 0,
+            creditDays: c.credit_days ?? null,
             ledgerId: c.ledgerId || null,
             invoices: [],
           });
