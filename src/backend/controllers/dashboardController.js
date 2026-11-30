@@ -4,10 +4,10 @@ const service = new DashboardService();
 
 export class DashboardController {
 
-  /** GET /api/dashboard/summary — today's sales summary (total, top 5, top product) */
+  /** GET /api/dashboard/summary?asOf=YYYY-MM-DD — operations home. Invalid asOf is 400. */
   async getSummary(req, res, next) {
     try {
-      const data = await service.getTodaySummary();
+      const data = await service.getSummary(req.query.asOf);
       res.status(200).json({ success: true, data });
     } catch (error) {
       next(error);

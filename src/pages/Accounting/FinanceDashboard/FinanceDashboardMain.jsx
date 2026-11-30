@@ -14,7 +14,7 @@ import CollectionByCustomerTable from "./CollectionByCustomerTable";
 import FinanceDashboardReportsTabs from "./FinanceDashboardReportsTabs";
 import { todayInputDate } from "../FinancialReports/reportUtils";
 
-export default function FinanceDashboardMain() {
+export default function FinanceDashboardMain({ headerSwitch = null }) {
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get("tab") === "cash-bank" ? "cash-bank" : "trial";
@@ -58,21 +58,21 @@ export default function FinanceDashboardMain() {
 
   return (
     <div className="p-2 sm:p-4 space-y-3">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <LayoutDashboard className="h-5 w-5" />
-            Finance Dashboard
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Accounting overview — KPIs, trends, receivables risk, and embedded reports
-            {dashboard?.financialYear?.label && (
-              <span className="ml-1">· {dashboard.financialYear.label}</span>
-            )}
-          </p>
-        </div>
-        <div className="flex items-end gap-2">
-          <div className="space-y-1">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <h1 className="text-xl font-bold flex items-center gap-2">
+              <LayoutDashboard className="h-5 w-5" />
+              Financial Dashboard
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              Accounting overview — KPIs, trends, receivables risk, and embedded reports
+              {dashboard?.financialYear?.label && (
+                <span className="ml-1">· {dashboard.financialYear.label}</span>
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
             <Label className="text-xs">As of</Label>
             <Input
               type="date"
@@ -80,11 +80,12 @@ export default function FinanceDashboardMain() {
               value={asOf}
               onChange={(e) => setAsOf(e.target.value)}
             />
+            <Button size="sm" onClick={load} disabled={loading}>
+              {loading ? "Loading…" : "Refresh"}
+            </Button>
           </div>
-          <Button size="sm" onClick={load} disabled={loading}>
-            {loading ? "Loading…" : "Refresh"}
-          </Button>
         </div>
+        {headerSwitch}
       </div>
 
       <FinanceDashboardKpis dashboard={dashboard} loading={loading} onCashBankClick={scrollToCashBank} />

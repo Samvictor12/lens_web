@@ -75,6 +75,7 @@ const navItems = [
     url: "/dashboard",
     icon: LayoutDashboard,
     key: "dashboard",
+    alsoActive: ["/accounts/finance-dashboard"],
   },
   {
     title: "Sale Orders",
@@ -136,7 +137,6 @@ const navItems = [
     title: "Accounting",
     icon: BookOpen,
     subItems: [
-      { title: "Finance Dashboard", url: "/accounts/finance-dashboard", icon: LayoutDashboard, key: "finance_dashboard" },
       { title: "Customer 360", url: "/accounts/customer-360", icon: Users, key: "customers" },
       { title: "Billing and invoicing", url: "/accounts/billing-and-invoicing", icon: Receipt, key: "billing" },
       { title: "Vendor Bill & Expenses", url: "/accounts/vendor-payments", icon: CreditCard, key: "vendor_payments" },
@@ -356,6 +356,9 @@ export const AppSidebar = () => {
   };
 
   const isNavItemActive = (item) => {
+    if (item.alsoActive?.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) {
+      return true;
+    }
     if (item.activePrefix) {
       return location.pathname.startsWith(item.activePrefix);
     }

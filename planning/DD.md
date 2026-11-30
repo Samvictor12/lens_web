@@ -3,6 +3,7 @@ v: 1
 sections:
   - {id: DD-1.1, title: "Architecture overview", line: 12, end: 104}
   - {id: DD-2.1, title: "Financial accounting surfaces", line: 105, end: 125}
+  - {id: DD-2.2, title: "Main operations dashboard", line: 127, end: 135}
 ---
 
 # Lens Web — System Architecture
@@ -122,4 +123,14 @@ Key APIs: `/api/invoices` (+ filter-scoped stats including `draftedInvoiceCount`
 Allocation: `src/backend/utils/paymentAllocation.js`. Posting: `src/backend/services/accountingService.js` (+ `postIndirectExpenseAccrual`, `postIndirectExpensePayment`). Indirect expense pay UI: `PayExpenseBillDialog.jsx` (liability account + FIFO). Customer 360 aggregation: `src/backend/services/customer360Service.js` (read-only; reuses invoice/payment/SO/CN/ledger data).
 
 **Target IA (PRD-4.x):** Held: BI (PRD-4.7).
+
+## DD-2.2 Main operations dashboard
+
+**Status:** shipped (`req-037`, `req-038`, 2026-11-30).
+
+- UI: `src/pages/Dashboard.jsx` at `/dashboard` (Operation) and `/accounts/finance-dashboard` (Financial). The header row keeps the title and description on the left and As of, the date, and Refresh on the right. The title is Operation Dashboard or Financial Dashboard. The switch is on the next row. `FinanceDashboardMain` accepts `headerSwitch` and does not add a second title. Client `src/services/dashboard.js`. One header date on Operation. Each summary card has a distinct color and a visible link. Remove `dummyData` from this page. `SaleOrderMain` reads `?status=` for Draft, PO raised, and Dispatched. Sidebar has one Dashboard item; Accounting has no Finance Dashboard item.
+- API: existing `GET /api/dashboard/summary` (`dashboard.routes.js`, `dashboardController.js`, `DashboardService`). Query `asOf` (`YYYY-MM-DD`, default today). No new Prisma models.
+- Links: customers `/sales/customers`; RX, orders, Draft, PO raised, Dispatched `/sales/orders?status=`; purchase orders `/masters/purchase-orders`; outstanding, collection, overdue, and the watchlist `/accounts/finance-dashboard`; stock and shortages `/inventory/stock/dashboard`; Pre-QC `/pre-qc/operator`; Fitting `/fitting/operator`; Post-QC `/quality/operator`; Dispatch ready `/dispatch`.
+- Shortcuts: `/sales/orders/add`, `/sales/customers/add`, `/accounts/billing-and-invoicing`, `/masters/purchase-orders/add`, `/inventory/stock/dashboard`. Keep the selected day's top five invoices and top product.
+- Visual (`req-038`): light gray page; white cards (~16px radius, soft shadow); color only on rounded icon chips (blue, violet, green, amber, red, teal). No full-card wash.
 

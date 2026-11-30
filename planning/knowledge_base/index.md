@@ -45,4 +45,8 @@
 | KB-038 | RX top and low sellers by product | PRD-4.19, DD-1.1, FD-2.5, req-034 |
 | KB-039 | Collection vs Target against credit days | PRD-4.1, PRD-4.3, PRD-4.15, PRD-4.16, DD-2.1, req-035 |
 | KB-040 | Collection target uses bill date plus credit days | PRD-4.1, PRD-4.3, PRD-4.15, PRD-4.16, DD-2.1, req-036 |
+| KB-041 | Main operations dashboard reuses finance and stock rules | PRD-4.20, DD-2.2, FD-2.6, req-037 |
+| KB-042 | Main dashboard reference layout | PRD-4.21, DD-2.2, req-038 |
+| KB-043 | Dashboard operation and financial tabs | PRD-4.22, DD-2.2, FD-2.4, FD-2.6, req-039 |
+| KB-044 | Dashboard header and tab row | PRD-4.23, DD-2.2, FD-2.6, req-040 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |
