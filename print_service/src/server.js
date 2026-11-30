@@ -1,6 +1,6 @@
 const http = require('http');
-const { listPrinters, sendRawBytes, printGdiDocument, isNetworkTarget, sendTcpRaw, parseNetworkTarget } = require('./windowsPrint');
-const { buildJobCardTspl, buildJobCardEscPos, prepareJobCardGdiJob } = require('./templates/jobCard');
+const { listPrinters, sendRawBytes, printGdiDocument, renderJobCardPng, isNetworkTarget, sendTcpRaw, parseNetworkTarget } = require('./windowsPrint');
+const { buildJobCardTspl, buildJobCardEscPos, buildEscPosFromPng, prepareJobCardGdiJob } = require('./templates/jobCard');
 const { prepareBarcodeLabelJob } = require('./templates/barcodeLabel');
 const { prepareCustomerCardJob } = require('./templates/customerCard');
 
@@ -90,11 +90,16 @@ function createServer(port = 9333) {
             heightMm: payload.heightMm || 25,
           };
 
-          // Case 1: Direct Network TCP printing (e.g. 192.168.1.50:9100) -> send ESC/POS with Auto-Cut
+          // IP / Wi-Fi: draw the same 80 mm picture as USB, then send it as a raster.
           if (isNetworkTarget(printerName)) {
             const { host, port } = parseNetworkTarget(printerName);
-            const escPosBytes = buildJobCardEscPos(cardInfo);
-            await sendTcpRaw(host, port, escPosBytes);
+            const job = await prepareJobCardGdiJob(payload);
+            try {
+              const png = await renderJobCardPng(job);
+              await sendTcpRaw(host, port, buildEscPosFromPng(png));
+            } finally {
+              job.cleanup();
+            }
             return sendJson(res, 200, { message: 'Job Card printed via Network TCP', status: 200 });
           }
 
@@ -103,13 +108,18 @@ function createServer(port = 9333) {
           try {
             await printGdiDocument(printerName, job, 'Job-Card');
           } catch (gdiErr) {
-            // Fallback for raw ESC/POS or TSPL thermal printers
+            // Raw fallback still uses the same picture, then TSPL, then stacked text.
             try {
-              const escPos = buildJobCardEscPos(cardInfo);
-              await sendRawBytes(printerName, escPos, 'Job-Card');
+              const png = await renderJobCardPng(job);
+              await sendRawBytes(printerName, buildEscPosFromPng(png), 'Job-Card');
             } catch (_) {
-              const tspl = buildJobCardTspl(cardInfo);
-              await sendRawBytes(printerName, tspl, 'Job-Card');
+              try {
+                const tspl = buildJobCardTspl(cardInfo);
+                await sendRawBytes(printerName, tspl, 'Job-Card');
+              } catch (_) {
+                const escPos = buildJobCardEscPos(cardInfo);
+                await sendRawBytes(printerName, escPos, 'Job-Card');
+              }
             }
           } finally {
             job.cleanup();
@@ -178,8 +188,22 @@ function createServer(port = 9333) {
           };
           if (isNetworkTarget(printerName)) {
             const { host, port } = parseNetworkTarget(printerName);
-            const escPosBytes = buildJobCardEscPos(testCard);
-            await sendTcpRaw(host, port, escPosBytes);
+            const job = await prepareJobCardGdiJob({
+              orderNo: testCard.orderNo,
+              customerRefNo: testCard.ref,
+              orderDate: testCard.dateStr,
+              lensType: testCard.lensType,
+              lensName: testCard.lensName,
+              categoryName: testCard.categoryName,
+              widthMm: testCard.widthMm,
+              heightMm: testCard.heightMm,
+            });
+            try {
+              const png = await renderJobCardPng(job);
+              await sendTcpRaw(host, port, buildEscPosFromPng(png));
+            } finally {
+              job.cleanup();
+            }
           } else {
             const job = await prepareJobCardGdiJob({
               orderNo: testCard.orderNo,
@@ -194,8 +218,13 @@ function createServer(port = 9333) {
             try {
               await printGdiDocument(printerName, job, 'Test-JobCard');
             } catch (_) {
-              const escPos = buildJobCardEscPos(testCard);
-              await sendRawBytes(printerName, escPos, 'Test-JobCard');
+              try {
+                const png = await renderJobCardPng(job);
+                await sendRawBytes(printerName, buildEscPosFromPng(png), 'Test-JobCard');
+              } catch (_) {
+                const escPos = buildJobCardEscPos(testCard);
+                await sendRawBytes(printerName, escPos, 'Test-JobCard');
+              }
             } finally {
               job.cleanup();
             }

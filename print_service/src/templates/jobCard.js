@@ -2,6 +2,7 @@ const QRCode = require('qrcode');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { PNG } = require('pngjs');
 
 function tsplSafe(value) {
   return String(value || '-').replace(/"/g, "'");
@@ -141,8 +142,45 @@ async function prepareJobCardGdiJob(payload) {
   };
 }
 
+/**
+ * Wrap a rendered job-card PNG as an ESC/POS raster plus cut.
+ * The bitmap is already the selected label size, so the ticket
+ * matches the USB layout instead of stacking QR above the text.
+ */
+function buildEscPosFromPng(pngBuffer) {
+  const png = PNG.sync.read(pngBuffer);
+  const widthBytes = Math.ceil(png.width / 8);
+  const raster = Buffer.alloc(widthBytes * png.height);
+
+  for (let y = 0; y < png.height; y++) {
+    for (let x = 0; x < png.width; x++) {
+      const i = (png.width * y + x) << 2;
+      const lum = png.data[i] * 0.3 + png.data[i + 1] * 0.59 + png.data[i + 2] * 0.11;
+      if (lum < 170) {
+        const byteIndex = y * widthBytes + (x >> 3);
+        raster[byteIndex] |= 0x80 >> (x & 7);
+      }
+    }
+  }
+
+  const xL = widthBytes & 0xff;
+  const xH = (widthBytes >> 8) & 0xff;
+  const yL = png.height & 0xff;
+  const yH = (png.height >> 8) & 0xff;
+
+  return Buffer.concat([
+    Buffer.from([0x1b, 0x40]),
+    Buffer.from([0x1b, 0x61, 0x00]),
+    Buffer.from([0x1d, 0x76, 0x30, 0x00, xL, xH, yL, yH]),
+    raster,
+    Buffer.from([0x1b, 0x4a, 0x10]),
+    Buffer.from([0x1d, 0x56, 0x42, 0x00]),
+  ]);
+}
+
 module.exports = {
   buildJobCardTspl,
   buildJobCardEscPos,
+  buildEscPosFromPng,
   prepareJobCardGdiJob,
 };
