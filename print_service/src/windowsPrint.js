@@ -572,11 +572,106 @@ Draw-LensDocument "${printerName.replace(/"/g, '`"')}" "${jobJsonPath.replace(/"
   }
 }
 
+/**
+ * Draw the job card at the selected millimetres (same layout as USB GDI)
+ * and return a PNG buffer. Used when the target is an IP address, because
+ * raw ESC/POS text cannot place the QR beside the lines.
+ */
+async function renderJobCardPng(jobData) {
+  const jobJsonPath = path.join(os.tmpdir(), `lens-jc-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+  const pngPath = path.join(os.tmpdir(), `lens-jc-${Date.now()}-${Math.random().toString(36).slice(2)}.png`);
+  fs.writeFileSync(jobJsonPath, JSON.stringify(jobData), 'utf8');
+
+  const psScript = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+$raw = [System.IO.File]::ReadAllText('${jobJsonPath.replace(/'/g, "''")}')
+$job = $raw | ConvertFrom-Json
+$wMm = [double]$job.widthMm
+$hMm = [double]$job.heightMm
+if ($wMm -lt 20) { $wMm = 80 }
+if ($hMm -lt 10) { $hMm = 25 }
+$dpi = 203.0
+$wPx = [int]([Math]::Round($wMm / 25.4 * $dpi) -band -bnot 7)
+if ($wPx -lt 16) { $wPx = 16 }
+$hPx = [int][Math]::Round($hMm / 25.4 * $dpi)
+if ($hPx -lt 16) { $hPx = 16 }
+$bmp = New-Object System.Drawing.Bitmap($wPx, $hPx)
+$bmp.SetResolution($dpi, $dpi)
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.PageUnit = [System.Drawing.GraphicsUnit]::Millimeter
+$g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::None
+$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+$g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+$g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::SingleBitPerPixelGridFit
+$g.Clear([System.Drawing.Color]::White)
+
+$stapleMm = 15.0
+$padY = [Math]::Max(0.5, $hMm * 0.05)
+$qrSize = [Math]::Max(8.0, $hMm - (2.0 * $padY))
+$qrX = $stapleMm
+$qrY = ($hMm - $qrSize) / 2.0
+if ($job.qrPath -and (Test-Path $job.qrPath)) {
+  $qrImg = [System.Drawing.Image]::FromFile($job.qrPath)
+  $g.DrawImage($qrImg, [float]$qrX, [float]$qrY, [float]$qrSize, [float]$qrSize)
+  $qrImg.Dispose()
+}
+$divX = $qrX + $qrSize + 1.0
+$penDiv = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 0.35)
+$g.DrawLine($penDiv, [float]$divX, [float]$padY, [float]$divX, [float]($hMm - $padY))
+$penDiv.Dispose()
+$textX = $divX + 1.3
+$maxTextW = [Math]::Max(8.0, $wMm - $textX - 1.0)
+$lineH = ($hMm - (2.0 * $padY)) / 6.0
+$orderSize = [Math]::Max(1.3, $lineH * 0.72)
+$bodySize = [Math]::Max(1.05, $lineH * 0.58)
+$fontOrder = New-Object System.Drawing.Font("Arial", [float]$orderSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+$fontBody = New-Object System.Drawing.Font("Arial", [float]$bodySize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+$brush = [System.Drawing.Brushes]::Black
+$sf = New-Object System.Drawing.StringFormat
+$sf.Trimming = [System.Drawing.StringTrimming]::EllipsisCharacter
+$sf.FormatFlags = [System.Drawing.StringFormatFlags]::NoWrap
+$sf.LineAlignment = [System.Drawing.StringAlignment]::Center
+$lines = @(
+  $job.orderNo,
+  ("Lens: " + $job.lensName),
+  ("Category: " + $job.categoryName),
+  ("Type: " + $job.lensType),
+  ("Ref: " + $job.customerRefNo),
+  ("Date: " + $job.orderDate)
+)
+for ($i = 0; $i -lt $lines.Count; $i++) {
+  $font = if ($i -eq 0) { $fontOrder } else { $fontBody }
+  $yLine = $padY + ($i * $lineH)
+  $rect = New-Object System.Drawing.RectangleF([float]$textX, [float]$yLine, [float]$maxTextW, [float]$lineH)
+  $g.DrawString([string]$lines[$i], $font, $brush, $rect, $sf)
+}
+$fontOrder.Dispose()
+$fontBody.Dispose()
+$sf.Dispose()
+$g.Dispose()
+$bmp.Save('${pngPath.replace(/'/g, "''")}', [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Dispose()
+`;
+
+  try {
+    await execFileAsync('powershell', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 15000 });
+    return fs.readFileSync(pngPath);
+  } catch (err) {
+    const msg = err.stderr || err.stdout || err.message;
+    throw new Error(`Job card image error: ${String(msg).trim()}`);
+  } finally {
+    try { fs.unlinkSync(jobJsonPath); } catch (_) {}
+    try { fs.unlinkSync(pngPath); } catch (_) {}
+  }
+}
+
 module.exports = {
   listPrinters,
   checkPrinterStatus,
   sendRawBytes,
   printGdiDocument,
+  renderJobCardPng,
   isNetworkTarget,
   parseNetworkTarget,
   sendTcpRaw,
