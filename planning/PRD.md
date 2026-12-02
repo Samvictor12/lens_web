@@ -29,7 +29,7 @@ requirements:
   - {id: PRD-4.24, title: "Financial dashboard clarity and report downloads", status: shipped, module: accounting, line: 398, end: 444, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-041"}
   - {id: PRD-4.25, title: "Financial dashboard statements and books", status: shipped, module: accounting, line: 447, end: 468, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-042"}
   - {id: PRD-4.26, title: "Shared dashboard financial-year range", status: shipped, module: sales, line: 471, end: 487, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-043"}
-  - {id: PRD-4.27, title: "Sale order calculate price gates and edit lock", status: draft, module: sales, line: 489, end: 505, tsd: [], dd: [], sd: [], fd: [], note: "req-044"}
+  - {id: PRD-4.27, title: "Sale order calculate price gates and edit lock", status: shipped, module: sales, line: 489, end: 505, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-044"}
 ---
 
 # Project Requirements Document
@@ -488,7 +488,7 @@ Sales, orders, collections, invoices, and lab counts on the operations dashboard
 
 ## PRD-4.27 Sale order calculate price gates and edit lock
 
-**Status:** draft (`req-044`).
+**Status:** shipped (`req-044`, 2026-12-03).
 
 On the sale order form, Calculate price stays disabled until the mandatory fields are filled. Fitting type must be selected. At least one eye must have a specification. If either is missing, Calculate price stays disabled.
 

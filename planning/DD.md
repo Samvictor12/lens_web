@@ -1,9 +1,10 @@
 ﻿---
 v: 1
 sections:
-  - {id: DD-1.1, title: "Architecture overview", line: 12, end: 104}
-  - {id: DD-2.1, title: "Financial accounting surfaces", line: 105, end: 125}
-  - {id: DD-2.2, title: "Main operations dashboard", line: 127, end: 135}
+  - {id: DD-1.1, title: "Architecture overview", line: 14, end: 105}
+  - {id: DD-2.1, title: "Financial accounting surfaces", line: 107, end: 126}
+  - {id: DD-2.2, title: "Main operations dashboard", line: 128, end: 136}
+  - {id: DD-2.3, title: "Sale order form", line: 138, end: 144}
 ---
 
 # Lens Web — System Architecture
@@ -133,4 +134,12 @@ Allocation: `src/backend/utils/paymentAllocation.js`. Posting: `src/backend/serv
 - Links: customers `/sales/customers`; RX, orders, Draft, PO raised, Dispatched `/sales/orders?status=`; purchase orders `/masters/purchase-orders`; outstanding, collection, overdue, and the watchlist `/accounts/finance-dashboard`; stock and shortages `/inventory/stock/dashboard`; Pre-QC `/pre-qc/operator`; Fitting `/fitting/operator`; Post-QC `/quality/operator`; Dispatch ready `/dispatch`.
 - Shortcuts: `/sales/orders/add`, `/sales/customers/add`, `/accounts/billing-and-invoicing`, `/masters/purchase-orders/add`, `/inventory/stock/dashboard`. Keep the selected day's top five invoices and top product.
 - Visual (`req-038`): light gray page; white cards (~16px radius, soft shadow); color only on rounded icon chips (blue, violet, green, amber, red, teal). No full-card wash.
+
+## DD-2.3 Sale order form
+
+**Status:** shipped (`req-044`, 2026-12-03).
+
+- UI: `src/pages/SaleOrder/SaleOrderForm.jsx`. Calculate Price stays disabled until customer, order date, a unique customer ref, type, category, lens, material, coating, a fitting selection, and one eye specification are present. Fitting is a fitting type, Free Fitting, or Only Lens. An eye specification is a selected eye with spherical and cylindrical, plus axis when that cylinder requires it. The button also requires a Draft order open for edit and a customer who is not credit-blocked.
+- Draft edit opens customer ref, type, category, lens, fitting, tinting, coating, and eye specifications. Customer stays disabled. Status changes only through action buttons.
+- Create, update, Create and Raise PO, and Raise PO confirm calculate price on the client and send that breakdown before `POST /api/sale-orders` or `PUT /api/sale-orders/:id`. A failed calculation does not write the order.
 

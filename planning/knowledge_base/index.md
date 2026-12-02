@@ -52,4 +52,5 @@
 | KB-045 | Finance dashboard profit bridge and downloads | PRD-4.24, DD-2.1, DD-2.2, FD-2.4, FD-2.6, req-041 |
 | KB-046 | Finance dashboard statements and books | PRD-4.25, DD-2.1, FD-2.4, req-042 |
 | KB-047 | Shared dashboard financial-year range | PRD-4.26, DD-2.1, DD-2.2, FD-2.4, FD-2.6, req-043 |
+| KB-048 | Sale order price gates | PRD-4.27, DD-2.3, FD-2.7, req-044 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |

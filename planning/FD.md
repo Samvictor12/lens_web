@@ -1,13 +1,14 @@
 ---
 v: 1
 sections:
-  - {id: FD-1.1, title: "Primary operator journey", line: 14, end: 17}
-  - {id: FD-2.1, title: "Billing and invoicing operator flow", line: 18, end: 29}
-  - {id: FD-2.2, title: "Income and loans operator flow", line: 30, end: 39}
-  - {id: FD-2.3, title: "Customer 360 operator flow", line: 40, end: 47}
-  - {id: FD-2.4, title: "Finance dashboard operator flow", line: 48, end: 58}
-  - {id: FD-2.5, title: "Inventory Audit and dashboard operator flow", line: 59, end: 67}
-  - {id: FD-2.6, title: "Operations home operator flow", line: 70, end: 79}
+  - {id: FD-1.1, title: "Primary operator journey", line: 16, end: 18}
+  - {id: FD-2.1, title: "Billing and invoicing operator flow", line: 20, end: 30}
+  - {id: FD-2.2, title: "Income and loans operator flow", line: 32, end: 40}
+  - {id: FD-2.3, title: "Customer 360 operator flow", line: 42, end: 48}
+  - {id: FD-2.4, title: "Finance dashboard operator flow", line: 50, end: 59}
+  - {id: FD-2.5, title: "Inventory Audit and dashboard operator flow", line: 61, end: 69}
+  - {id: FD-2.6, title: "Operations home operator flow", line: 71, end: 80}
+  - {id: FD-2.7, title: "Sale order price and edit", line: 82, end: 90}
 ---
 
 # Flow Document
@@ -77,3 +78,13 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 4. Lab counts open their queues: Draft, PO raised, and Dispatched open Sale Orders on that status; Pre-QC, Fitting, Post-QC, and Dispatch ready open those operator screens.
 5. Shortcuts create a sale order or customer, or open invoices, purchase orders, and inventory.
 6. Download a PNG of a number or chart block, or Excel of a list. The page still shows the short lists. Excel uses the full filtered set for that as-of date.
+
+## FD-2.7 Sale order price and edit
+
+**Status:** shipped (`req-044`, 2026-12-03).
+
+1. Open Add Sale Order, or edit a Draft order.
+2. Fill customer, order date, customer ref, type, category, lens, material, and coating. Select a fitting type, or check Free Fitting or Only Lens. Select an eye and enter spherical and cylindrical, plus axis when the cylinder requires it.
+3. Calculate Price stays disabled until those fields are present.
+4. Edit opens the order fields. Customer stays locked.
+5. Create or save calculates the price first. The order is stored only after that calculation succeeds.
