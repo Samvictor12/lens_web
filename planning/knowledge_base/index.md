@@ -49,4 +49,5 @@
 | KB-042 | Main dashboard reference layout | PRD-4.21, DD-2.2, req-038 |
 | KB-043 | Dashboard operation and financial tabs | PRD-4.22, DD-2.2, FD-2.4, FD-2.6, req-039 |
 | KB-044 | Dashboard header and tab row | PRD-4.23, DD-2.2, FD-2.6, req-040 |
+| KB-045 | Finance dashboard profit bridge and downloads | PRD-4.24, DD-2.1, DD-2.2, FD-2.4, FD-2.6, req-041 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |

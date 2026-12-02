@@ -50,6 +50,34 @@ function monthStart(date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
 
+/** Prior calendar month, from the 1st through the same day-of-month, clamped. */
+function priorMonthThroughSameDay(asOfDate) {
+  const start = new Date(asOfDate.getFullYear(), asOfDate.getMonth() - 1, 1, 0, 0, 0, 0);
+  const lastDay = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+  const day = Math.min(asOfDate.getDate(), lastDay);
+  const end = new Date(start.getFullYear(), start.getMonth(), day, 23, 59, 59, 999);
+  return { start, end, from: toIsoDate(start), to: toIsoDate(end) };
+}
+
+function marginRatio(profit, income) {
+  const base = coerceNumber(income);
+  if (base === 0) return null;
+  return Math.round((coerceNumber(profit) / base) * 10000) / 10000;
+}
+
+function readPnlMonth(pnl) {
+  const income = pnl?.income?.total;
+  return {
+    sales: round2(income),
+    costOfGoods: round2(pnl?.costOfGoodsSold?.total),
+    grossProfit: round2(pnl?.grossProfit),
+    operatingExpenses: round2(pnl?.operatingExpenses?.total),
+    netProfit: round2(pnl?.netProfit),
+    grossMarginPct: marginRatio(pnl?.grossProfit, income),
+    netMarginPct: marginRatio(pnl?.netProfit, income),
+  };
+}
+
 function financialYearBounds(asOfDate) {
   const y = asOfDate.getFullYear();
   const m = asOfDate.getMonth();
@@ -631,6 +659,7 @@ export class FinancialReportService {
     periodStart.setHours(0, 0, 0, 0);
     const monthFrom = toIsoDate(periodStart);
     const fy = financialYearBounds(asOfDate);
+    const priorWindow = priorMonthThroughSameDay(asOfDate);
 
     const [
       daySalesAgg,
@@ -643,6 +672,8 @@ export class FinancialReportService {
       cashBankLedgers,
       inventoryDash,
       fyTrendMonths,
+      priorCollectionAgg,
+      priorPnl,
     ] = await Promise.all([
       prisma.invoice.aggregate({
         where: {
@@ -688,12 +719,45 @@ export class FinancialReportService {
       ledgerService.getCashBankLedgers(),
       inventoryService.getInventoryDashboardEnhanced({}),
       Promise.resolve(fyMonthsThrough(asOfDate)),
+      prisma.customerPaymentVoucher.aggregate({
+        where: {
+          delete_status: false,
+          cancelledStatus: false,
+          paymentDate: { gte: priorWindow.start, lte: priorWindow.end },
+        },
+        _sum: { totalAmount: true },
+      }),
+      this.getProfitLoss({ from: priorWindow.from, to: priorWindow.to }),
     ]);
 
     const cashBankTotal = (cashBankLedgers || []).reduce(
       (s, l) => s + coerceNumber(l.currentBalance),
       0
     );
+    const currentMonth = readPnlMonth(dayPnl);
+    const priorMonth = readPnlMonth(priorPnl);
+    const monthCards = {
+      sales: { amount: currentMonth.sales, priorAmount: priorMonth.sales },
+      costOfGoods: { amount: currentMonth.costOfGoods, priorAmount: priorMonth.costOfGoods },
+      grossProfit: {
+        amount: currentMonth.grossProfit,
+        priorAmount: priorMonth.grossProfit,
+        marginPct: currentMonth.grossMarginPct,
+      },
+      operatingExpenses: {
+        amount: currentMonth.operatingExpenses,
+        priorAmount: priorMonth.operatingExpenses,
+      },
+      netProfit: {
+        amount: currentMonth.netProfit,
+        priorAmount: priorMonth.netProfit,
+        marginPct: currentMonth.netMarginPct,
+      },
+      collection: {
+        amount: round2(dayCollectionAgg._sum?.totalAmount),
+        priorAmount: round2(priorCollectionAgg._sum?.totalAmount),
+      },
+    };
 
     const [receivablesRisk, expenseBreakup, profitLossSnapshot, fyTrend, collectionByCustomer] = await Promise.all([
       this._getReceivablesRisk(asOfDate),
@@ -721,6 +785,7 @@ export class FinancialReportService {
         payablesPending: round2(vendorStats.outstanding),
         inventoryValue: round2(inventoryDash?.totalValue),
       },
+      monthCards,
       fyTrend,
       receivablesRisk,
       expenseBreakup,
@@ -879,6 +944,9 @@ export class FinancialReportService {
           monthLabel: m.monthLabel,
           income: round2(income),
           expenses: round2(expenses),
+          sales: round2(income),
+          grossProfit: round2(pnl.grossProfit),
+          netProfit: round2(pnl.netProfit),
         };
       })
     );

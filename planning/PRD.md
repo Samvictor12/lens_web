@@ -25,7 +25,8 @@ requirements:
   - {id: PRD-4.20, title: "Main operations dashboard", status: shipped, module: sales, line: 284, end: 325, tsd: [TSD-1.1], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-037"}
   - {id: PRD-4.21, title: "Main dashboard reference layout", status: shipped, module: sales, line: 328, end: 348, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-038"}
   - {id: PRD-4.22, title: "Dashboard operation and financial tabs", status: shipped, module: sales, line: 351, end: 370, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-039"}
-  - {id: PRD-4.23, title: "Dashboard header and tab row", status: shipped, module: sales, line: 373, end: 395, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-040"}
+  - {id: PRD-4.23, title: "Dashboard header and tab row", status: shipped, module: sales, line: 374, end: 395, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-040"}
+  - {id: PRD-4.24, title: "Financial dashboard clarity and report downloads", status: shipped, module: accounting, line: 397, end: 443, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-041"}
 ---
 
 # Project Requirements Document
@@ -392,6 +393,54 @@ Figures, filters, and links stay as they are. The sidebar still has one Dashboar
 - The tab switch is on the row under the header.
 - Selecting a tab changes the heading and shows that dashboard.
 - The sidebar and the finance address behavior from PRD-4.22 stay.
+
+## PRD-4.24 Financial dashboard clarity and report downloads
+
+**Status:** shipped (`req-041`, 2026-12-02). Extends PRD-4.6, PRD-4.15, PRD-4.20, PRD-4.21, and PRD-4.23.
+
+The Financial tab uses the same page, cards, and section chrome as the Operation tab. Profit is shown as sales, gross profit, and net profit. Each visual report can be saved as an image. Each list report can be saved as Excel for every matching row.
+
+### Visual
+
+Match the Operation Dashboard: light gray page, white section cards, pale tinted number cards, white icon chips, bold dark titles, icon on the right, title then number then description, equal card height in a row, no resting shadow, stronger shadow and a slight scale only on hover, skeleton while loading, and extra space below the last section. Six month cards stay on one row. Five position cards stay on one row.
+
+### Profit story
+
+Month cards, from the profit and loss already calculated for the month through the as-of date:
+
+- Sales this month — income total, with the change against the previous month through the same day
+- Cost of goods — direct expenses
+- Gross profit — amount and gross margin percent
+- Operating expenses — indirect expenses
+- Net profit — amount and net margin percent
+- Collection this month — customer receipts
+
+Position cards stay: Cash and bank, Collection still to collect, Receivable outstanding, Payables pending, Inventory value.
+
+Vendor purchases leave this profit row. A purchase bill is not the cost used in gross profit.
+
+The year chart plots Sales, Gross profit, and Net profit for each month of the financial year through the as-of date. Each month uses the same profit and loss split. Gross margin and net margin stay on the cards.
+
+When the earlier month amount is zero, the card shows “No earlier amount to compare” at the bottom in light orange.
+
+### Downloads
+
+A download icon sits on every report block of both dashboards.
+
+- Charts and number sections save a PNG of that block, using the as-of date in the file name. The icon is not part of the picture.
+- Tables save Excel through the existing spreadsheet download. The file contains every row for the same filters. The on-screen cap of seven rows stays on the page only.
+- Trial balance, balance sheet, profit and loss, day book, general ledger, cash and bank, and GST keep their current figures and gain the same icon. A paged table still exports the full filtered set.
+
+### Acceptance
+
+- The Financial tab matches the Operation tab’s page background, section cards, tints, type, spacing, hover, and skeleton.
+- The month row is Sales, Cost of goods, Gross profit, Operating expenses, Net profit, and Collection. Gross and net profit show margin percent.
+- Vendor purchases are not a card on that row.
+- The year chart shows Sales, Gross profit, and Net profit. It does not show income against total expenses.
+- A zero prior month shows the light-orange comparison note at the bottom of the card.
+- Cash and bank, collection still to collect, receivables, payables, and inventory value remain.
+- Every chart or number report block downloads a PNG. Every list downloads Excel for all matching rows, not the on-screen page.
+- Existing report totals and the as-of filter stay the same.
 
 ## Shipped index (legacy)
 

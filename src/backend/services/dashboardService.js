@@ -200,8 +200,8 @@ export class DashboardService {
       }));
   }
 
-  async _topProduct(invoiceIds) {
-    if (!invoiceIds.length) return null;
+  async _productRevenues(invoiceIds) {
+    if (!invoiceIds.length) return new Map();
     const orders = await prisma.saleOrder.findMany({
       where: { invoiceId: { in: invoiceIds }, deleteStatus: false },
       select: {
@@ -221,6 +221,11 @@ export class DashboardService {
       if (!name) continue;
       revenueByProduct.set(name, (revenueByProduct.get(name) || 0) + this._saleOrderRevenue(order));
     }
+    return revenueByProduct;
+  }
+
+  async _topProduct(invoiceIds) {
+    const revenueByProduct = await this._productRevenues(invoiceIds);
     let topProduct = null;
     for (const [name, revenue] of revenueByProduct.entries()) {
       if (!topProduct || revenue > topProduct.revenue) {
@@ -230,7 +235,14 @@ export class DashboardService {
     return topProduct;
   }
 
-  async getSummary(asOfRaw) {
+  async _rankedProducts(invoiceIds) {
+    const revenueByProduct = await this._productRevenues(invoiceIds);
+    return [...revenueByProduct.entries()]
+      .map(([name, revenue]) => ({ name, revenue: round2(revenue) }))
+      .sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
+  }
+
+  async getSummary(asOfRaw, { exportLists = false } = {}) {
     const asOfDate = parseDashboardAsOf(asOfRaw);
     const asOfStr = toIsoDate(asOfDate);
     const { start: asOfStart, end: asOfEnd } = localDayBounds(asOfDate);
@@ -426,16 +438,18 @@ export class DashboardService {
     }
 
     const dayInvoices = salesInvoices.filter((inv) => matchesWindow(inv, asOfStart, asOfEnd));
-    const top5 = [...dayInvoices]
+    const rankedInvoices = [...dayInvoices]
       .sort((a, b) => coerceNumber(b.totalAmount) - coerceNumber(a.totalAmount))
-      .slice(0, 5)
       .map((inv) => ({
         invoiceNo: inv.invoiceNo,
         customerName: inv.customer?.name || null,
         totalAmount: round2(inv.totalAmount),
         status: inv.status,
       }));
-    const topProduct = await this._topProduct(dayInvoices.map((inv) => inv.id));
+    const top5 = rankedInvoices.slice(0, 5);
+    const dayInvoiceIds = dayInvoices.map((inv) => inv.id);
+    const topProduct = exportLists ? null : await this._topProduct(dayInvoiceIds);
+    const rankedProducts = exportLists ? await this._rankedProducts(dayInvoiceIds) : null;
 
     const outstandingRows = openInvoices.filter((inv) => matchesWindow(inv, new Date(0), asOfEnd));
     const overdueRows = outstandingRows.filter((inv) => {
@@ -543,8 +557,9 @@ export class DashboardService {
       lastMonth: lastMonthSales,
       monthChangePercent: percentChange(thisMonth, lastMonthSales),
       chart: { daily, weekly, monthly },
-      top5,
-      topProduct,
+      top5: exportLists ? rankedInvoices : top5,
+      topProduct: exportLists ? (rankedProducts[0] || null) : topProduct,
+      ...(exportLists ? { products: rankedProducts } : {}),
     };
 
     return {
@@ -565,13 +580,13 @@ export class DashboardService {
       },
       watchlist: {
         total: watchRows.length,
-        rows: watchRows.slice(0, WATCHLIST_CAP),
+        rows: exportLists ? watchRows : watchRows.slice(0, WATCHLIST_CAP),
       },
       customers: {
         active: activeCustomers,
         new: newCustomers,
         returning: returningCustomers,
-        top: topCustomers,
+        top: exportLists ? rankedCustomers : topCustomers,
         topTotal: rankedCustomers.length,
       },
       rxThisMonth,
@@ -584,14 +599,14 @@ export class DashboardService {
         low: (rxAlertCounts?.lowStockCount || 0) + (stockAlertCounts?.lowStockCount || 0),
         out: (rxAlertCounts?.outOfStockCount || 0) + (stockAlertCounts?.outOfStockCount || 0),
         over: (rxAlertCounts?.overStockCount || 0) + (stockAlertCounts?.overStockCount || 0),
-        shortages,
+        shortages: exportLists ? shortageSorted : shortages,
         shortageTotal: shortageSorted.length,
       },
       purchaseOrders: {
         count: purchaseOrders.length,
         pendingValue: round2(purchaseOrders.reduce((sum, po) => sum + poPendingValue(po), 0)),
         expectedThisWeek,
-        rows: poRows.slice(0, LIST_CAP),
+        rows: exportLists ? poRows : poRows.slice(0, LIST_CAP),
       },
       delivery: {
         dueToday,

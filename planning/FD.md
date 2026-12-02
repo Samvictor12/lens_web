@@ -7,7 +7,7 @@ sections:
   - {id: FD-2.3, title: "Customer 360 operator flow", line: 40, end: 47}
   - {id: FD-2.4, title: "Finance dashboard operator flow", line: 48, end: 58}
   - {id: FD-2.5, title: "Inventory Audit and dashboard operator flow", line: 59, end: 67}
-  - {id: FD-2.6, title: "Operations home operator flow", line: 70, end: 78}
+  - {id: FD-2.6, title: "Operations home operator flow", line: 70, end: 79}
 ---
 
 # Flow Document
@@ -51,8 +51,8 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 **Status:** shipped (`req-006`, 2026-08-31; PRD-4.15 collection + reports, 2026-09-14).
 
 1. Open **Dashboard**, then **Financial Dashboard** in the header (or open `/accounts/finance-dashboard`). Accounting has no separate Finance Dashboard item.
-2. Review Row 1 period KPIs (**1st of As-of month → As of**) and Row 2 position KPIs (snapshot). Sales / Purchases include documents **created or dated** in that month window. FY chart is still Apr–Mar. Click **Cash & Bank Total** to scroll to Reports Cash & Bank (`#cash-bank`). Inventory Value should match Inventory Stock Summary total value (spec qty × cost).
-3. Scan FY income vs expense trend and receivables >90d risk table; drill to Customer 360 or invoice from risk rows.
+2. Review the month profit cards (Sales, Cost of goods, Gross profit, Operating expenses, Net profit, Collection) for the 1st of the as-of month through the as-of day, and the position cards (Cash and bank, Collection still to collect, Receivable outstanding, Payables pending, Inventory value). Click **Cash & Bank** to scroll to Reports Cash & Bank (`#cash-bank`). Inventory Value should match Inventory Stock Summary total value (spec qty × cost).
+3. Scan the financial-year Sales, Gross profit, and Net profit chart and the receivables >90d risk table; drill to Customer 360 or invoice from risk rows. Download a PNG of a chart block or Excel of a list.
 4. Review month expense breakup and **Collection — Target vs Actual** (Customer, Credit days, Target, Actual, Balance to collect) through the as-of day (30 / 60 / 90+ splits kept by credit days). Target = Balance + Actual. The collectionTarget KPI sums Balance.
 5. Use report sub-tabs: Trial Balance, two-column Balance Sheet, MTD Profit & Loss, Day Book, General Ledger, Cash & Bank (list + Add account), GST invoice register. Export Excel on each tab (no PDF).
 6. Bookmarks to `/accounts/reports` and `/accounts/bank-accounts` redirect to Finance Dashboard (Cash & Bank hash for the latter). Sidebar has no Bank Accounts item.
@@ -76,3 +76,4 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 3. Changing the header date reloads sales, outstanding, collection percent, overdue, and the 90-day watchlist together.
 4. Lab counts open their queues: Draft, PO raised, and Dispatched open Sale Orders on that status; Pre-QC, Fitting, Post-QC, and Dispatch ready open those operator screens.
 5. Shortcuts create a sale order or customer, or open invoices, purchase orders, and inventory.
+6. Download a PNG of a number or chart block, or Excel of a list. The page still shows the short lists. Excel uses the full filtered set for that as-of date.

@@ -3,21 +3,36 @@ import { ExternalLink, AlertTriangle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CUSTOMER_360_PATH, invoiceDetailPath } from "@/constants/accountingPaths";
+import { downloadExcel } from "../FinancialReports/reportExport";
+import { ReportDownloadButton } from "../FinancialReports/reportPng";
 
 function fmtMoney(n) {
   const amount = Number.isFinite(Number(n)) ? Number(n) : 0;
   return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
 }
 
-export default function ReceivablesRiskTable({ rows = [], loading }) {
+export default function ReceivablesRiskTable({ rows = [], loading, asOf }) {
   const navigate = useNavigate();
+  const list = rows || [];
+
+  const exportRows = () => {
+    downloadExcel({
+      filename: asOf ? `receivables-90-days-${asOf}` : "receivables-90-days",
+      sheetName: "Receivables",
+      headers: ["Customer", "Invoice", "Due", "Days", "Balance"],
+      rows: list.map((r) => [r.customerName, r.invoiceNo, r.dueDate || "", r.daysPastDue, Number(r.balance) || 0]),
+    });
+  };
 
   return (
-    <Card className="shadow-none h-full">
+    <Card className="shadow-none h-full min-w-0 overflow-hidden rounded-2xl border-slate-200/80 bg-white">
       <CardHeader className="pb-1 pt-3 px-4">
-        <CardTitle className="text-sm font-medium flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4 text-orange-500" />
-          Receivables &gt;90 days
+        <CardTitle className="text-sm font-bold text-slate-900 flex w-full items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-orange-500" />
+            Receivables &gt;90 days
+          </span>
+          <ReportDownloadButton label="Download Excel" onClick={exportRows} />
         </CardTitle>
       </CardHeader>
       <CardContent className="px-2 pb-3">

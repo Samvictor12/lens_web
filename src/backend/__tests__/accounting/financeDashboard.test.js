@@ -292,7 +292,7 @@ describe('getDashboard calendar-month period window', () => {
 });
 
 describe('FinanceDashboardKpis Row-1 labels (TC-6)', () => {
-  it('period totals are Sales, Collection, Purchases, Expenses without Today prefix', () => {
+  it('month row is the profit bridge and position row has no purchases card', () => {
     const src = readFileSync(
       path.join(
         path.dirname(fileURLToPath(import.meta.url)),
@@ -300,10 +300,13 @@ describe('FinanceDashboardKpis Row-1 labels (TC-6)', () => {
       ),
       'utf8'
     );
-    expect(src).toMatch(/label:\s*"Sales"/);
-    expect(src).toMatch(/label:\s*"Collection"/);
-    expect(src).toMatch(/label:\s*"Purchases"/);
-    expect(src).toMatch(/label:\s*"Expenses"/);
+    expect(src).toMatch(/label:\s*"Sales this month"/);
+    expect(src).toMatch(/label:\s*"Cost of goods"/);
+    expect(src).toMatch(/label:\s*"Gross profit"/);
+    expect(src).toMatch(/label:\s*"Operating expenses"/);
+    expect(src).toMatch(/label:\s*"Net profit"/);
+    expect(src).toMatch(/label:\s*"Collection this month"/);
+    expect(src).not.toMatch(/label:\s*"Purchases"/);
     expect(src).not.toMatch(/Today Sales/);
     expect(src).not.toMatch(/Today Collection/);
     expect(src).not.toMatch(/Today Purchases/);

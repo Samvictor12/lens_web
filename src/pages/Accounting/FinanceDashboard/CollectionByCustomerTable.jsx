@@ -1,13 +1,15 @@
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CUSTOMER_360_PATH } from "@/constants/accountingPaths";
+import { downloadExcel } from "../FinancialReports/reportExport";
+import { ReportDownloadButton } from "../FinancialReports/reportPng";
 
 function fmtMoney(n) {
   const amount = Number.isFinite(Number(n)) ? Number(n) : 0;
   return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
 }
 
-export default function CollectionByCustomerTable({ rows, loading }) {
+export default function CollectionByCustomerTable({ rows, loading, asOf }) {
   const navigate = useNavigate();
   const list = Array.isArray(rows) ? rows : [];
   const totals = list.reduce(
@@ -20,9 +22,28 @@ export default function CollectionByCustomerTable({ rows, loading }) {
   );
 
   return (
-    <Card className="shadow-none h-full">
+    <Card className="shadow-none h-full rounded-2xl border-slate-200/80 bg-white">
       <CardHeader className="pb-1 pt-3 px-4">
-        <CardTitle className="text-sm font-medium">Collection — Target vs Actual (current month)</CardTitle>
+        <CardTitle className="text-sm font-bold text-slate-900 flex w-full items-center justify-between gap-2">
+          <span>Collection — Target vs Actual (current month)</span>
+          <ReportDownloadButton
+            label="Download Excel"
+            onClick={() =>
+              downloadExcel({
+                filename: asOf ? `collection-by-customer-${asOf}` : "collection-by-customer",
+                sheetName: "Collection",
+                headers: ["Customer", "Credit days", "Target", "Actual", "Balance to collect"],
+                rows: list.map((r) => [
+                  r.customerName,
+                  r.creditDays == null ? "" : r.creditDays,
+                  Number(r.target) || 0,
+                  Number(r.actual) || 0,
+                  Number(r.balance) || 0,
+                ]),
+              })
+            }
+          />
+        </CardTitle>
       </CardHeader>
       <CardContent className="px-4 pb-4">
         {loading ? (

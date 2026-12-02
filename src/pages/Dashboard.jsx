@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getDashboardSummary } from "@/services/dashboard";
+import { downloadExcel } from "@/pages/Accounting/FinancialReports/reportExport";
+import { downloadReportPng, ReportDownloadButton } from "@/pages/Accounting/FinancialReports/reportPng";
 import { InvoiceStatusBadge } from "@/pages/Billing/InvoiceCard";
 import FinanceDashboardMain from "@/pages/Accounting/FinanceDashboard/FinanceDashboardMain";
 
@@ -203,6 +205,86 @@ function OperationsHome() {
   const chartRows = sales?.chart?.[chartMode] || [];
   const loading = isLoading && !summary;
   const dash = (value) => (loading ? "—" : value);
+  const kpiRef = useRef(null);
+  const salesPerfRef = useRef(null);
+  const analyticsRef = useRef(null);
+  const salesReportRef = useRef(null);
+  const stockKpiRef = useRef(null);
+  const deliveryRef = useRef(null);
+  const labRef = useRef(null);
+
+  const exportList = async (kind) => {
+    const res = await getDashboardSummary(asOf, { exportLists: true });
+    const data = res?.data;
+    if (!data) return;
+    const daySales = data.sales || {};
+    if (kind === "customers") {
+      downloadExcel({
+        filename: `customer-ranking-${asOf}`,
+        sheetName: "Customer ranking",
+        headers: ["Customer", "Amount"],
+        rows: (data.customers?.top || []).map((row) => [row.customerName, row.amount]),
+      });
+    } else if (kind === "products") {
+      downloadExcel({
+        filename: `top-products-${asOf}`,
+        sheetName: "Top products",
+        headers: ["Product", "Revenue"],
+        rows: (daySales.products || []).map((row) => [row.name, row.revenue]),
+      });
+    } else if (kind === "invoices") {
+      downloadExcel({
+        filename: `top-invoices-${asOf}`,
+        sheetName: "Invoices",
+        headers: ["Invoice", "Customer", "Amount", "Status"],
+        rows: (daySales.top5 || []).map((row) => [row.invoiceNo, row.customerName || "", row.totalAmount, row.status]),
+      });
+    } else if (kind === "shortages") {
+      downloadExcel({
+        filename: `powers-under-minimum-${asOf}`,
+        sheetName: "Shortages",
+        headers: ["Product", "Godown", "Sph", "Cyl", "Add", "Qty", "Min", "State"],
+        rows: (data.stock?.shortages || []).map((row) => [
+          row.lensName,
+          row.godownType,
+          row.sph,
+          row.cyl,
+          row.add,
+          row.specQty,
+          row.minQty,
+          row.type === "out" ? "Out" : "Low",
+        ]),
+      });
+    } else if (kind === "pos") {
+      downloadExcel({
+        filename: `open-purchase-orders-${asOf}`,
+        sheetName: "Open POs",
+        headers: ["Number", "Supplier", "Value", "Expected", "Status"],
+        rows: (data.purchaseOrders?.rows || []).map((row) => [
+          row.number,
+          row.supplier,
+          row.totalValue,
+          row.expectedDeliveryDate || "",
+          row.statusLabel,
+        ]),
+      });
+    } else if (kind === "watchlist") {
+      downloadExcel({
+        filename: `watchlist-90-day-${asOf}`,
+        sheetName: "Watchlist",
+        headers: ["Customer", "Invoice", "Due", "Days", "Balance"],
+        rows: (data.watchlist?.rows || []).map((row) => [
+          row.customerName,
+          row.invoiceNo,
+          row.dueDate,
+          row.daysPastDue,
+          row.balance,
+        ]),
+      });
+    }
+  };
+
+  const png = (nodeRef, filename) => downloadReportPng(nodeRef.current, { filename, asOf });
 
   return (
     <div className="flex-1 space-y-3 bg-[#f3f5f9] px-3 pb-16 pt-3 sm:px-4 sm:pb-24 sm:pt-3">
@@ -243,8 +325,9 @@ function OperationsHome() {
 
       {loading ? <OpsSkeleton /> : (
       <>
-      <WhiteCard className="p-3">
-      <div className="grid grid-cols-6 items-stretch gap-2">
+      <WhiteCard className="group relative overflow-visible p-3">
+      <ReportDownloadButton floating label="Download KPI strip" onClick={() => png(kpiRef, "operation-kpis")} />
+      <div ref={kpiRef} className="grid grid-cols-2 items-stretch gap-2 py-2 lg:grid-cols-6">
         <KpiCard
           icon={Users}
           tone="blue"
@@ -294,8 +377,9 @@ function OperationsHome() {
       </div>
       </WhiteCard>
 
-      <div className="grid grid-cols-1 items-stretch gap-2 xl:grid-cols-12">
+      <div className="grid grid-cols-2 items-stretch gap-2 xl:grid-cols-12 [&>*]:min-w-0">
         <WhiteCard className="flex h-full flex-col p-3 xl:col-span-5">
+          <div ref={salesPerfRef} className="flex h-full flex-col">
           <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Sales performance</h2>
@@ -319,9 +403,12 @@ function OperationsHome() {
                 ))}
               </div>
             </div>
+            <div className="flex items-start gap-2">
             <div className="text-right">
               <p className="text-[11px] text-slate-400">{asOf}</p>
               <p className="text-sm font-semibold text-slate-900">{dash(formatInr(sales?.today))}</p>
+            </div>
+            <ReportDownloadButton label="Download sales performance" onClick={() => png(salesPerfRef, "sales-performance")} />
             </div>
           </div>
           {loading ? (
@@ -355,7 +442,7 @@ function OperationsHome() {
               </ResponsiveContainer>
             </div>
           )}
-          <div className="mt-auto grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
+          <div className="mt-auto grid grid-cols-1 gap-2 pt-2 xl:grid-cols-2">
             <Link to={LINKS.invoices} className={`flex h-full flex-col rounded-xl border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.teal}`}>
               <p className="text-xs font-bold text-slate-900">Sales today</p>
               <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(sales?.today))}</p>
@@ -373,11 +460,19 @@ function OperationsHome() {
               {loading ? null : <Delta value={sales?.monthChangePercent} />}
             </Link>
           </div>
+          </div>
         </WhiteCard>
 
         <WhiteCard className="flex h-full flex-col p-3 xl:col-span-4">
-          <PanelTitle title="Customer analytics" to={LINKS.customers} />
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div ref={analyticsRef}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-slate-900">Customer analytics</h2>
+            <div className="flex items-center gap-2">
+              <ReportDownloadButton label="Download customer analytics" onClick={() => png(analyticsRef, "customer-analytics")} />
+              <TextLink to={LINKS.customers}>View more</TextLink>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
             <Link to={LINKS.finance} className={`flex flex-col rounded-lg border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.amber}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold text-slate-900">Overdue</p>
@@ -400,7 +495,7 @@ function OperationsHome() {
                   : `${formatInr(summary?.collection?.actual)} of ${formatInr(summary?.collection?.target)}`}
               </p>
             </Link>
-            <Link to={LINKS.customers} className={`flex flex-col rounded-lg border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] sm:col-span-2 ${CARD.blue}`}>
+            <Link to={LINKS.customers} className={`flex flex-col rounded-lg border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] col-span-2 ${CARD.blue}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold text-slate-900">New / returning this month</p>
                 <IconChip icon={UserPlus} tone="blue" />
@@ -412,10 +507,14 @@ function OperationsHome() {
               </p>
             </Link>
           </div>
+          </div>
           <div className="mt-2">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900">Customer ranking</h3>
-              <TextLink to={LINKS.customers} />
+              <div className="flex items-center gap-2">
+                <ReportDownloadButton label="Download customer ranking" onClick={() => exportList("customers")} />
+                <TextLink to={LINKS.customers} />
+              </div>
             </div>
             {loading ? (
               <p className="text-xs text-slate-400">Loading…</p>
@@ -438,10 +537,16 @@ function OperationsHome() {
         </WhiteCard>
 
         <WhiteCard className="flex h-full flex-col p-3 xl:col-span-3">
+          <div ref={salesReportRef}>
           <PanelTitle
             title="Sales report"
             to={LINKS.orders}
-            extra={<span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">This month</span>}
+            extra={
+              <>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">This month</span>
+                <ReportDownloadButton label="Download sales report" onClick={() => png(salesReportRef, "sales-report")} />
+              </>
+            }
           />
           <ReportRow
             icon={TrendingUp}
@@ -483,12 +588,17 @@ function OperationsHome() {
             label="Cancelled orders"
             value={dash(formatCount(summary?.cancelledOrders))}
           />
+          </div>
         </WhiteCard>
       </div>
 
-      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2">
-        <WhiteCard className="h-full p-3">
-          <PanelTitle title="Top product" to={LINKS.inventory} />
+      <div className="grid grid-cols-2 items-stretch gap-2 [&>*]:min-w-0">
+        <WhiteCard className="h-full min-w-0 p-3">
+          <PanelTitle
+            title="Top product"
+            to={LINKS.inventory}
+            extra={<ReportDownloadButton label="Download top products" onClick={() => exportList("products")} />}
+          />
           {loading ? (
             <p className="text-xs text-slate-400">Loading…</p>
           ) : sales?.topProduct ? (
@@ -506,7 +616,11 @@ function OperationsHome() {
         </WhiteCard>
 
         <WhiteCard className="h-full p-3">
-          <PanelTitle title="Top 5 invoices" to={LINKS.invoices} />
+          <PanelTitle
+            title="Top 5 invoices"
+            to={LINKS.invoices}
+            extra={<ReportDownloadButton label="Download invoices" onClick={() => exportList("invoices")} />}
+          />
           {loading ? (
             <p className="text-xs text-slate-400">Loading…</p>
           ) : (sales?.top5 || []).length === 0 ? (
@@ -530,8 +644,9 @@ function OperationsHome() {
         </WhiteCard>
       </div>
 
-      <WhiteCard className="p-3">
-      <div className="grid grid-cols-5 items-stretch gap-2">
+      <WhiteCard className="group relative overflow-visible p-3">
+      <ReportDownloadButton floating label="Download stock summary" onClick={() => png(stockKpiRef, "stock-summary")} />
+      <div ref={stockKpiRef} className="grid grid-cols-2 items-stretch gap-2 py-2 lg:grid-cols-5">
         <KpiCard icon={Boxes} tone="blue" value={dash(formatCount(summary?.stock?.productCount))} label="Stock products" href={LINKS.inventory} />
         <KpiCard icon={Package} tone="violet" value={dash(formatCount(summary?.stock?.units))} label="Stock units" href={LINKS.inventory} />
         <KpiCard icon={AlertTriangle} tone="amber" value={dash(formatCount(summary?.stock?.low))} label="Low stock" hint="Under minimum" href={LINKS.inventory} />
@@ -540,9 +655,13 @@ function OperationsHome() {
       </div>
       </WhiteCard>
 
-      <div className="grid grid-cols-1 items-stretch gap-2 xl:grid-cols-2">
+      <div className="grid grid-cols-2 items-stretch gap-2 [&>*]:min-w-0">
         <WhiteCard className="h-full min-w-0 p-3">
-          <PanelTitle title="Powers under minimum" to={LINKS.inventory} />
+          <PanelTitle
+            title="Powers under minimum"
+            to={LINKS.inventory}
+            extra={<ReportDownloadButton label="Download powers under minimum" onClick={() => exportList("shortages")} />}
+          />
           {loading ? (
             <p className="text-xs text-slate-400">Loading…</p>
           ) : (summary?.stock?.shortages || []).length === 0 ? (
@@ -586,7 +705,11 @@ function OperationsHome() {
         </WhiteCard>
 
         <WhiteCard className="h-full min-w-0 p-3">
-          <PanelTitle title="Open purchase orders" to={LINKS.purchaseOrders} />
+          <PanelTitle
+            title="Open purchase orders"
+            to={LINKS.purchaseOrders}
+            extra={<ReportDownloadButton label="Download open purchase orders" onClick={() => exportList("pos")} />}
+          />
           {loading ? (
             <p className="text-xs text-slate-400">Loading…</p>
           ) : (summary?.purchaseOrders?.rows || []).length === 0 ? (
@@ -636,8 +759,9 @@ function OperationsHome() {
 
       </div>
 
-      <WhiteCard className="p-3">
-      <div className="grid grid-cols-3 items-stretch gap-2">
+      <WhiteCard className="group relative overflow-visible p-3">
+      <ReportDownloadButton floating label="Download delivery counts" onClick={() => png(deliveryRef, "delivery-counts")} />
+      <div ref={deliveryRef} className="grid grid-cols-2 items-stretch gap-2 py-2 lg:grid-cols-3">
         <FlowCard
           icon={CheckCircle2}
           tone="green"
@@ -666,7 +790,11 @@ function OperationsHome() {
       </WhiteCard>
 
       <WhiteCard className="p-3">
-        <PanelTitle title="90-day watchlist" to={LINKS.finance} />
+        <PanelTitle
+          title="90-day watchlist"
+          to={LINKS.finance}
+          extra={<ReportDownloadButton label="Download watchlist" onClick={() => exportList("watchlist")} />}
+        />
         {loading ? (
           <p className="text-xs text-slate-400">Loading…</p>
         ) : (
@@ -707,10 +835,14 @@ function OperationsHome() {
       </WhiteCard>
 
       <WhiteCard className="overflow-visible p-3">
-        <h2 className="mb-2 text-sm font-bold text-slate-900">Lab</h2>
-        <div className="flex flex-wrap items-stretch gap-y-3 overflow-visible py-2">
+        <div ref={labRef}>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900">Lab</h2>
+          <ReportDownloadButton label="Download lab" onClick={() => png(labRef, "lab")} />
+        </div>
+        <div className="grid grid-cols-2 items-stretch gap-2 py-2 lg:flex lg:flex-wrap">
           {LAB_STEPS.map((step, index) => (
-            <div key={step.key} className="flex min-w-[168px] flex-[1_1_168px] items-center">
+            <div key={step.key} className="flex min-w-0 items-center lg:min-w-[168px] lg:flex-[1_1_168px]">
               <div className="min-w-0 flex-1">
                 <FlowCard
                   icon={step.icon}
@@ -729,6 +861,7 @@ function OperationsHome() {
             </div>
           ))}
         </div>
+        </div>
       </WhiteCard>
       </>
       )}
@@ -740,34 +873,34 @@ function OpsSkeleton() {
   return (
     <>
       <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
-        <div className="grid grid-cols-6 gap-2">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-6">
           {Array.from({ length: 6 }, (_, index) => (
             <Skeleton key={index} className="h-24 rounded-2xl" />
           ))}
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-2 xl:grid-cols-12">
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-12">
         <Skeleton className="h-80 rounded-2xl xl:col-span-5" />
         <Skeleton className="h-80 rounded-2xl xl:col-span-4" />
         <Skeleton className="h-80 rounded-2xl xl:col-span-3" />
       </div>
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2">
         <Skeleton className="h-28 rounded-2xl" />
         <Skeleton className="h-28 rounded-2xl" />
       </div>
       <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
           {Array.from({ length: 5 }, (_, index) => (
             <Skeleton key={index} className="h-24 rounded-2xl" />
           ))}
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2">
         <Skeleton className="h-40 rounded-2xl" />
         <Skeleton className="h-40 rounded-2xl" />
       </div>
       <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
           <Skeleton className="h-28 rounded-2xl" />
           <Skeleton className="h-28 rounded-2xl" />
           <Skeleton className="h-28 rounded-2xl" />
