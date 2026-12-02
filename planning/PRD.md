@@ -22,6 +22,10 @@ requirements:
   - {id: PRD-4.17, title: "Customer and vendor ledger report export", status: shipped, module: accounting, line: 243, end: 254, tsd: [], dd: [DD-2.1], sd: [SD-1.1], fd: [], note: "req-032"}
   - {id: PRD-4.18, title: "Out stock product filter", status: shipped, module: inventory, line: 256, end: 269, tsd: [], dd: [], sd: [], fd: [FD-2.5], note: "req-033"}
   - {id: PRD-4.19, title: "RX Godown top and low sellers by product", status: shipped, module: inventory, line: 270, end: 281, tsd: [], dd: [DD-1.1], sd: [], fd: [FD-2.5], note: "req-034"}
+  - {id: PRD-4.20, title: "Main operations dashboard", status: shipped, module: sales, line: 284, end: 325, tsd: [TSD-1.1], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-037"}
+  - {id: PRD-4.21, title: "Main dashboard reference layout", status: shipped, module: sales, line: 328, end: 348, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-038"}
+  - {id: PRD-4.22, title: "Dashboard operation and financial tabs", status: shipped, module: sales, line: 351, end: 370, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-039"}
+  - {id: PRD-4.23, title: "Dashboard header and tab row", status: shipped, module: sales, line: 373, end: 395, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-040"}
 ---
 
 # Project Requirements Document
@@ -279,6 +283,115 @@ On the Inventory dashboard for RX Godown, Top 10 and Low 10 rank and display pro
 - RX section titles say products, not specs.
 - Stock Godown still shows product plus SPH/CYL/ADD and ranks by spec.
 - Day window and bar share of the listed 10 stay the same on both godowns.
+
+## PRD-4.20 Main operations dashboard
+
+**Status:** shipped (`req-037`, 2026-11-30).
+
+Replace the `/dashboard` dummy outstanding, low-stock, and pending purchase-order cards with a live operations home. Each metric has its own color and opens the screen that already owns the detail. Finance, inventory, and purchase dashboards stay the source of those figures. This page summarizes and links. Collection, outstanding, and stock alerts use those existing rules.
+
+Included:
+
+- Active customer count.
+- RX sale orders this month (`procurementType` RX only).
+- Pending purchase orders: Draft and Partially received.
+- Receivable outstanding from unpaid Issued and Partially paid invoices.
+- Sales today and this month from non-cancelled invoices, with change versus yesterday and versus last month.
+- Sales chart for the selected date: daily, weekly, and monthly.
+- Orders this month, average order value, and cancelled orders.
+- Collection percent: month receipts divided by month collectible, using the finance-dashboard collection rules.
+- Overdue amount and customer count.
+- Watchlist of invoices more than 90 days past due.
+- New versus returning customers from the first invoice date.
+- Top customers by billed amount this month.
+- Stock snapshot from the live inventory summary: product count, stock units, low, out of stock, and over stock.
+- Shortage list of powers under minimum quantity, with a link into inventory.
+- Open purchase orders: number, supplier, amount, expected date, and the real PO status. Pending value and expected this week sit with the list.
+- Delivery timing from the sale-order delivery schedule: due today, overdue, and urgent.
+- Lab counts for Draft, PO raised, Pre-QC, Fitting (fitting ready, in fitting, on hold), Post-QC, Dispatch ready, and Dispatched. Each count links to that queue.
+- One header date drives sales, outstanding, and overdue.
+- Shortcuts: new sale order, customer, invoice, purchase order, and inventory.
+- Today's top five invoices and top product stay.
+
+Excluded: sales visits, salesman targets, a credit-risk score, return-order counts, fast/slow/dead stock classes, one reorder level per product, PO priority, an Approved PO status, sample lab steps (design, blocking, edging, polishing, coating, packing), and Normal / Late / Expected delivery as statuses.
+
+### Acceptance
+
+- No dummy customer, stock, or purchase-order figures remain on `/dashboard`.
+- RX count excludes stock procurement orders.
+- Pending purchase orders are Draft and Partially received only.
+- Outstanding, collection percent, and the 90-day watchlist match the finance-dashboard rules for the selected date.
+- Stock low, out-of-stock, and over-stock counts match the inventory summary.
+- Purchase-order rows use real statuses. Priority and Approved are absent.
+- The lab strip uses this app's queues, and each count navigates to that queue.
+- A selected header date changes sales, outstanding, and overdue together.
+- Each summary card uses a distinct color and a visible link to its detail screen.
+
+## PRD-4.21 Main dashboard reference layout
+
+**Status:** shipped (`req-038`, 2026-11-30). Extends PRD-4.20.
+
+Restyle `/dashboard` to the reference operations home: a light page, white rounded cards, soft shadow, and a colored icon chip on each metric. The same live summary stays. No new API fields and none of the excluded sample metrics (visits, salesman targets, risk scores, returns, fast/slow/dead stock, PO priority, or sample lab steps).
+
+Layout:
+
+- Top row: white KPI cards. Colored rounded icon, large value, short label, and a text link. Cards stay white. Color sits on the icon, not as a full-card wash.
+- Middle row: sales chart on the left (area chart, daily / weekly / monthly), customer tiles in the center, sales report rows on the right with up and down changes.
+- Lower row: stock summary, shortage table, open purchase-order table, and delivery counts as three soft status cards.
+- Bottom: lab counts as a horizontal flow of white cards joined by arrows.
+- Header date and shortcuts stay. Today's top invoices and top product stay inside white cards.
+
+### Acceptance
+
+- The page background is light and the metric cards are white with a soft shadow and a colored icon chip.
+- Full-card color fills are gone.
+- The section order matches the reference: KPI row, chart plus customer plus sales report, stock plus shortage plus purchase orders plus delivery, then the lab flow.
+- Every figure and link from PRD-4.20 is still present.
+- No new metrics are added.
+
+## PRD-4.22 Dashboard operation and financial tabs
+
+**Status:** shipped (`req-039`, 2026-11-30). Extends PRD-4.20, PRD-4.21, and the shipped finance dashboard.
+
+The main Dashboard uses the same tab switch as Inventory Management’s godown tabs, placed in the existing header beside the title. The title reads Operation Dashboard or Financial Dashboard. One sidebar item, **Dashboard**, opens this page. Accounting no longer lists a separate Finance Dashboard item.
+
+Tabs:
+
+- **Operation Dashboard** — the existing operations home (PRD-4.20, PRD-4.21).
+- **Financial Dashboard** — the existing finance dashboard, shown on this page.
+
+Selecting a tab shows that dashboard. Operation is the default. The finance dashboard address still opens the Financial tab. Existing figures, filters, and links on both dashboards stay as they are.
+
+### Acceptance
+
+- The header stays. Operation Dashboard and Financial Dashboard tabs sit beside the title. The title text matches the selected tab.
+- Operation is the default and shows the current operations home unchanged.
+- Financial shows the current finance dashboard content.
+- Sidebar has one Dashboard item. Finance Dashboard is not under Accounting.
+- Opening the existing finance dashboard address shows the Financial tab.
+
+## PRD-4.23 Dashboard header and tab row
+
+**Status:** shipped (`req-040`, 2026-11-30). Extends PRD-4.22.
+
+Both dashboards use the same header, then the tab switch on the next row.
+
+Header row:
+
+- Left: the dashboard heading and its description. The heading is Operation Dashboard or Financial Dashboard for the selected tab.
+- Right: the words As of, the date picker, then a Refresh button. Refresh reloads the dashboard that is showing.
+
+Next row: Operation Dashboard and Financial Dashboard tabs, in the Inventory godown-tab style. The tabs are not beside the title.
+
+Figures, filters, and links stay as they are. The sidebar still has one Dashboard item.
+
+### Acceptance
+
+- The heading and description are on the left. As of, the date picker, and Refresh are on the right, in that order.
+- Operation and Financial both use this header. Refresh reloads the pane that is showing.
+- The tab switch is on the row under the header.
+- Selecting a tab changes the heading and shows that dashboard.
+- The sidebar and the finance address behavior from PRD-4.22 stay.
 
 ## Shipped index (legacy)
 

@@ -14,13 +14,22 @@ const controller = new DashboardController();
  * @swagger
  * /api/dashboard/summary:
  *   get:
- *     summary: Get today's sales summary (total sales, top 5 invoices, top selling product)
+ *     summary: Operations home for a calendar day (default today)
  *     tags: [Dashboard]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: asOf
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: YYYY-MM-DD. Defaults to today. Invalid dates return 400.
  *     responses:
  *       200:
- *         description: Today's sales summary retrieved successfully
+ *         description: Operations summary retrieved successfully
+ *       400:
+ *         description: Invalid asOf date
  *       401:
  *         description: Unauthorized
  */

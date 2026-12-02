@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Plus,
   Search,
@@ -31,6 +31,7 @@ import {
 import {
   saleOrderFilters,
   getIstDateString,
+  orderStatusOptions,
 } from "./SaleOrder.constants";
 import { SALE_ORDER_SEARCH_PLACEHOLDER } from "@/constants/saleOrderSearch";
 import { useSaleOrderColumns } from "./useSaleOrderColumns";
@@ -40,6 +41,8 @@ import { Refresh } from "@/components/ui/Refresh";
 import SaleOrderStatusLogDialog from "@/components/sale-order/SaleOrderStatusLogDialog";
 import { buildWebSocketUrl } from "@/lib/websocketUrl";
 import { cn } from "@/lib/utils";
+
+const STATUS_FROM_QUERY = new Set(orderStatusOptions.map((option) => option.value));
 
 const EMPTY_STATS = {
   totalOrders: 0,
@@ -80,6 +83,7 @@ function buildListFilters(filters, activeCard) {
 
 export default function SaleOrderMain() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const [searchQuery, setSearchQuery] = useState("");
@@ -90,8 +94,25 @@ export default function SaleOrderMain() {
   const [pageSize, setPageSize] = useState(10);
   const [sorting, setSorting] = useState([{ id: "createdAt", desc: true }]);
 
-  const [filters, setFilters] = useState(saleOrderFilters);
+  const [filters, setFilters] = useState(() => {
+    const status = searchParams.get("status");
+    if (status && STATUS_FROM_QUERY.has(status)) {
+      return { ...saleOrderFilters, status };
+    }
+    return saleOrderFilters;
+  });
   const [activeCard, setActiveCard] = useState(null);
+
+  const statusQuery = searchParams.get("status");
+  useEffect(() => {
+    if (!statusQuery || !STATUS_FROM_QUERY.has(statusQuery)) return;
+    setActiveCard(null);
+    setFilters((prev) => {
+      if (prev.status === statusQuery && prev.urgentOrder == null) return prev;
+      return { ...prev, status: statusQuery, urgentOrder: null };
+    });
+    setPageIndex(0);
+  }, [statusQuery]);
 
   const [saleOrders, setSaleOrders] = useState([]);
   const [totalCount, setTotalCount] = useState(0);

@@ -7,6 +7,7 @@ sections:
   - {id: FD-2.3, title: "Customer 360 operator flow", line: 40, end: 47}
   - {id: FD-2.4, title: "Finance dashboard operator flow", line: 48, end: 58}
   - {id: FD-2.5, title: "Inventory Audit and dashboard operator flow", line: 59, end: 67}
+  - {id: FD-2.6, title: "Operations home operator flow", line: 70, end: 78}
 ---
 
 # Flow Document
@@ -49,7 +50,7 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 
 **Status:** shipped (`req-006`, 2026-08-31; PRD-4.15 collection + reports, 2026-09-14).
 
-1. Open **Finance Dashboard** (Accounting sidebar → `/accounts/finance-dashboard`).
+1. Open **Dashboard**, then **Financial Dashboard** in the header (or open `/accounts/finance-dashboard`). Accounting has no separate Finance Dashboard item.
 2. Review Row 1 period KPIs (**1st of As-of month → As of**) and Row 2 position KPIs (snapshot). Sales / Purchases include documents **created or dated** in that month window. FY chart is still Apr–Mar. Click **Cash & Bank Total** to scroll to Reports Cash & Bank (`#cash-bank`). Inventory Value should match Inventory Stock Summary total value (spec qty × cost).
 3. Scan FY income vs expense trend and receivables >90d risk table; drill to Customer 360 or invoice from risk rows.
 4. Review month expense breakup and **Collection — Target vs Actual** (Customer, Credit days, Target, Actual, Balance to collect) through the as-of day (30 / 60 / 90+ splits kept by credit days). Target = Balance + Actual. The collectionTarget KPI sums Balance.
@@ -65,3 +66,13 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 3. **Audit tab:** **Tray Transfer** — pick source tray, destination tray (same godown, different trays), item, qty; submit writes TRANSFER ledger rows. **Cycle Count** — start/continue a session, pick rack/tray, enter physical qty vs book, recount or accept variance, post when counted trays have no pending recount/uncounted lines. Also configure spec thresholds (product, SPH/CYL/ADD range + step, generate grid, save). Use **Manual Add Stock** for single-spec inward or **Initialize Stock** for bulk grid inward. For **Progressive** products, Initialize Stock lists each power twice (Eye=R, Eye=L) with its own bin / qty / price; **Copy R → L** fills unallocated L rows from R. Stock Summary shows an **Eye** column for Progressive so R and L stay separate. The Out of Stock list has the same product dropdown above its scrolling specs; Low Stock and Over Stock do not.
 4. After inward or threshold changes, return to Dashboard to verify alert counts and drill-down lists.
 5. **Unit-cost movements (req-001):** Transactions tab — Sale/Return/Damage/Transfer consume OPEN inward/transfer sources (qty N splits to N tagged rows). Adjustment is not offered. PO inward stays unpriced until the vendor bill is registered.
+
+## FD-2.6 Operations home
+
+**Status:** shipped (`req-037`, 2026-11-30).
+
+1. Open **Dashboard** (`/dashboard`). The header title is Operation Dashboard, with the description under it. As of, the date, and Refresh are on the right. The Financial Dashboard tab is on the next row. The header date defaults to today. Refresh reloads this summary.
+2. Each summary card has its own color and a visible link to the screen that owns that figure.
+3. Changing the header date reloads sales, outstanding, collection percent, overdue, and the 90-day watchlist together.
+4. Lab counts open their queues: Draft, PO raised, and Dispatched open Sale Orders on that status; Pre-QC, Fitting, Post-QC, and Dispatch ready open those operator screens.
+5. Shortcuts create a sale order or customer, or open invoices, purchase orders, and inventory.
