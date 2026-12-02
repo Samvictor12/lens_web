@@ -35,6 +35,7 @@ import {
   Wrench,
   Zap,
 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getDashboardSummary } from "@/services/dashboard";
 import { InvoiceStatusBadge } from "@/pages/Billing/InvoiceCard";
 import FinanceDashboardMain from "@/pages/Accounting/FinanceDashboard/FinanceDashboardMain";
@@ -56,12 +57,21 @@ const LINKS = {
 };
 
 const CHIP = {
-  blue: "bg-blue-50 text-blue-600",
-  violet: "bg-violet-50 text-violet-600",
-  green: "bg-emerald-50 text-emerald-600",
-  amber: "bg-amber-50 text-amber-600",
-  red: "bg-red-50 text-red-600",
-  teal: "bg-teal-50 text-teal-600",
+  blue: "bg-white text-blue-600",
+  violet: "bg-white text-violet-600",
+  green: "bg-white text-emerald-600",
+  amber: "bg-white text-amber-600",
+  red: "bg-white text-red-600",
+  teal: "bg-white text-teal-600",
+};
+
+const CARD = {
+  blue: "border-blue-100 bg-blue-50",
+  violet: "border-violet-100 bg-violet-50",
+  green: "border-emerald-100 bg-emerald-50",
+  amber: "border-amber-100 bg-amber-50",
+  red: "border-red-100 bg-red-50",
+  teal: "border-teal-100 bg-teal-50",
 };
 
 const LIST_MAX = 7;
@@ -97,9 +107,9 @@ function formatRatio(ratio) {
   return `${(n * 100).toLocaleString("en-IN", { maximumFractionDigits: 1 })}%`;
 }
 
-function IconChip({ icon: Icon, tone = "blue" }) {
+function IconChip({ icon: Icon, tone = "blue", onColor = false }) {
   return (
-    <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${CHIP[tone]}`}>
+    <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${onColor ? "bg-white/25 text-white" : CHIP[tone]}`}>
       <Icon className="h-4 w-4" strokeWidth={1.75} />
     </span>
   );
@@ -113,9 +123,12 @@ function WhiteCard({ className = "", children }) {
   );
 }
 
-function TextLink({ to, children = "View details" }) {
+function TextLink({ to, children = "View details", onColor = false }) {
   return (
-    <Link to={to} className="inline-flex items-center gap-0.5 text-xs font-medium text-blue-600 hover:text-blue-700">
+    <Link
+      to={to}
+      className={`inline-flex items-center gap-0.5 text-xs font-medium ${onColor ? "text-white/90 hover:text-white" : "text-blue-600 hover:text-blue-700"}`}
+    >
       {children}
       <span aria-hidden="true">›</span>
     </Link>
@@ -138,40 +151,34 @@ function Delta({ value }) {
 
 function KpiCard({ icon, tone, value, label, hint, href }) {
   return (
-    <WhiteCard className="flex h-full flex-col p-4">
+    <Link to={href} className={`flex h-full flex-col rounded-2xl border p-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)] transition hover:shadow-md ${CARD[tone]}`}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] font-medium leading-tight text-slate-600">{label}</p>
+        <p className="text-xs font-bold leading-tight text-slate-900">{label}</p>
         <IconChip icon={icon} tone={tone} />
       </div>
       <p className="mt-1 text-lg font-semibold leading-tight tracking-tight text-slate-900">{value}</p>
-      <div className="mt-1">
-        {hint ? <p className="text-[11px] leading-tight text-slate-400">{hint}</p> : null}
-        <TextLink to={href} />
-      </div>
-    </WhiteCard>
+      {hint ? <p className="mt-1 text-[11px] leading-tight text-slate-500">{hint}</p> : null}
+    </Link>
   );
 }
 
-function FlowCard({ icon, tone, title, value, description, href, wash }) {
+function FlowCard({ icon, tone, title, value, description, href }) {
   return (
-    <div className={`flex h-full min-h-[112px] flex-col rounded-2xl border p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)] ${wash || "border-slate-200/80 bg-white"}`}>
+    <Link to={href} className={`flex h-full min-h-[112px] flex-col rounded-2xl border p-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)] transition hover:shadow-md ${CARD[tone]}`}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] font-medium leading-tight text-slate-600">{title}</p>
+        <p className="text-xs font-bold leading-tight text-slate-900">{title}</p>
         <IconChip icon={icon} tone={tone} />
       </div>
       <p className="flex flex-1 items-center text-xl font-semibold leading-none text-slate-900">{value}</p>
-      <div>
-        {description ? <p className="text-[11px] leading-tight text-slate-400">{description}</p> : null}
-        <TextLink to={href} />
-      </div>
-    </div>
+      {description ? <p className="text-[11px] leading-tight text-slate-500">{description}</p> : null}
+    </Link>
   );
 }
 
 function PanelTitle({ title, to, extra }) {
   return (
     <div className="mb-2 flex items-center justify-between gap-2">
-      <h2 className="text-sm font-semibold text-slate-800">{title}</h2>
+      <h2 className="text-sm font-bold text-slate-900">{title}</h2>
       <div className="flex items-center gap-2">
         {extra}
         {to ? <TextLink to={to}>View more</TextLink> : null}
@@ -234,6 +241,8 @@ function OperationsHome() {
         <p className="text-[11px] text-slate-400">Refreshing {asOf}…</p>
       ) : null}
 
+      {loading ? <OpsSkeleton /> : (
+      <>
       <div className="grid grid-cols-6 items-stretch gap-2">
         <KpiCard
           icon={Users}
@@ -287,7 +296,7 @@ function OperationsHome() {
         <WhiteCard className="flex h-full flex-col p-3 xl:col-span-5">
           <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-800">Sales performance</h2>
+              <h2 className="text-sm font-bold text-slate-900">Sales performance</h2>
               <div className="mt-2 inline-flex rounded-full bg-slate-100 p-0.5">
                 {[
                   ["daily", "Daily"],
@@ -311,13 +320,12 @@ function OperationsHome() {
             <div className="text-right">
               <p className="text-[11px] text-slate-400">{asOf}</p>
               <p className="text-sm font-semibold text-slate-900">{dash(formatInr(sales?.today))}</p>
-              <TextLink to={LINKS.invoices} />
             </div>
           </div>
           {loading ? (
-            <p className="flex h-36 items-center text-xs text-slate-400">Loading chart…</p>
+            <Skeleton className="mt-2 min-h-36 flex-1 rounded-xl" />
           ) : (
-            <div className="h-36">
+            <div className="mt-2 min-h-36 flex-1">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <defs>
@@ -345,58 +353,54 @@ function OperationsHome() {
               </ResponsiveContainer>
             </div>
           )}
-          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <div className="rounded-lg border border-slate-100 p-2">
-              <p className="text-[11px] text-slate-500">Sales today</p>
+          <div className="mt-auto grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
+            <Link to={LINKS.invoices} className={`block rounded-xl border p-3 transition hover:shadow-md ${CARD.teal}`}>
+              <p className="text-xs font-bold text-slate-900">Sales today</p>
               <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(sales?.today))}</p>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-500">
                 {loading ? "Previous day" : `Previous day ${formatInr(sales?.yesterday)}`}
               </p>
               {loading ? null : <Delta value={sales?.todayChangePercent} />}
-              <TextLink to={LINKS.invoices} />
-            </div>
-            <div className="rounded-lg border border-slate-100 p-2">
-              <p className="text-[11px] text-slate-500">Sales this month</p>
+            </Link>
+            <Link to={LINKS.invoices} className={`block rounded-xl border p-3 transition hover:shadow-md ${CARD.green}`}>
+              <p className="text-xs font-bold text-slate-900">Sales this month</p>
               <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(sales?.thisMonth))}</p>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-500">
                 {loading ? "Previous month" : `Previous month to same day ${formatInr(sales?.lastMonth)}`}
               </p>
               {loading ? null : <Delta value={sales?.monthChangePercent} />}
-              <TextLink to={LINKS.invoices} />
-            </div>
+            </Link>
           </div>
         </WhiteCard>
 
         <WhiteCard className="flex h-full flex-col p-3 xl:col-span-4">
           <PanelTitle title="Customer analytics" to={LINKS.customers} />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <div className="flex flex-col rounded-lg border border-slate-100 p-3">
+            <Link to={LINKS.finance} className={`flex flex-col rounded-lg border p-3 transition hover:shadow-md ${CARD.amber}`}>
               <div className="flex items-start justify-between gap-2">
-                <p className="text-[11px] font-medium text-slate-600">Overdue</p>
+                <p className="text-xs font-bold text-slate-900">Overdue</p>
                 <IconChip icon={AlertTriangle} tone="amber" />
               </div>
               <p className="mt-1 text-base font-semibold leading-tight text-slate-900">{dash(formatInr(summary?.overdue?.amount))}</p>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-500">
                 {loading ? "Customers" : `${formatCount(summary?.overdue?.customers)} customers`}
               </p>
-              <TextLink to={LINKS.finance} />
-            </div>
-            <div className="flex flex-col rounded-lg border border-slate-100 p-3">
+            </Link>
+            <Link to={LINKS.finance} className={`flex flex-col rounded-lg border p-3 transition hover:shadow-md ${CARD.teal}`}>
               <div className="flex items-start justify-between gap-2">
-                <p className="text-[11px] font-medium text-slate-600">Collection</p>
+                <p className="text-xs font-bold text-slate-900">Collection</p>
                 <IconChip icon={Percent} tone="teal" />
               </div>
               <p className="mt-1 text-base font-semibold leading-tight text-slate-900">{dash(formatRatio(summary?.collection?.percent))}</p>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-500">
                 {loading
                   ? "Received of target"
                   : `${formatInr(summary?.collection?.actual)} of ${formatInr(summary?.collection?.target)}`}
               </p>
-              <TextLink to={LINKS.finance} />
-            </div>
-            <div className="flex flex-col rounded-lg border border-slate-100 p-3 sm:col-span-2">
+            </Link>
+            <Link to={LINKS.customers} className={`flex flex-col rounded-lg border p-3 transition hover:shadow-md sm:col-span-2 ${CARD.blue}`}>
               <div className="flex items-start justify-between gap-2">
-                <p className="text-[11px] font-medium text-slate-600">New / returning this month</p>
+                <p className="text-xs font-bold text-slate-900">New / returning this month</p>
                 <IconChip icon={UserPlus} tone="blue" />
               </div>
               <p className="mt-1 text-base font-semibold leading-tight text-slate-900">
@@ -404,12 +408,11 @@ function OperationsHome() {
                 <span className="mx-1 font-normal text-slate-300">/</span>
                 {dash(formatCount(summary?.customers?.returning))}
               </p>
-              <TextLink to={LINKS.customers} />
-            </div>
+            </Link>
           </div>
           <div className="mt-2">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-slate-700">Customer ranking</h3>
+              <h3 className="text-sm font-bold text-slate-900">Customer ranking</h3>
               <TextLink to={LINKS.customers} />
             </div>
             {loading ? (
@@ -441,6 +444,7 @@ function OperationsHome() {
           <ReportRow
             icon={TrendingUp}
             tone="teal"
+            href={LINKS.invoices}
             label="Sales today"
             value={dash(formatInr(sales?.today))}
             hint={loading ? null : `Previous day ${formatInr(sales?.yesterday)}`}
@@ -449,6 +453,7 @@ function OperationsHome() {
           <ReportRow
             icon={CircleDollarSign}
             tone="green"
+            href={LINKS.invoices}
             label="Sales this month"
             value={dash(formatInr(sales?.thisMonth))}
             hint={loading ? null : `Previous month to same day ${formatInr(sales?.lastMonth)}`}
@@ -457,12 +462,14 @@ function OperationsHome() {
           <ReportRow
             icon={ClipboardList}
             tone="blue"
+            href={LINKS.orders}
             label="Orders this month"
             value={dash(formatCount(summary?.ordersThisMonth))}
           />
           <ReportRow
             icon={Wallet}
             tone="violet"
+            href={LINKS.orders}
             label="Average order value"
             value={dash(formatInr(summary?.averageOrderValue))}
             hint="Month sales ÷ orders"
@@ -470,12 +477,10 @@ function OperationsHome() {
           <ReportRow
             icon={Ban}
             tone="red"
+            href={LINKS.orders}
             label="Cancelled orders"
             value={dash(formatCount(summary?.cancelledOrders))}
           />
-          <div className="pt-2">
-            <TextLink to={LINKS.invoices}>View invoices</TextLink>
-          </div>
         </WhiteCard>
       </div>
 
@@ -629,7 +634,6 @@ function OperationsHome() {
 
       <div className="grid grid-cols-3 items-stretch gap-2">
         <FlowCard
-          wash="border-emerald-100 bg-emerald-50"
           icon={CheckCircle2}
           tone="green"
           title="Due today"
@@ -638,7 +642,6 @@ function OperationsHome() {
           href={LINKS.orders}
         />
         <FlowCard
-          wash="border-amber-100 bg-amber-50"
           icon={Clock}
           tone="amber"
           title="Overdue deliveries"
@@ -647,7 +650,6 @@ function OperationsHome() {
           href={LINKS.orders}
         />
         <FlowCard
-          wash="border-sky-100 bg-sky-50"
           icon={Zap}
           tone="blue"
           title="Urgent orders"
@@ -698,9 +700,9 @@ function OperationsHome() {
         )}
       </WhiteCard>
 
-      <div>
-        <h2 className="mb-2 text-sm font-semibold text-slate-800">Lab</h2>
-        <div className="flex items-stretch gap-1 overflow-x-auto pb-1">
+      <WhiteCard className="p-3">
+        <h2 className="mb-2 text-sm font-bold text-slate-900">Lab</h2>
+        <div className="flex items-start gap-1 overflow-x-auto">
           {LAB_STEPS.map((step, index) => (
             <div key={step.key} className="flex min-w-[140px] flex-1 items-stretch gap-1">
               <div className="min-w-[132px] flex-1">
@@ -721,8 +723,47 @@ function OperationsHome() {
             </div>
           ))}
         </div>
-      </div>
+      </WhiteCard>
+      </>
+      )}
     </div>
+  );
+}
+
+function OpsSkeleton() {
+  return (
+    <>
+      <div className="grid grid-cols-6 gap-2">
+        {Array.from({ length: 6 }, (_, index) => (
+          <Skeleton key={index} className="h-24 rounded-2xl bg-white" />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-2 xl:grid-cols-12">
+        <Skeleton className="h-80 rounded-2xl bg-white xl:col-span-5" />
+        <Skeleton className="h-80 rounded-2xl bg-white xl:col-span-4" />
+        <Skeleton className="h-80 rounded-2xl bg-white xl:col-span-3" />
+      </div>
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+        <Skeleton className="h-28 rounded-2xl bg-white" />
+        <Skeleton className="h-28 rounded-2xl bg-white" />
+      </div>
+      <div className="grid grid-cols-5 gap-2">
+        {Array.from({ length: 5 }, (_, index) => (
+          <Skeleton key={index} className="h-24 rounded-2xl bg-white" />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+        <Skeleton className="h-40 rounded-2xl bg-white" />
+        <Skeleton className="h-40 rounded-2xl bg-white" />
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <Skeleton className="h-28 rounded-2xl bg-white" />
+        <Skeleton className="h-28 rounded-2xl bg-white" />
+        <Skeleton className="h-28 rounded-2xl bg-white" />
+      </div>
+      <Skeleton className="h-24 rounded-2xl bg-white" />
+      <Skeleton className="h-36 rounded-2xl bg-white" />
+    </>
   );
 }
 
@@ -782,19 +823,19 @@ export default function Dashboard() {
     : <OperationsHome />;
 }
 
-function ReportRow({ icon, tone, label, value, hint, change }) {
+function ReportRow({ icon, tone, label, value, hint, change, href }) {
   return (
-    <div className="flex items-center gap-2 border-b border-slate-100 py-1.5 last:border-0">
+    <Link to={href} className={`mb-2 flex items-center gap-2 rounded-xl border p-3 transition last:mb-0 hover:shadow-md ${CARD[tone]}`}>
       <IconChip icon={icon} tone={tone} />
       <div className="min-w-0">
-        <p className="text-sm text-slate-700">{label}</p>
-        {hint ? <p className="text-[11px] text-slate-400">{hint}</p> : null}
+        <p className="text-sm font-bold text-slate-900">{label}</p>
+        {hint ? <p className="text-[11px] text-slate-500">{hint}</p> : null}
       </div>
       <div className="ml-auto text-right">
         <p className="text-sm font-semibold text-slate-900">{value}</p>
         {change !== undefined ? <Delta value={change} /> : null}
       </div>
-    </div>
+    </Link>
   );
 }
 

@@ -11,6 +11,7 @@ import {
   CalendarCheck,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function fmtMoney(n) {
   const amount = Number.isFinite(Number(n)) ? Number(n) : 0;
@@ -29,7 +30,7 @@ function KpiCard({ label, value, icon: Icon, iconColor, valueColor, loading, onC
         <Icon className={`h-3.5 w-3.5 ${iconColor}`} />
       </CardHeader>
       <CardContent className="px-3 pb-3 pt-0">
-        <div className={`text-lg font-bold ${valueColor || ""}`}>{loading ? "…" : value}</div>
+        <div className={`text-lg font-bold ${valueColor || ""}`}>{loading ? <Skeleton className="h-7 w-24" /> : value}</div>
       </CardContent>
     </Card>
   );
