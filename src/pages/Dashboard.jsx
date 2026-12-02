@@ -137,7 +137,7 @@ function TextLink({ to, children = "View details", onColor = false }) {
 
 function Delta({ value }) {
   if (value == null) {
-    return <p className="text-[11px] text-slate-400">No earlier amount to compare</p>;
+    return <p className="mt-auto pt-2 text-right text-[11px] font-medium text-orange-300">No earlier amount to compare</p>;
   }
   const up = Number(value) >= 0;
   const Icon = up ? ArrowUp : ArrowDown;
@@ -151,7 +151,7 @@ function Delta({ value }) {
 
 function KpiCard({ icon, tone, value, label, hint, href }) {
   return (
-    <Link to={href} className={`flex h-full flex-col rounded-2xl border p-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)] transition hover:shadow-md ${CARD[tone]}`}>
+    <Link to={href} className={`flex h-full flex-col rounded-2xl border p-4 shadow-none relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD[tone]}`}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-bold leading-tight text-slate-900">{label}</p>
         <IconChip icon={icon} tone={tone} />
@@ -164,7 +164,7 @@ function KpiCard({ icon, tone, value, label, hint, href }) {
 
 function FlowCard({ icon, tone, title, value, description, href }) {
   return (
-    <Link to={href} className={`flex h-full min-h-[112px] flex-col rounded-2xl border p-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)] transition hover:shadow-md ${CARD[tone]}`}>
+    <Link to={href} className={`flex h-full min-h-[112px] flex-col rounded-2xl border p-4 shadow-none relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD[tone]}`}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-bold leading-tight text-slate-900">{title}</p>
         <IconChip icon={icon} tone={tone} />
@@ -205,7 +205,7 @@ function OperationsHome() {
   const dash = (value) => (loading ? "—" : value);
 
   return (
-    <div className="flex-1 space-y-3 bg-[#f3f5f9] px-3 py-3 sm:px-4 sm:py-3">
+    <div className="flex-1 space-y-3 bg-[#f3f5f9] px-3 pb-16 pt-3 sm:px-4 sm:pb-24 sm:pt-3">
       <div className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -243,6 +243,7 @@ function OperationsHome() {
 
       {loading ? <OpsSkeleton /> : (
       <>
+      <WhiteCard className="p-3">
       <div className="grid grid-cols-6 items-stretch gap-2">
         <KpiCard
           icon={Users}
@@ -291,6 +292,7 @@ function OperationsHome() {
           href={LINKS.invoices}
         />
       </div>
+      </WhiteCard>
 
       <div className="grid grid-cols-1 items-stretch gap-2 xl:grid-cols-12">
         <WhiteCard className="flex h-full flex-col p-3 xl:col-span-5">
@@ -354,7 +356,7 @@ function OperationsHome() {
             </div>
           )}
           <div className="mt-auto grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
-            <Link to={LINKS.invoices} className={`block rounded-xl border p-3 transition hover:shadow-md ${CARD.teal}`}>
+            <Link to={LINKS.invoices} className={`flex h-full flex-col rounded-xl border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.teal}`}>
               <p className="text-xs font-bold text-slate-900">Sales today</p>
               <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(sales?.today))}</p>
               <p className="text-[11px] text-slate-500">
@@ -362,7 +364,7 @@ function OperationsHome() {
               </p>
               {loading ? null : <Delta value={sales?.todayChangePercent} />}
             </Link>
-            <Link to={LINKS.invoices} className={`block rounded-xl border p-3 transition hover:shadow-md ${CARD.green}`}>
+            <Link to={LINKS.invoices} className={`flex h-full flex-col rounded-xl border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.green}`}>
               <p className="text-xs font-bold text-slate-900">Sales this month</p>
               <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(sales?.thisMonth))}</p>
               <p className="text-[11px] text-slate-500">
@@ -376,7 +378,7 @@ function OperationsHome() {
         <WhiteCard className="flex h-full flex-col p-3 xl:col-span-4">
           <PanelTitle title="Customer analytics" to={LINKS.customers} />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Link to={LINKS.finance} className={`flex flex-col rounded-lg border p-3 transition hover:shadow-md ${CARD.amber}`}>
+            <Link to={LINKS.finance} className={`flex flex-col rounded-lg border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.amber}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold text-slate-900">Overdue</p>
                 <IconChip icon={AlertTriangle} tone="amber" />
@@ -386,7 +388,7 @@ function OperationsHome() {
                 {loading ? "Customers" : `${formatCount(summary?.overdue?.customers)} customers`}
               </p>
             </Link>
-            <Link to={LINKS.finance} className={`flex flex-col rounded-lg border p-3 transition hover:shadow-md ${CARD.teal}`}>
+            <Link to={LINKS.finance} className={`flex flex-col rounded-lg border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.teal}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold text-slate-900">Collection</p>
                 <IconChip icon={Percent} tone="teal" />
@@ -398,7 +400,7 @@ function OperationsHome() {
                   : `${formatInr(summary?.collection?.actual)} of ${formatInr(summary?.collection?.target)}`}
               </p>
             </Link>
-            <Link to={LINKS.customers} className={`flex flex-col rounded-lg border p-3 transition hover:shadow-md sm:col-span-2 ${CARD.blue}`}>
+            <Link to={LINKS.customers} className={`flex flex-col rounded-lg border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] sm:col-span-2 ${CARD.blue}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold text-slate-900">New / returning this month</p>
                 <IconChip icon={UserPlus} tone="blue" />
@@ -528,6 +530,7 @@ function OperationsHome() {
         </WhiteCard>
       </div>
 
+      <WhiteCard className="p-3">
       <div className="grid grid-cols-5 items-stretch gap-2">
         <KpiCard icon={Boxes} tone="blue" value={dash(formatCount(summary?.stock?.productCount))} label="Stock products" href={LINKS.inventory} />
         <KpiCard icon={Package} tone="violet" value={dash(formatCount(summary?.stock?.units))} label="Stock units" href={LINKS.inventory} />
@@ -535,6 +538,7 @@ function OperationsHome() {
         <KpiCard icon={Ban} tone="red" value={dash(formatCount(summary?.stock?.out))} label="Out of stock" hint="Quantity zero" href={LINKS.inventory} />
         <KpiCard icon={TrendingUp} tone="teal" value={dash(formatCount(summary?.stock?.over))} label="Over stock" hint="Over maximum" href={LINKS.inventory} />
       </div>
+      </WhiteCard>
 
       <div className="grid grid-cols-1 items-stretch gap-2 xl:grid-cols-2">
         <WhiteCard className="h-full min-w-0 p-3">
@@ -632,6 +636,7 @@ function OperationsHome() {
 
       </div>
 
+      <WhiteCard className="p-3">
       <div className="grid grid-cols-3 items-stretch gap-2">
         <FlowCard
           icon={CheckCircle2}
@@ -658,6 +663,7 @@ function OperationsHome() {
           href={LINKS.orders}
         />
       </div>
+      </WhiteCard>
 
       <WhiteCard className="p-3">
         <PanelTitle title="90-day watchlist" to={LINKS.finance} />
@@ -700,12 +706,12 @@ function OperationsHome() {
         )}
       </WhiteCard>
 
-      <WhiteCard className="p-3">
+      <WhiteCard className="overflow-visible p-3">
         <h2 className="mb-2 text-sm font-bold text-slate-900">Lab</h2>
-        <div className="flex items-start gap-1 overflow-x-auto">
+        <div className="flex flex-wrap items-stretch gap-y-3 overflow-visible py-2">
           {LAB_STEPS.map((step, index) => (
-            <div key={step.key} className="flex min-w-[140px] flex-1 items-stretch gap-1">
-              <div className="min-w-[132px] flex-1">
+            <div key={step.key} className="flex min-w-[168px] flex-[1_1_168px] items-center">
+              <div className="min-w-0 flex-1">
                 <FlowCard
                   icon={step.icon}
                   tone={step.tone}
@@ -716,10 +722,10 @@ function OperationsHome() {
                 />
               </div>
               {index < LAB_STEPS.length - 1 ? (
-                <div className="flex items-center text-slate-300">
-                  <ChevronRight className="h-4 w-4" />
-                </div>
-              ) : null}
+                <ChevronRight className="mx-1 h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />
+              ) : (
+                <span className="mx-1 h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
             </div>
           ))}
         </div>
@@ -733,10 +739,12 @@ function OperationsHome() {
 function OpsSkeleton() {
   return (
     <>
-      <div className="grid grid-cols-6 gap-2">
-        {Array.from({ length: 6 }, (_, index) => (
-          <Skeleton key={index} className="h-24 rounded-2xl" />
-        ))}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <div className="grid grid-cols-6 gap-2">
+          {Array.from({ length: 6 }, (_, index) => (
+            <Skeleton key={index} className="h-24 rounded-2xl" />
+          ))}
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-2 xl:grid-cols-12">
         <Skeleton className="h-80 rounded-2xl xl:col-span-5" />
@@ -747,19 +755,23 @@ function OpsSkeleton() {
         <Skeleton className="h-28 rounded-2xl" />
         <Skeleton className="h-28 rounded-2xl" />
       </div>
-      <div className="grid grid-cols-5 gap-2">
-        {Array.from({ length: 5 }, (_, index) => (
-          <Skeleton key={index} className="h-24 rounded-2xl" />
-        ))}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <div className="grid grid-cols-5 gap-2">
+          {Array.from({ length: 5 }, (_, index) => (
+            <Skeleton key={index} className="h-24 rounded-2xl" />
+          ))}
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
         <Skeleton className="h-40 rounded-2xl" />
         <Skeleton className="h-40 rounded-2xl" />
       </div>
-      <div className="grid grid-cols-3 gap-2">
-        <Skeleton className="h-28 rounded-2xl" />
-        <Skeleton className="h-28 rounded-2xl" />
-        <Skeleton className="h-28 rounded-2xl" />
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <div className="grid grid-cols-3 gap-2">
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+        </div>
       </div>
       <Skeleton className="h-24 rounded-2xl" />
       <Skeleton className="h-36 rounded-2xl" />
@@ -825,16 +837,19 @@ export default function Dashboard() {
 
 function ReportRow({ icon, tone, label, value, hint, change, href }) {
   return (
-    <Link to={href} className={`mb-2 flex items-center gap-2 rounded-xl border p-3 transition last:mb-0 hover:shadow-md ${CARD[tone]}`}>
-      <IconChip icon={icon} tone={tone} />
-      <div className="min-w-0">
-        <p className="text-sm font-bold text-slate-900">{label}</p>
-        {hint ? <p className="text-[11px] text-slate-500">{hint}</p> : null}
+    <Link to={href} className={`relative mb-2 flex flex-col rounded-xl border p-3 transition duration-200 last:mb-0 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD[tone]}`}>
+      <div className="flex items-center gap-2">
+        <IconChip icon={icon} tone={tone} />
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-slate-900">{label}</p>
+          {hint ? <p className="text-[11px] text-slate-500">{hint}</p> : null}
+        </div>
+        <p className="ml-auto text-sm font-semibold text-slate-900">{value}</p>
       </div>
-      <div className="ml-auto text-right">
-        <p className="text-sm font-semibold text-slate-900">{value}</p>
-        {change !== undefined ? <Delta value={change} /> : null}
-      </div>
+      {change !== undefined && change != null ? (
+        <div className="mt-1 text-right"><Delta value={change} /></div>
+      ) : null}
+      {change === null ? <Delta value={null} /> : null}
     </Link>
   );
 }
