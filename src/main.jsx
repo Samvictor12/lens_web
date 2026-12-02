@@ -14,6 +14,22 @@ window.addEventListener('error', (event) => {
   event.preventDefault(); // Prevent default browser behavior
 });
 
+// Disable mouse-wheel / trackpad value changes on focused number inputs while keeping cursor focus
+document.addEventListener(
+  'wheel',
+  (event) => {
+    const target = event.target;
+    if (
+      target instanceof HTMLInputElement &&
+      target.type === 'number' &&
+      document.activeElement === target
+    ) {
+      event.preventDefault();
+    }
+  },
+  { passive: false, capture: true }
+);
+
 createRoot(document.getElementById("root")).render(<App />);
 
 
