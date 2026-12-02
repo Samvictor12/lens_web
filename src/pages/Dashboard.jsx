@@ -735,34 +735,34 @@ function OpsSkeleton() {
     <>
       <div className="grid grid-cols-6 gap-2">
         {Array.from({ length: 6 }, (_, index) => (
-          <Skeleton key={index} className="h-24 rounded-2xl bg-white" />
+          <Skeleton key={index} className="h-24 rounded-2xl" />
         ))}
       </div>
       <div className="grid grid-cols-1 gap-2 xl:grid-cols-12">
-        <Skeleton className="h-80 rounded-2xl bg-white xl:col-span-5" />
-        <Skeleton className="h-80 rounded-2xl bg-white xl:col-span-4" />
-        <Skeleton className="h-80 rounded-2xl bg-white xl:col-span-3" />
+        <Skeleton className="h-80 rounded-2xl xl:col-span-5" />
+        <Skeleton className="h-80 rounded-2xl xl:col-span-4" />
+        <Skeleton className="h-80 rounded-2xl xl:col-span-3" />
       </div>
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
-        <Skeleton className="h-28 rounded-2xl bg-white" />
-        <Skeleton className="h-28 rounded-2xl bg-white" />
+        <Skeleton className="h-28 rounded-2xl" />
+        <Skeleton className="h-28 rounded-2xl" />
       </div>
       <div className="grid grid-cols-5 gap-2">
         {Array.from({ length: 5 }, (_, index) => (
-          <Skeleton key={index} className="h-24 rounded-2xl bg-white" />
+          <Skeleton key={index} className="h-24 rounded-2xl" />
         ))}
       </div>
       <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
-        <Skeleton className="h-40 rounded-2xl bg-white" />
-        <Skeleton className="h-40 rounded-2xl bg-white" />
+        <Skeleton className="h-40 rounded-2xl" />
+        <Skeleton className="h-40 rounded-2xl" />
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <Skeleton className="h-28 rounded-2xl bg-white" />
-        <Skeleton className="h-28 rounded-2xl bg-white" />
-        <Skeleton className="h-28 rounded-2xl bg-white" />
+        <Skeleton className="h-28 rounded-2xl" />
+        <Skeleton className="h-28 rounded-2xl" />
+        <Skeleton className="h-28 rounded-2xl" />
       </div>
-      <Skeleton className="h-24 rounded-2xl bg-white" />
-      <Skeleton className="h-36 rounded-2xl bg-white" />
+      <Skeleton className="h-24 rounded-2xl" />
+      <Skeleton className="h-36 rounded-2xl" />
     </>
   );
 }

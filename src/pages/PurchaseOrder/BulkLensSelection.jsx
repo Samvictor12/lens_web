@@ -92,13 +92,15 @@ export default function BulkLensSelection({
     }
   }, [categoryName, isSingleVision, value]);
 
-  // Generate 0.25-step range
+  // 0.25-step range, high → low so labels run +2 … 0 … −2 (not −2 … 0 … +2)
   const generateRange = (from, to) => {
     const f = parseFloat(from);
     const t = parseFloat(to);
-    if (isNaN(f) || isNaN(t) || f > t) return [];
+    if (isNaN(f) || isNaN(t)) return [];
+    const low = Math.min(f, t);
+    const high = Math.max(f, t);
     const values = [];
-    for (let i = f; i <= t + 0.001; i += 0.25) {
+    for (let i = high; i >= low - 0.001; i -= 0.25) {
       values.push(parseFloat(i.toFixed(2)));
     }
     return values;
