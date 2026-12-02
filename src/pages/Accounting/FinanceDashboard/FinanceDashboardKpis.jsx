@@ -99,12 +99,12 @@ export default function FinanceDashboardKpis({ dashboard, loading, onCashBankCli
   const month = [
     {
       key: "sales",
-      label: "Sales this month",
+      label: "Sales",
       amount: cards.sales?.amount,
       priorAmount: cards.sales?.priorAmount,
       icon: TrendingUp,
       tone: "teal",
-      description: "Month start through the as-of day",
+      description: "Selected range",
     },
     {
       key: "costOfGoods",
@@ -144,7 +144,7 @@ export default function FinanceDashboardKpis({ dashboard, loading, onCashBankCli
     },
     {
       key: "collection",
-      label: "Collection this month",
+      label: "Collection",
       amount: cards.collection?.amount,
       priorAmount: cards.collection?.priorAmount,
       icon: CalendarCheck,

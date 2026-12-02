@@ -25,7 +25,7 @@ export default function CollectionByCustomerTable({ rows, loading, asOf }) {
     <Card className="shadow-none h-full rounded-2xl border-slate-200/80 bg-white">
       <CardHeader className="pb-1 pt-3 px-4">
         <CardTitle className="text-sm font-bold text-slate-900 flex w-full items-center justify-between gap-2">
-          <span>Collection — Target vs Actual (current month)</span>
+          <span>Collection — Target vs Actual</span>
           <ReportDownloadButton
             label="Download Excel"
             onClick={() =>
@@ -64,7 +64,7 @@ export default function CollectionByCustomerTable({ rows, loading, asOf }) {
                 {list.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="p-4 text-center text-muted-foreground text-xs">
-                      No collection target or receipts this month
+                      No collection target or receipts in this range
                     </td>
                   </tr>
                 ) : (

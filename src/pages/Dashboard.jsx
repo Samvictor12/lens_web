@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Area,
@@ -41,6 +41,11 @@ import { downloadExcel } from "@/pages/Accounting/FinancialReports/reportExport"
 import { downloadReportPng, ReportDownloadButton } from "@/pages/Accounting/FinancialReports/reportPng";
 import { InvoiceStatusBadge } from "@/pages/Billing/InvoiceCard";
 import FinanceDashboardMain from "@/pages/Accounting/FinanceDashboard/FinanceDashboardMain";
+import {
+  appliedDashboardRange,
+  DashboardPaneSwitch,
+  DashboardRangeControls,
+} from "@/pages/dashboardDateRange";
 
 const LINKS = {
   customers: "/sales/customers",
@@ -87,13 +92,6 @@ const LAB_STEPS = [
   { key: "dispatchReady", title: "Dispatch ready", field: "dispatchReady", href: LINKS.dispatch, icon: PackageCheck, tone: "blue" },
   { key: "dispatched", title: "Dispatched", field: "dispatched", href: LINKS.dispatched, icon: Truck, tone: "teal" },
 ];
-
-function todayIso() {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -190,12 +188,13 @@ function PanelTitle({ title, to, extra }) {
 }
 
 function OperationsHome() {
-  const [asOf, setAsOf] = useState(todayIso);
+  const [searchParams] = useSearchParams();
+  const range = appliedDashboardRange(searchParams);
   const [chartMode, setChartMode] = useState("daily");
 
   const { data: summaryRes, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ["dashboard-summary", asOf],
-    queryFn: () => getDashboardSummary(asOf),
+    queryKey: ["dashboard-summary", range.from, range.to],
+    queryFn: () => getDashboardSummary({ from: range.from, to: range.to }),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
@@ -214,34 +213,34 @@ function OperationsHome() {
   const labRef = useRef(null);
 
   const exportList = async (kind) => {
-    const res = await getDashboardSummary(asOf, { exportLists: true });
+    const res = await getDashboardSummary({ from: range.from, to: range.to }, { exportLists: true });
     const data = res?.data;
     if (!data) return;
     const daySales = data.sales || {};
     if (kind === "customers") {
       downloadExcel({
-        filename: `customer-ranking-${asOf}`,
+        filename: `customer-ranking-${range.from}_${range.to}`,
         sheetName: "Customer ranking",
         headers: ["Customer", "Amount"],
         rows: (data.customers?.top || []).map((row) => [row.customerName, row.amount]),
       });
     } else if (kind === "products") {
       downloadExcel({
-        filename: `top-products-${asOf}`,
+        filename: `top-products-${range.from}_${range.to}`,
         sheetName: "Top products",
         headers: ["Product", "Revenue"],
         rows: (daySales.products || []).map((row) => [row.name, row.revenue]),
       });
     } else if (kind === "invoices") {
       downloadExcel({
-        filename: `top-invoices-${asOf}`,
+        filename: `top-invoices-${range.from}_${range.to}`,
         sheetName: "Invoices",
         headers: ["Invoice", "Customer", "Amount", "Status"],
         rows: (daySales.top5 || []).map((row) => [row.invoiceNo, row.customerName || "", row.totalAmount, row.status]),
       });
     } else if (kind === "shortages") {
       downloadExcel({
-        filename: `powers-under-minimum-${asOf}`,
+        filename: `powers-under-minimum-${range.from}_${range.to}`,
         sheetName: "Shortages",
         headers: ["Product", "Godown", "Sph", "Cyl", "Add", "Qty", "Min", "State"],
         rows: (data.stock?.shortages || []).map((row) => [
@@ -257,7 +256,7 @@ function OperationsHome() {
       });
     } else if (kind === "pos") {
       downloadExcel({
-        filename: `open-purchase-orders-${asOf}`,
+        filename: `open-purchase-orders-${range.from}_${range.to}`,
         sheetName: "Open POs",
         headers: ["Number", "Supplier", "Value", "Expected", "Status"],
         rows: (data.purchaseOrders?.rows || []).map((row) => [
@@ -270,7 +269,7 @@ function OperationsHome() {
       });
     } else if (kind === "watchlist") {
       downloadExcel({
-        filename: `watchlist-90-day-${asOf}`,
+        filename: `watchlist-90-day-${range.from}_${range.to}`,
         sheetName: "Watchlist",
         headers: ["Customer", "Invoice", "Due", "Days", "Balance"],
         rows: (data.watchlist?.rows || []).map((row) => [
@@ -284,7 +283,7 @@ function OperationsHome() {
     }
   };
 
-  const png = (nodeRef, filename) => downloadReportPng(nodeRef.current, { filename, asOf });
+  const png = (nodeRef, filename) => downloadReportPng(nodeRef.current, { filename, asOf: range.to });
 
   return (
     <div className="flex-1 space-y-3 bg-[#f3f5f9] px-3 pb-16 pt-3 sm:px-4 sm:pb-24 sm:pt-3">
@@ -293,34 +292,21 @@ function OperationsHome() {
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">Operation Dashboard</h1>
             <p className="mt-0.5 text-xs text-slate-500">
-              Sales, collections, stock, purchase orders, and the lab for the selected day.
+              Sales, collections, stock, purchase orders, and the lab for the selected range.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-slate-600">As of</span>
-            <input
-              type="date"
-              value={asOf}
-              onChange={(event) => event.target.value && setAsOf(event.target.value)}
-              className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 shadow-sm"
-            />
-            <button
-              type="button"
-              onClick={() => refetch()}
-              className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-50"
-            >
-              Refresh
-            </button>
-          </div>
         </div>
-        <DashboardPaneSwitch />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <DashboardPaneSwitch />
+          <DashboardRangeControls onRefresh={() => refetch()} refreshing={isFetching} />
+        </div>
       </div>
 
       {isError ? (
         <p className="text-sm text-red-600">The operations summary could not be loaded.</p>
       ) : null}
       {isFetching && summary ? (
-        <p className="text-[11px] text-slate-400">Refreshing {asOf}…</p>
+        <p className="text-[11px] text-slate-400">Refreshing {range.from} to {range.to}…</p>
       ) : null}
 
       {loading ? <OpsSkeleton /> : (
@@ -354,7 +340,7 @@ function OperationsHome() {
           icon={FileText}
           tone="green"
           value={dash(formatCount(summary?.rxThisMonth))}
-          label="RX this month"
+          label="RX orders"
           hint="Prescription orders"
           href={LINKS.orders}
         />
@@ -370,8 +356,8 @@ function OperationsHome() {
           icon={TrendingUp}
           tone="teal"
           value={dash(formatInr(sales?.thisMonth))}
-          label="Sales this month"
-          hint={loading ? null : `Previous month to same day ${formatInr(sales?.lastMonth)}`}
+          label="Sales"
+          hint={loading ? null : `Previous period ${formatInr(sales?.lastMonth)}`}
           href={LINKS.invoices}
         />
       </div>
@@ -405,8 +391,8 @@ function OperationsHome() {
             </div>
             <div className="flex items-start gap-2">
             <div className="text-right">
-              <p className="text-[11px] text-slate-400">{asOf}</p>
-              <p className="text-sm font-semibold text-slate-900">{dash(formatInr(sales?.today))}</p>
+              <p className="text-[11px] text-slate-400">{range.from} to {range.to}</p>
+              <p className="text-sm font-semibold text-slate-900">{dash(formatInr(sales?.thisMonth))}</p>
             </div>
             <ReportDownloadButton label="Download sales performance" onClick={() => png(salesPerfRef, "sales-performance")} />
             </div>
@@ -444,7 +430,7 @@ function OperationsHome() {
           )}
           <div className="mt-auto grid grid-cols-1 gap-2 pt-2 xl:grid-cols-2">
             <Link to={LINKS.invoices} className={`flex h-full flex-col rounded-xl border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.teal}`}>
-              <p className="text-xs font-bold text-slate-900">Sales today</p>
+              <p className="text-xs font-bold text-slate-900">Sales on end date</p>
               <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(sales?.today))}</p>
               <p className="text-[11px] text-slate-500">
                 {loading ? "Previous day" : `Previous day ${formatInr(sales?.yesterday)}`}
@@ -452,10 +438,10 @@ function OperationsHome() {
               {loading ? null : <Delta value={sales?.todayChangePercent} />}
             </Link>
             <Link to={LINKS.invoices} className={`flex h-full flex-col rounded-xl border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.green}`}>
-              <p className="text-xs font-bold text-slate-900">Sales this month</p>
+              <p className="text-xs font-bold text-slate-900">Sales</p>
               <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(sales?.thisMonth))}</p>
               <p className="text-[11px] text-slate-500">
-                {loading ? "Previous month" : `Previous month to same day ${formatInr(sales?.lastMonth)}`}
+                {loading ? "Previous period" : `Previous period ${formatInr(sales?.lastMonth)}`}
               </p>
               {loading ? null : <Delta value={sales?.monthChangePercent} />}
             </Link>
@@ -497,7 +483,7 @@ function OperationsHome() {
             </Link>
             <Link to={LINKS.customers} className={`flex flex-col rounded-lg border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] col-span-2 ${CARD.blue}`}>
               <div className="flex items-start justify-between gap-2">
-                <p className="text-xs font-bold text-slate-900">New / returning this month</p>
+                <p className="text-xs font-bold text-slate-900">New / returning</p>
                 <IconChip icon={UserPlus} tone="blue" />
               </div>
               <p className="mt-1 text-base font-semibold leading-tight text-slate-900">
@@ -519,10 +505,10 @@ function OperationsHome() {
             {loading ? (
               <p className="text-xs text-slate-400">Loading…</p>
             ) : (summary?.customers?.top || []).length === 0 ? (
-              <p className="text-xs text-slate-400">No billed customers this month</p>
+              <p className="text-xs text-slate-400">No billed customers in this range</p>
             ) : (
               <div className="space-y-2">
-                {summary.customers.top.map((customer, index) => (
+                {summary.customers.top.slice(0, 5).map((customer, index) => (
                   <div key={customer.customerId} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
                     <p className="min-w-0 truncate text-xs text-slate-700">
                       <span className="mr-2 text-slate-400">{index + 1}.</span>
@@ -543,7 +529,7 @@ function OperationsHome() {
             to={LINKS.orders}
             extra={
               <>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">This month</span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">Selected range</span>
                 <ReportDownloadButton label="Download sales report" onClick={() => png(salesReportRef, "sales-report")} />
               </>
             }
@@ -552,7 +538,7 @@ function OperationsHome() {
             icon={TrendingUp}
             tone="teal"
             href={LINKS.invoices}
-            label="Sales today"
+            label="Sales on end date"
             value={dash(formatInr(sales?.today))}
             hint={loading ? null : `Previous day ${formatInr(sales?.yesterday)}`}
             change={loading ? undefined : sales?.todayChangePercent}
@@ -561,16 +547,16 @@ function OperationsHome() {
             icon={CircleDollarSign}
             tone="green"
             href={LINKS.invoices}
-            label="Sales this month"
+            label="Sales"
             value={dash(formatInr(sales?.thisMonth))}
-            hint={loading ? null : `Previous month to same day ${formatInr(sales?.lastMonth)}`}
+            hint={loading ? null : `Previous period ${formatInr(sales?.lastMonth)}`}
             change={loading ? undefined : sales?.monthChangePercent}
           />
           <ReportRow
             icon={ClipboardList}
             tone="blue"
             href={LINKS.orders}
-            label="Orders this month"
+            label="Orders"
             value={dash(formatCount(summary?.ordersThisMonth))}
           />
           <ReportRow
@@ -579,7 +565,7 @@ function OperationsHome() {
             href={LINKS.orders}
             label="Average order value"
             value={dash(formatInr(summary?.averageOrderValue))}
-            hint="Month sales ÷ orders"
+            hint="Range sales ÷ orders"
           />
           <ReportRow
             icon={Ban}
@@ -754,7 +740,7 @@ function OperationsHome() {
               <p className="text-[11px] text-slate-400">Expected this week</p>
             </Link>
           </div>
-          <p className="mt-2 text-[11px] text-slate-400">Still to receive. Expected dates are Monday to Sunday of the selected day.</p>
+          <p className="mt-2 text-[11px] text-slate-400">Still to receive. Expected dates are Monday to Sunday of the end date.</p>
         </WhiteCard>
 
       </div>
@@ -765,9 +751,9 @@ function OperationsHome() {
         <FlowCard
           icon={CheckCircle2}
           tone="green"
-          title="Due today"
+          title="Due on end date"
           value={dash(formatCount(summary?.delivery?.dueToday))}
-          description="Delivery date is the selected day"
+          description="Delivery date is the end date"
           href={LINKS.orders}
         />
         <FlowCard
@@ -775,7 +761,7 @@ function OperationsHome() {
           tone="amber"
           title="Overdue deliveries"
           value={dash(formatCount(summary?.delivery?.overdue))}
-          description="Delivery date before the selected day"
+          description="Delivery date before the end date"
           href={LINKS.orders}
         />
         <FlowCard
@@ -800,7 +786,7 @@ function OperationsHome() {
         ) : (
           <>
             <p className="mb-2 text-[11px] text-slate-400">
-              {formatCount(summary?.watchlist?.total)} open bills due more than 90 days before {asOf}
+              {formatCount(summary?.watchlist?.total)} open bills due more than 90 days before {range.to}
             </p>
             {(summary?.watchlist?.rows || []).length === 0 ? (
               <p className="text-xs text-slate-400">No bills are on the watchlist</p>
@@ -840,9 +826,9 @@ function OperationsHome() {
           <h2 className="text-sm font-bold text-slate-900">Lab</h2>
           <ReportDownloadButton label="Download lab" onClick={() => png(labRef, "lab")} />
         </div>
-        <div className="grid grid-cols-2 items-stretch gap-2 py-2 lg:flex lg:flex-wrap">
+        <div className="grid grid-cols-2 items-stretch gap-2 py-2 lg:grid-cols-4">
           {LAB_STEPS.map((step, index) => (
-            <div key={step.key} className="flex min-w-0 items-center lg:min-w-[168px] lg:flex-[1_1_168px]">
+            <div key={step.key} className="flex min-w-0 items-center">
               <div className="min-w-0 flex-1">
                 <FlowCard
                   icon={step.icon}
@@ -906,56 +892,15 @@ function OpsSkeleton() {
           <Skeleton className="h-28 rounded-2xl" />
         </div>
       </div>
-      <Skeleton className="h-24 rounded-2xl" />
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {Array.from({ length: 7 }, (_, index) => (
+            <Skeleton key={index} className="h-24 rounded-2xl" />
+          ))}
+        </div>
+      </div>
       <Skeleton className="h-36 rounded-2xl" />
     </>
-  );
-}
-
-function switchTabClass(selected) {
-  return `inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all sm:flex-none sm:px-3 ${
-    selected
-      ? "bg-white text-gray-900 shadow-sm border border-gray-200"
-      : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-  }`;
-}
-
-function DashboardPaneSwitch() {
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const financial = pathname.startsWith("/accounts/finance-dashboard");
-
-  return (
-    <div
-      className="inline-flex h-9 w-full shrink-0 items-center rounded-lg bg-gray-100 p-1 text-gray-500 sm:w-auto"
-      role="tablist"
-      aria-label="Dashboard"
-    >
-      <button
-        type="button"
-        role="tab"
-        aria-selected={!financial}
-        onClick={() => {
-          if (!financial) return;
-          navigate("/dashboard");
-        }}
-        className={switchTabClass(!financial)}
-      >
-        Operation Dashboard
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={financial}
-        onClick={() => {
-          if (financial) return;
-          navigate("/accounts/finance-dashboard");
-        }}
-        className={switchTabClass(financial)}
-      >
-        Financial Dashboard
-      </button>
-    </div>
   );
 }
 

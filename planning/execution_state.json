@@ -1,5 +1,69 @@
 ﻿{
   "v": 1,
-  "focus": null,
-  "requests": []
+  "focus": "req-044",
+  "requests": [
+    {
+      "id": "req-044",
+      "phase": "REVIEW",
+      "human_approved": true,
+      "tag": "READY",
+      "last_agent": "implementer-fullstack",
+      "at": "2026-12-02T18:55:00Z",
+      "type": "bug",
+      "module": "sales",
+      "depends_on": null,
+      "requirement": {
+        "summary": "On the sale order form, Calculate price stays disabled until mandatory fields are filled, Fitting type is selected, and at least one eye specification is present. Edit opens every field except Customer, which stays locked. Create and save run the price calculation before the order is stored.",
+        "acceptance": [
+          "Calculate price is disabled when Fitting type is not selected.",
+          "Calculate price is disabled when no eye specification is entered.",
+          "Calculate price enables only after the mandatory fields, Fitting type, and an eye specification are present.",
+          "Edit opens all order fields. The customer field stays closed.",
+          "Create and save calculate the price before the order is written."
+        ],
+        "prd_refs": ["PRD-4.27"]
+      },
+      "contract": {
+        "version": 1,
+        "dd_refs": [],
+        "sd_refs": [],
+        "tsd_refs": [],
+        "fd_refs": [],
+        "api": [
+          "POST /api/sale-orders — create writes the order only after the client has calculated price",
+          "PUT /api/sale-orders/:id — update writes the order only after the client has calculated price"
+        ],
+        "ui": [
+          "src/pages/SaleOrder/SaleOrderForm.jsx — Calculate Price enablement, Draft edit field locks, calculate-before-save"
+        ],
+        "rules": [
+          "Calculate Price stays disabled until the mandatory order fields are present: customer, order date, customer ref no, type, category, lens, material, and coating. A customer ref that fails the duplicate check keeps the button disabled.",
+          "Fitting type is selected when fitting_id is set, or Free Fitting is checked, or Only Lens is checked (Only Lens hides the Fitting Type dropdown). Otherwise Calculate Price stays disabled.",
+          "An eye specification is present only when at least one eye is selected and that eye has spherical and cylindrical entered. A checked eye with blank powers does not count. If that cylinder requires axis, axis must be entered too.",
+          "Calculate Price enables only when those mandatory fields, a fitting selection, and one eye specification are all present, the form is in edit, the order is Draft, and the customer is not credit-blocked.",
+          "Edit stays Draft-only. It opens every order field now locked to add mode: customer ref, type, category, lens, fitting, tinting, coating, and eye specifications, plus fields that already follow isEditing. Customer stays disabled. Status stays action-button only.",
+          "Create and save run the existing client price calculation and wait for a successful breakdown before POST /api/sale-orders or PUT /api/sale-orders/:id. Apply this on handleSubmit, handleCreateAndRaisePO, and handleRaisePoConfirm. Do not write the order if calculation fails. No new price API and no schema change."
+        ],
+        "test_cases": [
+          { "id": "TC-1", "desc": "Frontend build passes", "level": "L1" },
+          { "id": "TC-2", "desc": "Calculate Price is disabled when Fitting Type is empty and neither Free Fitting nor Only Lens is checked", "level": "L4" },
+          { "id": "TC-3", "desc": "Calculate Price is disabled when no selected eye has spherical and cylindrical entered, including a checked eye with blank powers", "level": "L4" },
+          { "id": "TC-4", "desc": "Calculate Price enables only after mandatory fields, a fitting selection, and one eye specification are present", "level": "L4" },
+          { "id": "TC-5", "desc": "Edit on a Draft order enables type, category, lens, fitting, coating, tinting, customer ref, and eye fields; Customer stays disabled", "level": "L4" },
+          { "id": "TC-6", "desc": "Create and save calculate price and send that breakdown on create or update before the order is written", "level": "L4" }
+        ]
+      },
+      "bug": null,
+      "review": null,
+      "next_instructions": [
+        "File touched: src/pages/SaleOrder/SaleOrderForm.jsx only. No schema change and no new price API.",
+        "TC-1: npm run build (vite) completed successfully in this implementation pass.",
+        "TC-2: On Add Sale Order, fill the other mandatory fields and one complete eye, leave Fitting Type empty, and leave Free Fitting and Only Lens unchecked. Calculate Price stays disabled. Selecting a fitting, or checking Free Fitting or Only Lens, is what counts as a fitting selection.",
+        "TC-3: Check an eye and leave spherical and cylindrical blank. Calculate Price stays disabled. Enter spherical and cylindrical but leave axis blank. It stays disabled, because an entered cylinder requires axis. A second unchecked eye does not satisfy the rule.",
+        "TC-4: Calculate Price enables only when customer, order date, a customer ref that is not a duplicate failure, type, category, lens, material, coating, a fitting selection, and one complete eye specification are all present, the form is editing a Draft, and the customer is not credit-blocked.",
+        "TC-5: Open a Draft order and click Edit. Type, category, lens, fitting, coating, tinting, customer ref, and eye fields are enabled. Customer stays disabled. Status stays disabled and changes only through action buttons. A non-Draft order has no Edit.",
+        "TC-6: Create Order, Update Order, and Create & Raise PO (including Raise PO confirm, and the Free Lens create path) await handleCalculatePrice and send lensPrice, rightEyeExtra, leftEyeExtra, fittingPrice, tintingPrice, and discount from that breakdown on POST /api/sale-orders or PUT /api/sale-orders/:id. If calculation returns no breakdown, the order is not written."
+      ]
+    }
+  ]
 }

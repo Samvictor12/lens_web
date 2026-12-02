@@ -50,4 +50,6 @@
 | KB-043 | Dashboard operation and financial tabs | PRD-4.22, DD-2.2, FD-2.4, FD-2.6, req-039 |
 | KB-044 | Dashboard header and tab row | PRD-4.23, DD-2.2, FD-2.6, req-040 |
 | KB-045 | Finance dashboard profit bridge and downloads | PRD-4.24, DD-2.1, DD-2.2, FD-2.4, FD-2.6, req-041 |
+| KB-046 | Finance dashboard statements and books | PRD-4.25, DD-2.1, FD-2.4, req-042 |
+| KB-047 | Shared dashboard financial-year range | PRD-4.26, DD-2.1, DD-2.2, FD-2.4, FD-2.6, req-043 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |

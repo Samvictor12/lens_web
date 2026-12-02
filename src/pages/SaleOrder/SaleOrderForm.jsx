@@ -167,7 +167,12 @@ export default function SaleOrderForm() {
             orderDate: nowDateTimeLocalValue(),
         }));
     }, [mode]);
-    const [priceBreakdown, setPriceBreakdown] = useState(null);
+    const priceBreakdownRef = useRef(null);
+    const [priceBreakdown, setPriceBreakdownState] = useState(null);
+    const setPriceBreakdown = (value) => {
+        priceBreakdownRef.current = value;
+        setPriceBreakdownState(value);
+    };
     // Holds the fetched price of the exchange coating (for EXCHANGE_COATING_PRICE offers)
     const [exchangeCoatingPrice, setExchangeCoatingPrice] = useState(null);
     const [exchangeBrandPrice, setExchangeBrandPrice] = useState(null);
@@ -1428,7 +1433,7 @@ export default function SaleOrderForm() {
                 description: "Please select Customer, Lens Name, and Coating to calculate price.",
                 variant: "destructive",
             });
-            return;
+            return null;
         }
 
         try {
@@ -1473,7 +1478,7 @@ export default function SaleOrderForm() {
                     description: "Failed to fetch lens product details",
                     variant: "destructive",
                 });
-                return;
+                return null;
             }
             const lensProduct = lensProductResponse.data;
 
@@ -1523,7 +1528,7 @@ export default function SaleOrderForm() {
                     description: "No price configured for the lens and coating combination.",
                     variant: "destructive",
                 });
-                return;
+                return null;
             }
             const fullCoatingPrice = lensPriceResponse.data.price || 0;
 
@@ -1738,12 +1743,14 @@ export default function SaleOrderForm() {
             //     success: true,
             // });
 
+            return breakdown;
         } catch (error) {
             toast({
                 title: "Error",
                 description: error.message || "Failed to calculate price",
                 variant: "destructive",
             });
+            return null;
         } finally {
             setIsCalculating(false);
         }
@@ -1778,16 +1785,6 @@ export default function SaleOrderForm() {
             return;
         }
 
-        // Require price to be calculated before submitting
-        if (!priceBreakdown) {
-            toast({
-                title: "Calculate Price First",
-                description: "Please click 'Calculate Price' before saving the order.",
-                variant: "destructive",
-            });
-            return;
-        }
-
         // Offer confirmation dialogs
         if (formData.offer_id) {
             const appliedOffer = activeOffers.find((o) => o.id === formData.offer_id);
@@ -1814,12 +1811,17 @@ export default function SaleOrderForm() {
             return;
         }
 
+        const breakdown = await handleCalculatePrice();
+        if (!breakdown) {
+            return;
+        }
+
         try {
             setIsSaving(true);
 
             // Build the payload: if a PERCENTAGE offer is applied, zero out the category discount;
             // for exchange offers, use the effective (exchange) lensPrice and discount
-            const submitData = buildSubmitData();
+            const submitData = buildSubmitData(breakdown);
 
             if (mode === "add") {
                 const response = await createSaleOrder(submitData);
@@ -2121,25 +2123,46 @@ export default function SaleOrderForm() {
         formData.status !== "CANCELLED" &&
         ["DRAFT", "PO_CANCELLED"].includes(formData.status);
 
-    const buildSubmitData = () => {
+    const buildSubmitData = (breakdown = null) => {
         const selectedOffer = formData.offer_id
             ? activeOffers.find((o) => o.id === formData.offer_id)
             : null;
         const orderDateIso = formData.orderDate
             ? new Date(formData.orderDate).toISOString()
             : null;
+        const calculatedPrices = breakdown
+            ? {
+                lensPrice: breakdown.lensPrice,
+                rightEyeExtra: breakdown.rightEyeExtra,
+                leftEyeExtra: breakdown.leftEyeExtra,
+                fittingPrice: breakdown.fittingPrice,
+                tintingPrice: breakdown.tintingPrice,
+                discount: breakdown.discountPercentage ?? 0,
+            }
+            : null;
         let submitData = {
             ...formData,
+            ...(calculatedPrices || {}),
             orderDate: orderDateIso,
-            discount: selectedOffer?.offerType === "PERCENTAGE" ? 0 : formData.discount,
+            discount: selectedOffer?.offerType === "PERCENTAGE"
+                ? 0
+                : (calculatedPrices ? calculatedPrices.discount : formData.discount),
         };
-        if (
-            selectedOffer &&
-            (selectedOffer.offerType === "EXCHANGE_COATING_PRICE" ||
-                selectedOffer.offerType === "EXCHANGE_PRODUCT" ||
-                selectedOffer.offerType === "EXCHANGE_BRAND_PRICE") &&
-            effectiveBreakdown
-        ) {
+        const isExchangeOffer = selectedOffer && (
+            selectedOffer.offerType === "EXCHANGE_COATING_PRICE" ||
+            selectedOffer.offerType === "EXCHANGE_PRODUCT" ||
+            selectedOffer.offerType === "EXCHANGE_BRAND_PRICE"
+        );
+        if (isExchangeOffer && breakdown) {
+            const discountPercentage = selectedOffer.offerType === "EXCHANGE_COATING_PRICE" && !selectedOffer.withDiscount
+                ? 0
+                : (breakdown.discountPercentage ?? 0);
+            submitData = {
+                ...submitData,
+                lensPrice: breakdown.lensPrice,
+                discount: discountPercentage,
+            };
+        } else if (isExchangeOffer && effectiveBreakdown) {
             submitData = {
                 ...submitData,
                 lensPrice: effectiveBreakdown.lensPrice,
@@ -2183,7 +2206,7 @@ export default function SaleOrderForm() {
     };
 
     const validateBeforeRaisePo = () => {
-        if (!priceBreakdown) {
+        if (!priceBreakdownRef.current) {
             toast({
                 title: "Calculate Price First",
                 description: "Please click 'Calculate Price' before proceeding.",
@@ -2279,9 +2302,18 @@ export default function SaleOrderForm() {
         try {
             setIsSaving(true);
             let soId = formData.id;
+            const writingOrder = mode === "add" || isEditing;
+            let submitData = null;
+            if (writingOrder) {
+                const breakdown = await handleCalculatePrice();
+                if (!breakdown) {
+                    return;
+                }
+                submitData = buildSubmitData(breakdown);
+            }
 
             if (mode === "add") {
-                const response = await createSaleOrder(buildSubmitData());
+                const response = await createSaleOrder(submitData);
                 if (!response.success) {
                     throw new Error(response.message || "Failed to create sale order");
                 }
@@ -2300,7 +2332,7 @@ export default function SaleOrderForm() {
                     return;
                 }
             } else if (isEditing) {
-                const response = await updateSaleOrder(parseInt(id, 10), buildSubmitData());
+                const response = await updateSaleOrder(parseInt(id, 10), submitData);
                 if (!response.success) {
                     throw new Error(response.message || "Failed to update sale order");
                 }
@@ -2359,10 +2391,21 @@ export default function SaleOrderForm() {
         e?.preventDefault();
         // Free Lens: create only — Raise PO blocked until Admin approval
         if (formData.freeLens) {
-            if (!validateBeforeRaisePo()) return;
+            if (!validateForm()) {
+                const axisMsg = getValidationAlertMessage();
+                window.alert(axisMsg);
+                toast({
+                    title: "Validation Error",
+                    description: axisMsg,
+                    variant: "destructive",
+                });
+                return;
+            }
+            const breakdown = await handleCalculatePrice();
+            if (!breakdown) return;
             try {
                 setIsSaving(true);
-                const response = await createSaleOrder(buildSubmitData());
+                const response = await createSaleOrder(buildSubmitData(breakdown));
                 if (!response.success) {
                     throw new Error(response.message || "Failed to create sale order");
                 }
@@ -2385,6 +2428,18 @@ export default function SaleOrderForm() {
             }
             return;
         }
+        if (!validateForm()) {
+            const axisMsg = getValidationAlertMessage();
+            window.alert(axisMsg);
+            toast({
+                title: "Validation Error",
+                description: axisMsg,
+                variant: "destructive",
+            });
+            return;
+        }
+        const breakdown = await handleCalculatePrice();
+        if (!breakdown) return;
         openRaisePoModal("create");
     };
 
@@ -2634,6 +2689,37 @@ export default function SaleOrderForm() {
 
     // Eye spec gating: both Type and Category must be selected before entering eye data
     const eyeSpecReady = !!(formData.Type_id && formData.category_id);
+    const powerEntered = (value) =>
+        value !== null && value !== undefined && String(value).trim() !== "";
+    const eyeHasSpecification = (selected, spherical, cylindrical, axis) => {
+        if (!selected) return false;
+        if (!powerEntered(spherical) || !powerEntered(cylindrical)) return false;
+        if (cylRequiresAxis(cylindrical) && !hasAxisEntry(axis)) return false;
+        return true;
+    };
+    const hasEyeSpecification =
+        eyeHasSpecification(formData.rightEye, formData.rightSpherical, formData.rightCylindrical, formData.rightAxis) ||
+        eyeHasSpecification(formData.leftEye, formData.leftSpherical, formData.leftCylindrical, formData.leftAxis);
+    const fittingSelected = Boolean(formData.fitting_id || formData.freeFitting || formData.onlyLens);
+    const customerRefAcceptable =
+        Boolean(formData.customerRefNo?.trim()) && customerRefStatus?.status !== "fail";
+    const mandatoryOrderFieldsReady =
+        Boolean(formData.customerId) &&
+        Boolean(formData.orderDate) &&
+        customerRefAcceptable &&
+        Boolean(formData.Type_id) &&
+        Boolean(formData.category_id) &&
+        Boolean(formData.lens_id) &&
+        Boolean(formData.material_id) &&
+        Boolean(formData.coating_id);
+    const canCalculatePrice =
+        isEditing &&
+        formData.status === "DRAFT" &&
+        !isCreditBlocked &&
+        mandatoryOrderFieldsReady &&
+        fittingSelected &&
+        hasEyeSpecification;
+    const draftOrderFieldsDisabled = !(isEditing && formData.status === "DRAFT") || isCreditBlocked;
     const getDefaultDiaValue = () => {
         const preferred = dias.find((d) => d.name === 70 || d.short_name === "70");
         const fallback = dias[0];
@@ -3160,7 +3246,7 @@ export default function SaleOrderForm() {
                                     name="customerRefNo"
                                     value={formData.customerRefNo}
                                     onChange={handleChange}
-                                    disabled={mode !== "add" || isCreditBlocked}
+                                    disabled={draftOrderFieldsDisabled}
                                     placeholder="Enter customer reference"
                                     required
                                     error={errors.customerRefNo}
@@ -3495,7 +3581,7 @@ export default function SaleOrderForm() {
                                     onChange={(value) => handleSelectChange("Type_id", value)}
                                     placeholder="Select type"
                                     isSearchable={false}
-                                    disabled={mode !== "add" || isCreditBlocked}
+                                    disabled={draftOrderFieldsDisabled}
                                     required
                                     error={errors.Type_id}
                                 />
@@ -3507,7 +3593,7 @@ export default function SaleOrderForm() {
                                     onChange={(value) => handleSelectChange("category_id", value)}
                                     placeholder="Select "
                                     isSearchable={false}
-                                    disabled={mode !== "add" || isCreditBlocked}
+                                    disabled={draftOrderFieldsDisabled}
                                     required
                                     error={errors.category_id}
                                 />
@@ -3523,7 +3609,7 @@ export default function SaleOrderForm() {
                                                 "Select lens"
                                     }
                                     isSearchable={true}
-                                    disabled={mode !== "add" || isLoadingLensProducts || lensProducts.length === 0 || isCreditBlocked}
+                                    disabled={draftOrderFieldsDisabled || isLoadingLensProducts || lensProducts.length === 0}
                                     required
                                     error={errors.lens_id}
                                 />
@@ -3543,7 +3629,7 @@ export default function SaleOrderForm() {
                                         onChange={(value) => handleSelectChange("fitting_id", value)}
                                         placeholder="Select fitting"
                                         isSearchable={false}
-                                        disabled={mode !== "add" || isCreditBlocked}
+                                        disabled={draftOrderFieldsDisabled}
                                         required={!formData.freeFitting && !formData.onlyLens}
                                         error={errors.fitting_id}
                                     />
@@ -3568,7 +3654,7 @@ export default function SaleOrderForm() {
                                     onChange={(value) => handleSelectChange("tinting_id", value)}
                                     placeholder="Select tinting"
                                     isSearchable={false}
-                                    disabled={mode !== "add" || isCreditBlocked}
+                                    disabled={draftOrderFieldsDisabled}
                                     // required
                                     error={errors.tinting_id}
                                 />
@@ -3587,7 +3673,7 @@ export default function SaleOrderForm() {
                                                 "Select coating"
                                     }
                                     isSearchable={true}
-                                    disabled={mode !== "add" || !formData.lens_id || isLoadingCoatings || isCreditBlocked}
+                                    disabled={draftOrderFieldsDisabled || !formData.lens_id || isLoadingCoatings}
                                     required
                                     error={errors.coating_id}
                                     containerClassName="flex-1 min-w-0"
@@ -3809,13 +3895,7 @@ export default function SaleOrderForm() {
                                 size="sm"
                                 className="gap-1.5"
                                 onClick={handleCalculatePrice}
-                                disabled={
-                                    isCalculating ||
-                                    !formData.customerId ||
-                                    !formData.lens_id ||
-                                    !formData.coating_id ||
-                                    !(formData.rightEye || formData.leftEye)
-                                }
+                                disabled={isCalculating || !canCalculatePrice}
                             >
                                 {isCalculating ? (
                                     <>

@@ -1,6 +1,11 @@
 import prisma from '../config/prisma.js';
 import { APIError } from '../middleware/errorHandler.js';
-import { localDayBounds } from '../utils/calendarDate.js';
+import {
+  localDayBounds,
+  resolveInclusiveRange,
+  priorEqualWindow,
+  monthsOverlappingRange,
+} from '../utils/calendarDate.js';
 import {
   aggregateCollectionByCustomer,
   isInvoiceCollectible,
@@ -59,10 +64,6 @@ function dayLabel(d) {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
-function monthLabel(d) {
-  return d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
-}
-
 /** Selected day, or today when asOf is omitted. Invalid calendar dates are 400. */
 export function parseDashboardAsOf(asOf) {
   if (asOf == null || String(asOf).trim() === '') {
@@ -104,15 +105,6 @@ function sumInvoices(rows, start, end) {
 function percentChange(current, prior) {
   if (!prior) return null;
   return round2(((current - prior) / prior) * 100);
-}
-
-/** Previous calendar month, from the 1st through the same day-of-month, clamped. */
-function lastMonthWindow(asOfDate) {
-  const start = new Date(asOfDate.getFullYear(), asOfDate.getMonth() - 1, 1, 0, 0, 0, 0);
-  const lastDay = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
-  const day = Math.min(asOfDate.getDate(), lastDay);
-  const end = new Date(start.getFullYear(), start.getMonth(), day, 23, 59, 59, 999);
-  return { start, end };
 }
 
 function mondayOf(date) {
@@ -242,20 +234,23 @@ export class DashboardService {
       .sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
   }
 
-  async getSummary(asOfRaw, { exportLists = false } = {}) {
-    const asOfDate = parseDashboardAsOf(asOfRaw);
-    const asOfStr = toIsoDate(asOfDate);
-    const { start: asOfStart, end: asOfEnd } = localDayBounds(asOfDate);
-    const monthStart = new Date(asOfDate.getFullYear(), asOfDate.getMonth(), 1, 0, 0, 0, 0);
-    const yesterday = new Date(asOfDate.getFullYear(), asOfDate.getMonth(), asOfDate.getDate() - 1, 12, 0, 0);
+  async getSummary(query = {}, { exportLists = false } = {}) {
+    const range = resolveInclusiveRange({ from: query?.from, to: query?.to });
+    if (range.error) throw new APIError(range.error, 400, 'VALIDATION_ERROR');
+    const toDate = range.toDate;
+    const fromStr = range.from;
+    const toStr = range.to;
+    const { start: rangeStart } = localDayBounds(range.fromDate);
+    const { start: toStart, end: toEnd } = localDayBounds(toDate);
+    const yesterday = new Date(toDate.getFullYear(), toDate.getMonth(), toDate.getDate() - 1, 12, 0, 0);
     const { start: yesterdayStart, end: yesterdayEnd } = localDayBounds(yesterday);
-    const lastMonth = lastMonthWindow(asOfDate);
-    const chartStart = new Date(asOfDate.getFullYear(), asOfDate.getMonth() - 5, 1, 0, 0, 0, 0);
-    const week = weekBounds(asOfDate);
-    const riskCutoff = new Date(asOfStart);
+    const prior = priorEqualWindow(range.fromDate, toDate);
+    const fetchStart = prior.start < rangeStart ? prior.start : rangeStart;
+    const week = weekBounds(toDate);
+    const riskCutoff = new Date(toStart);
     riskCutoff.setDate(riskCutoff.getDate() - 90);
 
-    const orderWindow = { gte: monthStart, lte: asOfEnd };
+    const orderWindow = { gte: rangeStart, lte: toEnd };
     const openOrderWhere = { deleteStatus: false, status: { not: 'CANCELLED' }, orderDate: orderWindow };
     const inventoryService = new InventoryService();
 
@@ -285,8 +280,8 @@ export class DashboardService {
           deleteStatus: false,
           status: { not: 'CANCELLED' },
           OR: [
-            { billDate: { gte: chartStart, lte: asOfEnd } },
-            { createdAt: { gte: chartStart, lte: asOfEnd } },
+            { billDate: { gte: fetchStart, lte: toEnd } },
+            { createdAt: { gte: fetchStart, lte: toEnd } },
           ],
         },
         select: {
@@ -318,7 +313,7 @@ export class DashboardService {
         where: {
           delete_status: false,
           cancelledStatus: false,
-          paymentDate: { gte: monthStart, lte: asOfEnd },
+          paymentDate: { gte: rangeStart, lte: toEnd },
         },
         select: {
           customerId: true,
@@ -365,14 +360,14 @@ export class DashboardService {
         where: {
           deleteStatus: false,
           status: { notIn: DELIVERY_EXCLUDED },
-          deliverySchedule: { gte: asOfStart, lte: asOfEnd },
+          deliverySchedule: { gte: toStart, lte: toEnd },
         },
       }),
       prisma.saleOrder.count({
         where: {
           deleteStatus: false,
           status: { notIn: DELIVERY_EXCLUDED },
-          deliverySchedule: { lt: asOfStart },
+          deliverySchedule: { lt: toStart },
         },
       }),
       prisma.saleOrder.count({
@@ -384,19 +379,19 @@ export class DashboardService {
       }),
       prisma.saleOrder.groupBy({
         by: ['status'],
-        where: { deleteStatus: false, status: { in: LAB_STATUSES } },
+        where: { deleteStatus: false, status: { in: LAB_STATUSES }, orderDate: orderWindow },
         _count: true,
       }),
     ]);
 
-    const today = sumInvoices(salesInvoices, asOfStart, asOfEnd);
+    const today = sumInvoices(salesInvoices, toStart, toEnd);
     const yesterdaySales = sumInvoices(salesInvoices, yesterdayStart, yesterdayEnd);
-    const thisMonth = sumInvoices(salesInvoices, monthStart, asOfEnd);
-    const lastMonthSales = sumInvoices(salesInvoices, lastMonth.start, lastMonth.end);
+    const thisMonth = sumInvoices(salesInvoices, rangeStart, toEnd);
+    const lastMonthSales = sumInvoices(salesInvoices, prior.start, prior.end);
 
     const daily = [];
-    const cursor = new Date(monthStart);
-    const lastDay = new Date(asOfDate.getFullYear(), asOfDate.getMonth(), asOfDate.getDate());
+    const cursor = new Date(rangeStart);
+    const lastDay = new Date(toDate.getFullYear(), toDate.getMonth(), toDate.getDate());
     while (cursor <= lastDay) {
       const bounds = localDayBounds(cursor);
       daily.push({
@@ -408,36 +403,36 @@ export class DashboardService {
     }
 
     const weekly = [];
-    let weekCursor = mondayOf(monthStart);
+    let weekCursor = mondayOf(rangeStart);
     while (weekCursor <= lastDay) {
       const weekEnd = new Date(weekCursor);
       weekEnd.setDate(weekCursor.getDate() + 6);
       weekEnd.setHours(23, 59, 59, 999);
-      const from = weekCursor < monthStart ? monthStart : weekCursor;
-      const to = weekEnd > asOfEnd ? asOfEnd : weekEnd;
-      weekly.push({
-        start: toIsoDate(from),
-        end: toIsoDate(to),
-        label: `${dayLabel(from)} – ${dayLabel(to)}`,
-        amount: sumInvoices(salesInvoices, from, to),
-      });
+      const from = weekCursor < rangeStart ? rangeStart : weekCursor;
+      const to = weekEnd > toEnd ? toEnd : weekEnd;
+      if (from.getTime() <= to.getTime()) {
+        weekly.push({
+          start: toIsoDate(from),
+          end: toIsoDate(to),
+          label: `${dayLabel(from)} – ${dayLabel(to)}`,
+          amount: sumInvoices(salesInvoices, from, to),
+        });
+      }
       weekCursor = new Date(weekCursor);
       weekCursor.setDate(weekCursor.getDate() + 7);
     }
 
-    const monthly = [];
-    for (let i = 5; i >= 0; i -= 1) {
-      const start = new Date(asOfDate.getFullYear(), asOfDate.getMonth() - i, 1, 0, 0, 0, 0);
-      const monthLast = new Date(start.getFullYear(), start.getMonth() + 1, 0, 23, 59, 59, 999);
-      const end = monthLast.getTime() > asOfEnd.getTime() ? asOfEnd : monthLast;
-      monthly.push({
-        month: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`,
-        label: monthLabel(start),
+    const monthly = monthsOverlappingRange(range.fromDate, toDate).map((month) => {
+      const start = localDayBounds(new Date(`${month.from}T12:00:00`)).start;
+      const end = localDayBounds(new Date(`${month.to}T12:00:00`)).end;
+      return {
+        month: month.month,
+        label: month.monthLabel,
         amount: sumInvoices(salesInvoices, start, end),
-      });
-    }
+      };
+    });
 
-    const dayInvoices = salesInvoices.filter((inv) => matchesWindow(inv, asOfStart, asOfEnd));
+    const dayInvoices = salesInvoices.filter((inv) => matchesWindow(inv, rangeStart, toEnd));
     const rankedInvoices = [...dayInvoices]
       .sort((a, b) => coerceNumber(b.totalAmount) - coerceNumber(a.totalAmount))
       .map((inv) => ({
@@ -451,14 +446,14 @@ export class DashboardService {
     const topProduct = exportLists ? null : await this._topProduct(dayInvoiceIds);
     const rankedProducts = exportLists ? await this._rankedProducts(dayInvoiceIds) : null;
 
-    const outstandingRows = openInvoices.filter((inv) => matchesWindow(inv, new Date(0), asOfEnd));
+    const outstandingRows = openInvoices.filter((inv) => matchesWindow(inv, new Date(0), toEnd));
     const overdueRows = outstandingRows.filter((inv) => {
-      if (!inv.dueDate || new Date(inv.dueDate) >= asOfStart) return false;
+      if (!inv.dueDate || new Date(inv.dueDate) >= toStart) return false;
       return balanceOf(inv) > 0;
     });
     const overdueCustomers = new Set(overdueRows.map((inv) => inv.customerId));
 
-    const collectible = openInvoices.filter((inv) => isInvoiceCollectible(inv, asOfEnd));
+    const collectible = openInvoices.filter((inv) => isInvoiceCollectible(inv, toEnd));
     const collectionRows = aggregateCollectionByCustomer(
       collectible,
       paymentVouchers.map((voucher) => ({
@@ -470,7 +465,7 @@ export class DashboardService {
     const collectionTarget = collectionRows.reduce((sum, row) => sum + coerceNumber(row.target), 0);
     const collectionPercent = collectionTarget === 0 ? 0 : collectionActual / collectionTarget;
 
-    const asOfMs = asOfStart.getTime();
+    const asOfMs = toStart.getTime();
     const watchRows = openInvoices
       .filter((inv) => inv.dueDate && new Date(inv.dueDate) < riskCutoff)
       .map((inv) => {
@@ -496,7 +491,7 @@ export class DashboardService {
     const monthCustomerIds = new Set();
     const billedByCustomer = new Map();
     for (const inv of salesInvoices) {
-      if (!matchesWindow(inv, monthStart, asOfEnd)) continue;
+      if (!matchesWindow(inv, rangeStart, toEnd)) continue;
       monthCustomerIds.add(inv.customerId);
       const current = billedByCustomer.get(inv.customerId) || {
         customerId: inv.customerId,
@@ -513,8 +508,8 @@ export class DashboardService {
     for (const customerId of monthCustomerIds) {
       const first = firstAt.get(customerId);
       if (first == null) continue;
-      if (first >= monthStart.getTime() && first <= asOfEnd.getTime()) newCustomers += 1;
-      else if (first < monthStart.getTime()) returningCustomers += 1;
+      if (first >= rangeStart.getTime() && first <= toEnd.getTime()) newCustomers += 1;
+      else if (first < rangeStart.getTime()) returningCustomers += 1;
     }
 
     const rankedCustomers = [...billedByCustomer.values()]
@@ -563,7 +558,9 @@ export class DashboardService {
     };
 
     return {
-      asOf: asOfStr,
+      from: fromStr,
+      to: toStr,
+      asOf: toStr,
       sales,
       todaySales: today,
       top5Sales: top5,

@@ -40,7 +40,7 @@ export default function ExpenseBreakupChart({ expenseBreakup, loading, asOf }) {
       <CardHeader className="pb-1 pt-3 px-4">
         <CardTitle className="text-sm font-bold text-slate-900 flex w-full items-center justify-between gap-2">
           <span>
-            Expense Breakup (MTD)
+            Expense breakup
             {expenseBreakup?.total != null && (
               <span className="ml-2 text-xs font-normal text-slate-500">
                 {fmtMoney(expenseBreakup.total)}
@@ -58,7 +58,7 @@ export default function ExpenseBreakupChart({ expenseBreakup, loading, asOf }) {
           <div className="h-56 flex items-center justify-center text-sm text-muted-foreground">Loading…</div>
         ) : rows.length === 0 ? (
           <div className="h-56 flex items-center justify-center text-sm text-muted-foreground">
-            No expenses this month
+            No expenses in this range
           </div>
         ) : (
           <div className="overflow-x-auto max-h-56 overflow-y-auto">
