@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FormSelect } from "@/components/ui/form-select";
 import { Table } from "@/components/ui/table";
 import {
   RefreshCw,
@@ -339,6 +340,61 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
     setAddFilter("");
   };
 
+  const filterSelectFields = useMemo(
+    () => [
+      {
+        id: "filterLens",
+        label: "Product Name",
+        value: selectedLensId,
+        onChange: setSelectedLensId,
+        placeholder: "All Products",
+        options: [
+          { value: "", label: "All Products" },
+          ...dropdowns.lensProducts.map((p) => ({
+            value: String(p.id),
+            label: p.lens_name || p.name || "",
+          })),
+        ],
+      },
+      {
+        id: "filterCoating",
+        label: "Coating",
+        value: selectedCoatingId,
+        onChange: setSelectedCoatingId,
+        placeholder: "All Coatings",
+        options: [
+          { value: "", label: "All Coatings" },
+          ...dropdowns.coatings.map((c) => ({
+            value: String(c.id),
+            label: c.name || "",
+          })),
+        ],
+      },
+      {
+        id: "filterLocation",
+        label: "Location",
+        value: selectedLocationId,
+        onChange: setSelectedLocationId,
+        placeholder: "All Locations",
+        options: [
+          { value: "", label: "All Locations" },
+          ...dropdowns.locations.map((l) => ({
+            value: String(l.id),
+            label: l.name || "",
+          })),
+        ],
+      },
+    ],
+    [
+      dropdowns.lensProducts,
+      dropdowns.coatings,
+      dropdowns.locations,
+      selectedLensId,
+      selectedCoatingId,
+      selectedLocationId,
+    ]
+  );
+
   // Group items by selected groupBy option for list view
   const groups = useMemo(() => {
     if (groupBy === "none") return [];
@@ -667,54 +723,23 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
 
           {/* Row 2: Advanced Attributes Filters */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-            <div>
-              <label htmlFor="filterLens" className="text-[10px] font-semibold text-muted-foreground block mb-0.5">
-                Product Name
-              </label>
-              <select
-                id="filterLens"
-                value={selectedLensId}
-                onChange={(e) => setSelectedLensId(e.target.value)}
-                className="w-full h-8 px-2 border rounded-md text-xs bg-white focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                <option value="">All Products</option>
-                {dropdowns.lensProducts.map((p) => (
-                  <option key={p.id} value={p.id}>{p.lens_name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="filterCoating" className="text-[10px] font-semibold text-muted-foreground block mb-0.5">
-                Coating
-              </label>
-              <select
-                id="filterCoating"
-                value={selectedCoatingId}
-                onChange={(e) => setSelectedCoatingId(e.target.value)}
-                className="w-full h-8 px-2 border rounded-md text-xs bg-white focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                <option value="">All Coatings</option>
-                {dropdowns.coatings.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="filterLocation" className="text-[10px] font-semibold text-muted-foreground block mb-0.5">
-                Location
-              </label>
-              <select
-                id="filterLocation"
-                value={selectedLocationId}
-                onChange={(e) => setSelectedLocationId(e.target.value)}
-                className="w-full h-8 px-2 border rounded-md text-xs bg-white focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                <option value="">All Locations</option>
-                {dropdowns.locations.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
-                ))}
-              </select>
-            </div>
+            {filterSelectFields.map((field) => (
+              <div key={field.id}>
+                <label htmlFor={field.id} className="text-[10px] font-semibold text-muted-foreground block mb-0.5">
+                  {field.label}
+                </label>
+                <FormSelect
+                  id={field.id}
+                  name={field.id}
+                  options={field.options}
+                  value={field.value}
+                  onChange={(val) => field.onChange(val ? String(val) : "")}
+                  placeholder={field.placeholder}
+                  isSearchable
+                  isClearable={Boolean(field.value)}
+                />
+              </div>
+            ))}
             <div>
               <label htmlFor="filterSph" className="text-[10px] font-semibold text-muted-foreground block mb-0.5">
                 Spherical (SPH)

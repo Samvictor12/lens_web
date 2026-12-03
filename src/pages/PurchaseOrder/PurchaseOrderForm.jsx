@@ -19,7 +19,7 @@ import {
   cancelPurchaseOrder,
   getPOReceipts,
 } from "@/services/purchaseOrder";
-import { openAppWindow } from "@/utils/openAppWindow";
+import { openAppWindow, closeAppOrNavigate } from "@/utils/openAppWindow";
 import { getVendorDropdown, getVendorLocation } from "@/services/vendor";
 import {
   getLensProductsDropdown,
@@ -430,11 +430,7 @@ export default function PurchaseOrderForm() {
               description: "Purchase order not found",
               variant: "destructive",
             });
-            if (window.opener && !window.opener.closed) {
-              window.close();
-            } else {
-              navigate("/masters/purchase-orders");
-            }
+            closeAppOrNavigate(navigate, "/masters/purchase-orders");
           }
         } catch (error) {
           console.error("Error fetching purchase order:", error);
@@ -443,11 +439,7 @@ export default function PurchaseOrderForm() {
             description: error.message || "Failed to fetch purchase order details",
             variant: "destructive",
           });
-          if (window.opener && !window.opener.closed) {
-            window.close();
-          } else {
-            navigate("/masters/purchase-orders");
-          }
+          closeAppOrNavigate(navigate, "/masters/purchase-orders");
         } finally {
           setIsLoading(false);
         }
@@ -773,11 +765,7 @@ export default function PurchaseOrderForm() {
             title: "Success",
             description: "Purchase order created successfully!",
           });
-          if (window.opener && !window.opener.closed) {
-            window.close();
-          } else {
-            navigate("/masters/purchase-orders");
-          }
+          closeAppOrNavigate(navigate, "/masters/purchase-orders");
         } else {
           throw new Error(response.message || "Failed to create purchase order");
         }
@@ -793,11 +781,7 @@ export default function PurchaseOrderForm() {
 
           setOriginalData(formData);
           setIsEditing(false);
-          if (window.opener && !window.opener.closed) {
-            window.close();
-          } else {
-            navigate("/masters/purchase-orders");
-          }
+          closeAppOrNavigate(navigate, "/masters/purchase-orders");
         } else {
           throw new Error(response.message || "Failed to update purchase order");
         }
@@ -817,11 +801,7 @@ export default function PurchaseOrderForm() {
 
   const handleCancel = () => {
     if (mode === "view" && !isEditing) {
-      if (window.opener && !window.opener.closed) {
-        window.close();
-      } else {
-        navigate("/masters/purchase-orders");
-      }
+      closeAppOrNavigate(navigate, "/masters/purchase-orders");
     } else {
       const confirmCancel = window.confirm(
         "Are you sure? Any unsaved changes will be lost."
@@ -830,11 +810,7 @@ export default function PurchaseOrderForm() {
         setFormData(originalData);
         setIsEditing(false);
         setErrors({});
-        if (window.opener && !window.opener.closed) {
-          window.close();
-        } else {
-          navigate("/masters/purchase-orders");
-        }
+        closeAppOrNavigate(navigate, "/masters/purchase-orders");
       }
     }
   };

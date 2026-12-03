@@ -79,3 +79,45 @@ export function openAppOrNavigate(path, navigate = null) {
   return openAppWindow(path);
 }
 
+/**
+ * Click handler for <a href={path}> links that preserves modifier-key / middle-click
+ * behavior while opening via openAppOrNavigate on normal left-click (keeping window.opener).
+ *
+ * @param {MouseEvent} event - React click event
+ * @param {string} path - In-app route path
+ * @param {Function} [navigate] - React Router navigate function
+ */
+export function handleAppLinkClick(event, path, navigate = null) {
+  if (
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    event.button !== 0
+  ) {
+    return;
+  }
+  event.preventDefault();
+  openAppOrNavigate(path, navigate);
+}
+
+/**
+ * Close the current child tab/window when opened from an active parent window;
+ * otherwise fall back to navigating in the current tab.
+ *
+ * @param {Function} [navigate] - React Router navigate function
+ * @param {string} fallbackPath - Fallback route when tab has no live opener
+ * @param {object} [navigateOptions] - Optional options passed to navigate()
+ */
+export function closeAppOrNavigate(navigate, fallbackPath, navigateOptions) {
+  if (typeof window !== "undefined" && window.opener && !window.opener.closed) {
+    window.close();
+    return;
+  }
+  if (typeof navigate === "function") {
+    navigate(fallbackPath, navigateOptions);
+  } else if (typeof window !== "undefined") {
+    window.location.assign(fallbackPath);
+  }
+}
+

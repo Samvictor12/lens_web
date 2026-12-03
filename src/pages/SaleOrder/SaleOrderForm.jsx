@@ -7,6 +7,7 @@ import { getApplicableOffers } from "@/services/lensOffers";
 import { apiClient } from "@/services/apiClient";
 import { printBarcodeLabels, getPrinterConfigs, checkPrintServiceHealth } from "@/services/printerConfig";
 import { printJobCard } from "@/utils/jobCardPrint";
+import { closeAppOrNavigate } from "@/utils/openAppWindow";
 import { Button } from "@/components/ui/button";
 import { FormInput } from "@/components/ui/form-input";
 import { FormTextarea } from "@/components/ui/form-textarea";
@@ -1753,17 +1754,19 @@ export default function SaleOrderForm() {
     };
 
     const runJobCardPrint = async (order) => {
-        if (!order?.orderNo) return;
+        if (!order?.orderNo) return null;
         try {
             setIsPrintingJobCard(true);
-            await printJobCard(order);
+            const result = await printJobCard(order);
             toast({ title: "Job Card sent", description: order.orderNo });
+            return result;
         } catch (err) {
             toast({
                 title: "Job Card print failed",
                 description: err.message || "You can reprint from the order list or view page.",
                 variant: "destructive",
             });
+            return null;
         } finally {
             setIsPrintingJobCard(false);
         }
@@ -1822,14 +1825,18 @@ export default function SaleOrderForm() {
             if (mode === "add") {
                 const response = await createSaleOrder(submitData);
                 if (response.success) {
-                    if (printJobCardOnCreate) {
-                        await runJobCardPrint(response.data);
-                    }
+                    const printResult = printJobCardOnCreate
+                        ? await runJobCardPrint(response.data)
+                        : null;
                     toast({
                         title: "Sale Order created",
                         description: response.data?.orderNo || "Created successfully",
                     });
-                    navigate("/sales/orders", { replace: true });
+                    if (printResult?.mode === "chrome" || printResult?.mode === "chrome-fallback") {
+                        navigate("/sales/orders", { replace: true });
+                    } else {
+                        closeAppOrNavigate(navigate, "/sales/orders", { replace: true });
+                    }
                 }
             } else if (mode === "edit" || isEditing) {
                 const response = await updateSaleOrder(parseInt(id), submitData);
@@ -1837,11 +1844,7 @@ export default function SaleOrderForm() {
                     window.alert(`Sale Order updated successfully!\nOrder Number: ${response.data?.orderNo || formData.orderNo}`);
                     setOriginalData(formData);
                     setIsEditing(false);
-                    if (window.opener && !window.opener.closed) {
-                        window.close();
-                    } else {
-                        navigate("/sales/orders");
-                    }
+                    closeAppOrNavigate(navigate, "/sales/orders");
                 }
             }
         } catch (error) {
@@ -1858,18 +1861,10 @@ export default function SaleOrderForm() {
                 "Are you sure? Any unsaved changes will be lost."
             );
             if (confirmCancel) {
-                if (window.opener && !window.opener.closed) {
-                    window.close();
-                } else {
-                    navigate("/sales/orders");
-                }
+                closeAppOrNavigate(navigate, "/sales/orders");
             }
         } else {
-            if (window.opener && !window.opener.closed) {
-                window.close();
-            } else {
-                navigate("/sales/orders");
-            }
+            closeAppOrNavigate(navigate, "/sales/orders");
         }
     };
 
@@ -2613,11 +2608,7 @@ export default function SaleOrderForm() {
                 // Close modal and navigate back to orders list
                 closePrintModal();
                 window.alert(`Order created and printed successfully!\nOrder Number: ${formData.orderNo}`);
-                if (window.opener && !window.opener.closed) {
-                    window.close();
-                } else {
-                    navigate("/sales/orders");
-                }
+                closeAppOrNavigate(navigate, "/sales/orders");
             } else if (printActionMode === "print-existing") {
                 // Just close the modal
                 closePrintModal();
@@ -2950,26 +2941,26 @@ export default function SaleOrderForm() {
                     {(mode === "edit" || (mode === "view" && isEditing)) &&
                         formData.status === "DRAFT" &&
                         !isCreditBlocked && (
-                        <Button
-                            type="submit"
-                            size="xs"
-                            className="h-8 gap-1.5"
-                            onClick={handleSubmit}
-                            disabled={isSaving}
-                        >
-                            {isSaving ? (
-                                <>
-                                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                                    Saving...
-                                </>
-                            ) : (
-                                <>
-                                    <Save className="h-3.5 w-3.5" />
-                                    Update Order
-                                </>
-                            )}
-                        </Button>
-                    )}
+                            <Button
+                                type="submit"
+                                size="xs"
+                                className="h-8 gap-1.5"
+                                onClick={handleSubmit}
+                                disabled={isSaving}
+                            >
+                                {isSaving ? (
+                                    <>
+                                        <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                        Saving...
+                                    </>
+                                ) : (
+                                    <>
+                                        <Save className="h-3.5 w-3.5" />
+                                        Update Order
+                                    </>
+                                )}
+                            </Button>
+                        )}
 
                     {/* View mode: Job Card reprint */}
                     {mode === "view" && formData.orderNo && !isEditing && (
@@ -3075,11 +3066,10 @@ export default function SaleOrderForm() {
                         }
                     >
                         <AlertTriangle
-                            className={`h-4 w-4 ${
-                                formData.freeLensApprovalStatus === FREE_LENS_APPROVAL.REJECTED
-                                    ? "text-red-600"
-                                    : "text-amber-600"
-                            }`}
+                            className={`h-4 w-4 ${formData.freeLensApprovalStatus === FREE_LENS_APPROVAL.REJECTED
+                                ? "text-red-600"
+                                : "text-amber-600"
+                                }`}
                         />
                         <AlertDescription className="font-medium">
                             {formData.freeLensApprovalStatus === FREE_LENS_APPROVAL.REJECTED
@@ -3300,11 +3290,10 @@ export default function SaleOrderForm() {
                                 <span className="text-muted-foreground">Free Lens approval</span>
                                 <Badge
                                     variant="outline"
-                                    className={`text-[10px] border ${
-                                        freeLensApprovalBadgeStyles[
-                                            formData.freeLensApprovalStatus || FREE_LENS_APPROVAL.PENDING
-                                        ] || ""
-                                    }`}
+                                    className={`text-[10px] border ${freeLensApprovalBadgeStyles[
+                                        formData.freeLensApprovalStatus || FREE_LENS_APPROVAL.PENDING
+                                    ] || ""
+                                        }`}
                                 >
                                     {formData.freeLensApprovalStatus || FREE_LENS_APPROVAL.PENDING}
                                 </Badge>
@@ -3540,8 +3529,30 @@ export default function SaleOrderForm() {
                     </div>
 
                     <Card>
-                        <CardHeader className="pb-3 flex flex-row items-center justify-between gap-3 space-y-0">
-                            <CardTitle className="text-base">Lens Information</CardTitle>
+                        <CardHeader className="pb-3 flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <CardTitle className="text-base">Lens Information</CardTitle>
+                                <div className="inline-flex items-start gap-2">
+                                    <Label
+                                        htmlFor="Type_id"
+                                        className="text-xs font-medium whitespace-nowrap h-8 flex items-center"
+                                    >
+                                        Type <span className="text-red-500 ml-0.5">*</span>
+                                    </Label>
+                                    <FormSelect
+                                        name="Type_id"
+                                        options={lensTypes}
+                                        value={formData.Type_id}
+                                        onChange={(value) => handleSelectChange("Type_id", value)}
+                                        placeholder="Select type"
+                                        isSearchable={false}
+                                        disabled={draftOrderFieldsDisabled}
+                                        required
+                                        error={errors.Type_id}
+                                        containerClassName="w-[150px]"
+                                    />
+                                </div>
+                            </div>
                             {stockAvailability && (stockAvailability.rightEye || stockAvailability.leftEye) && (
                                 <div className="text-xs sm:text-sm flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right">
                                     <span className="text-muted-foreground">
@@ -3570,18 +3581,6 @@ export default function SaleOrderForm() {
                             {/* Row 1 */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormSelect
-                                    singleLine={true} label="Type"
-                                    name="Type_id"
-                                    options={lensTypes}
-                                    value={formData.Type_id}
-                                    onChange={(value) => handleSelectChange("Type_id", value)}
-                                    placeholder="Select type"
-                                    isSearchable={false}
-                                    disabled={draftOrderFieldsDisabled}
-                                    required
-                                    error={errors.Type_id}
-                                />
-                                <FormSelect
                                     singleLine={true} label="Category"
                                     name="category_id"
                                     options={categories}
@@ -3608,10 +3607,8 @@ export default function SaleOrderForm() {
                                     disabled={draftOrderFieldsDisabled || isLoadingLensProducts || lensProducts.length === 0}
                                     required
                                     error={errors.lens_id}
+                                    containerClassName="md:col-span-2"
                                 />
-
-
-
                             </div>
 
                             {/* Row 2 */}
@@ -4209,10 +4206,9 @@ export default function SaleOrderForm() {
                                                         </td>
                                                         <td className="px-3 py-1.5 whitespace-nowrap">
                                                             {order.lensProduct?.lens_name
-                                                                ? `${order.lensProduct.lens_name}${
-                                                                    order.lensProduct.index?.index_name
-                                                                        ? ` [${order.lensProduct.index.index_name}]`
-                                                                        : ""
+                                                                ? `${order.lensProduct.lens_name}${order.lensProduct.index?.index_name
+                                                                    ? ` [${order.lensProduct.index.index_name}]`
+                                                                    : ""
                                                                 }`
                                                                 : "—"}
                                                         </td>
@@ -4220,11 +4216,10 @@ export default function SaleOrderForm() {
                                                             {order.lensType?.name ? (
                                                                 <Badge
                                                                     variant="outline"
-                                                                    className={`text-3xs border ${
-                                                                        procurementBadgeStyles[
-                                                                            String(order.lensType.name).trim().toUpperCase()
-                                                                        ] || "bg-slate-100 text-slate-800 border-slate-200"
-                                                                    }`}
+                                                                    className={`text-3xs border ${procurementBadgeStyles[
+                                                                        String(order.lensType.name).trim().toUpperCase()
+                                                                    ] || "bg-slate-100 text-slate-800 border-slate-200"
+                                                                        }`}
                                                                 >
                                                                     {order.lensType.name}
                                                                 </Badge>
@@ -4438,7 +4433,7 @@ export default function SaleOrderForm() {
                                                 <tr>
                                                     <th className="p-3 w-12 text-center">Select</th>
                                                     <th className="p-3">Inward Date (FIFO)</th>
-                                                     <th className="p-3">Source</th>
+                                                    <th className="p-3">Source</th>
                                                     <th className="p-3">Bin</th>
                                                     <th className="p-3">Location</th>
                                                     <th className="p-3 text-right">Available Qty</th>
@@ -4448,70 +4443,70 @@ export default function SaleOrderForm() {
                                             <tbody className="divide-y">
                                                 {fifoMatches.leftEyeMatches.map((item, idx) => (
                                                     <tr
-                                                         key={item.id}
-                                                         onClick={() => setSelectedFifoItems(prev => ({ ...prev, leftEyeItemId: item.id }))}
-                                                         className={`hover:bg-slate-50/50 cursor-pointer transition-colors ${selectedFifoItems.leftEyeItemId === item.id ? item.isReceipt ? "bg-purple-50/40 border-purple-200 font-medium" : "bg-blue-50/30 border-blue-200 font-medium" : item.isReceipt ? "bg-purple-50/10 hover:bg-purple-50/20" : ""}`}
-                                                     >
-                                                         <td className="p-3 text-center" onClick={(e) => e.stopPropagation()}>
-                                                             <input
-                                                                 type="radio"
-                                                                 name="leftEyeItem"
-                                                                 checked={selectedFifoItems.leftEyeItemId === item.id}
-                                                                 onChange={() => setSelectedFifoItems(prev => ({ ...prev, leftEyeItemId: item.id }))}
-                                                                 className="h-4 w-4 text-purple-600 border-slate-300 focus:ring-purple-500"
-                                                             />
-                                                         </td>
-                                                         <td className="p-3 text-slate-700 flex items-center gap-2">
-                                                             {idx === 0 && !item.isReceipt && (
-                                                                 <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border border-amber-200 text-[10px] py-0 px-1.5 uppercase font-bold">Oldest / FIFO</Badge>
-                                                             )}
-                                                             {item.isReceipt && (
-                                                                 <Badge className="bg-purple-100 text-purple-800 hover:bg-purple-100 border border-purple-200 text-[10px] py-0 px-1.5 uppercase font-bold">Inward Queue</Badge>
-                                                             )}
-                                                             {item.inwardDate ? new Date(item.inwardDate).toLocaleDateString("en-IN", {
-                                                                 day: "2-digit",
-                                                                 month: "short",
-                                                                 year: "numeric"
-                                                             }) : "—"}
-                                                         </td>
-                                                         <td className="p-3">
-                                                             {item.sourceType === 'RX' ? (
-                                                                 <Badge className="bg-green-100 text-green-800 hover:bg-green-100 border border-green-200 text-[10px] py-0 px-1.5 font-bold uppercase">
-                                                                     RX {item.poNumber ? `(${item.poNumber})` : ''}
-                                                                 </Badge>
-                                                             ) : (
-                                                                 <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 border border-blue-200 text-[10px] py-0 px-1.5 font-bold uppercase">
-                                                                     Stock
-                                                                 </Badge>
-                                                             )}
-                                                         </td>
-                                                         <td className="p-3 font-semibold text-slate-800">
-                                                             {item.isReceipt ? (
-                                                                 <span className="text-purple-700 bg-purple-50/70 px-2 py-0.5 rounded border border-purple-100 text-[11px] font-medium">
-                                                                     Pending Inward
-                                                                 </span>
-                                                             ) : item.tray ? (
-                                                                 `${item.tray.name} (Cap: ${item.tray.capacity})`
-                                                             ) : (
-                                                                 "N/A"
-                                                             )}
-                                                         </td>
-                                                         <td className="p-3 text-slate-600">
-                                                             {item.isReceipt ? (
-                                                                 <span className="text-purple-600 font-semibold">Inward Queue</span>
-                                                             ) : item.location ? (
-                                                                 item.location.name
-                                                             ) : (
-                                                                 "N/A"
-                                                             )}
-                                                         </td>
-                                                         <td className="p-3 text-right font-medium text-slate-700">
-                                                             {item.quantity}
-                                                         </td>
-                                                         <td className="p-3 text-right text-slate-600 font-mono">
-                                                             ₹{parseFloat(item.costPrice).toFixed(2)}
-                                                         </td>
-                                                     </tr>
+                                                        key={item.id}
+                                                        onClick={() => setSelectedFifoItems(prev => ({ ...prev, leftEyeItemId: item.id }))}
+                                                        className={`hover:bg-slate-50/50 cursor-pointer transition-colors ${selectedFifoItems.leftEyeItemId === item.id ? item.isReceipt ? "bg-purple-50/40 border-purple-200 font-medium" : "bg-blue-50/30 border-blue-200 font-medium" : item.isReceipt ? "bg-purple-50/10 hover:bg-purple-50/20" : ""}`}
+                                                    >
+                                                        <td className="p-3 text-center" onClick={(e) => e.stopPropagation()}>
+                                                            <input
+                                                                type="radio"
+                                                                name="leftEyeItem"
+                                                                checked={selectedFifoItems.leftEyeItemId === item.id}
+                                                                onChange={() => setSelectedFifoItems(prev => ({ ...prev, leftEyeItemId: item.id }))}
+                                                                className="h-4 w-4 text-purple-600 border-slate-300 focus:ring-purple-500"
+                                                            />
+                                                        </td>
+                                                        <td className="p-3 text-slate-700 flex items-center gap-2">
+                                                            {idx === 0 && !item.isReceipt && (
+                                                                <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border border-amber-200 text-[10px] py-0 px-1.5 uppercase font-bold">Oldest / FIFO</Badge>
+                                                            )}
+                                                            {item.isReceipt && (
+                                                                <Badge className="bg-purple-100 text-purple-800 hover:bg-purple-100 border border-purple-200 text-[10px] py-0 px-1.5 uppercase font-bold">Inward Queue</Badge>
+                                                            )}
+                                                            {item.inwardDate ? new Date(item.inwardDate).toLocaleDateString("en-IN", {
+                                                                day: "2-digit",
+                                                                month: "short",
+                                                                year: "numeric"
+                                                            }) : "—"}
+                                                        </td>
+                                                        <td className="p-3">
+                                                            {item.sourceType === 'RX' ? (
+                                                                <Badge className="bg-green-100 text-green-800 hover:bg-green-100 border border-green-200 text-[10px] py-0 px-1.5 font-bold uppercase">
+                                                                    RX {item.poNumber ? `(${item.poNumber})` : ''}
+                                                                </Badge>
+                                                            ) : (
+                                                                <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 border border-blue-200 text-[10px] py-0 px-1.5 font-bold uppercase">
+                                                                    Stock
+                                                                </Badge>
+                                                            )}
+                                                        </td>
+                                                        <td className="p-3 font-semibold text-slate-800">
+                                                            {item.isReceipt ? (
+                                                                <span className="text-purple-700 bg-purple-50/70 px-2 py-0.5 rounded border border-purple-100 text-[11px] font-medium">
+                                                                    Pending Inward
+                                                                </span>
+                                                            ) : item.tray ? (
+                                                                `${item.tray.name} (Cap: ${item.tray.capacity})`
+                                                            ) : (
+                                                                "N/A"
+                                                            )}
+                                                        </td>
+                                                        <td className="p-3 text-slate-600">
+                                                            {item.isReceipt ? (
+                                                                <span className="text-purple-600 font-semibold">Inward Queue</span>
+                                                            ) : item.location ? (
+                                                                item.location.name
+                                                            ) : (
+                                                                "N/A"
+                                                            )}
+                                                        </td>
+                                                        <td className="p-3 text-right font-medium text-slate-700">
+                                                            {item.quantity}
+                                                        </td>
+                                                        <td className="p-3 text-right text-slate-600 font-mono">
+                                                            ₹{parseFloat(item.costPrice).toFixed(2)}
+                                                        </td>
+                                                    </tr>
                                                 ))}
                                             </tbody>
                                         </table>
