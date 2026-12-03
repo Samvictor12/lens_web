@@ -722,6 +722,7 @@ function PrintServiceTab() {
   });
   const [saving, setSaving] = useState({});
   const [testing, setTesting] = useState({});
+  const [customMode, setCustomMode] = useState({});
 
   const pingService = async () => {
     setChecking(true);
@@ -993,13 +994,23 @@ function PrintServiceTab() {
             </FieldRow>
 
             <FieldRow label="Printer Name">
-              {meta.usesService && serviceStatus && localPrinters.length > 0 ? (
+              {meta.usesService && serviceStatus && localPrinters.length > 0 ? (() => {
+                const isKnownLocal = localPrinters.some((p) => p.name === cfg.printer_name);
+                const isCustom = Boolean(customMode[type]) || (Boolean(cfg.printer_name) && !isKnownLocal);
+                return (
                 <div className="space-y-1.5 w-full">
                   <select
-                    value={localPrinters.some((p) => p.name === cfg.printer_name) ? cfg.printer_name : cfg.printer_name ? "__custom__" : ""}
+                    value={isCustom ? "__custom__" : isKnownLocal ? cfg.printer_name : ""}
                     onChange={(e) => {
-                      if (e.target.value !== "__custom__") {
-                        setField(type, "printer_name", e.target.value);
+                      const val = e.target.value;
+                      if (val === "__custom__") {
+                        setCustomMode((prev) => ({ ...prev, [type]: true }));
+                        if (isKnownLocal) {
+                          setField(type, "printer_name", "");
+                        }
+                      } else {
+                        setCustomMode((prev) => ({ ...prev, [type]: false }));
+                        setField(type, "printer_name", val);
                       }
                     }}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
@@ -1013,16 +1024,20 @@ function PrintServiceTab() {
                     ))}
                     <option value="__custom__">Custom Name / Network IP (e.g. 192.168.1.150:9100)</option>
                   </select>
-                  {(!localPrinters.some((p) => p.name === cfg.printer_name) || cfg.printer_name?.includes(":")) && (
+                  {(isCustom || cfg.printer_name?.includes(":")) && (
                     <Input
                       value={cfg.printer_name}
-                      onChange={(e) => setField(type, "printer_name", e.target.value)}
+                      onChange={(e) => {
+                        setCustomMode((prev) => ({ ...prev, [type]: true }));
+                        setField(type, "printer_name", e.target.value);
+                      }}
                       placeholder="e.g. PSF-KP307 or 192.168.1.150:9100"
                       onClick={(e) => e.stopPropagation()}
                     />
                   )}
                 </div>
-              ) : (
+                );
+              })() : (
                 <Input
                   value={cfg.printer_name}
                   onChange={(e) => setField(type, "printer_name", e.target.value)}

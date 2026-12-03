@@ -1,11 +1,11 @@
 import prisma from '../config/prisma.js';
 import { APIError } from '../middleware/errorHandler.js';
 import { logCreate, logUpdate, logDelete } from '../utils/auditLogger.js';
-import { 
-  logDatabaseError, 
-  logValidationError, 
+import {
+  logDatabaseError,
+  logValidationError,
   logNotFoundError,
-  logBusinessError 
+  logBusinessError
 } from '../utils/errorLogger.js';
 import saleOrderStatusService from './saleOrderStatusService.js';
 import { isSoLocked, SALE_ORDER_STATUSES, INVENTORY_QUEUE_STATUSES } from '../constants/saleOrderStatus.js';
@@ -141,7 +141,7 @@ export class SaleOrderService {
   async generateOrderNumber() {
     const year = new Date().getFullYear();
     const prefix = `SO-${year}-`;
-    
+
     // Get the latest order number for this year
     const lastOrder = await prisma.saleOrder.findFirst({
       where: {
@@ -442,133 +442,133 @@ export class SaleOrderService {
       // Create the sale order
       const saleOrder = await prisma.$transaction(async (tx) => {
         const created = await tx.saleOrder.create({
-        data: {
-          orderNo,
-          customerId: orderData.customerId,
-          status: orderData.status || 'DRAFT',
-          procurementType: orderData.procurementType || 'RX',
-          
-          // Basic order information
-          customerRefNo: orderData.customerRefNo,
-          orderDate: orderData.orderDate ? new Date(orderData.orderDate) : new Date(),
-          type: orderData.type,
-          deliverySchedule: orderData.deliverySchedule ? new Date(orderData.deliverySchedule) : null,
-          remark: orderData.remark,
-          itemRefNo: orderData.itemRefNo,
-          mrdRefNo: orderData.mrdRefNo,
-          freeLens: orderData.freeLens ?? false,
-          urgentOrder: orderData.urgentOrder ?? false,
-          freeFitting: orderData.freeFitting ?? false,
-          ...(orderData.freeLens
-            ? pendingFreeLensApprovalFields()
-            : clearedFreeLensApprovalFields()),
-          
-          // Lens details
-          lens_id: orderData.lens_id,
-          category_id: orderData.category_id,
-          Type_id: orderData.Type_id,
-          dia_id: orderData.dia_id,
-          fitting_id: orderData.fitting_id,
-          material_id: orderData.material_id,
-          coating_id: orderData.coating_id,
-          tinting_id: orderData.tinting_id,
-          
-          // Eye selection
-          rightEye: orderData.rightEye ?? false,
-          leftEye: orderData.leftEye ?? false,
-          
-          // Right eye specifications
-          rightSpherical: orderData.rightSpherical,
-          rightCylindrical: orderData.rightCylindrical,
-          rightAxis: orderData.rightAxis,
-          rightAdd: orderData.rightAdd,
-          rightDia: orderData.rightDia,
-          
-          // Left eye specifications
-          leftSpherical: orderData.leftSpherical,
-          leftCylindrical: orderData.leftCylindrical,
-          leftAxis: orderData.leftAxis,
-          leftAdd: orderData.leftAdd,
-          leftDia: orderData.leftDia,
-          
-          // Dispatch information
-          dispatchStatus: orderData.dispatchStatus || 'Pending',
-          assignedPerson_id: orderData.assignedPerson_id,
-          dispatchId: orderData.dispatchId,
-          estimatedDate: orderData.estimatedDate ? new Date(orderData.estimatedDate) : null,
-          estimatedTime: orderData.estimatedTime,
-          actualDate: orderData.actualDate ? new Date(orderData.actualDate) : null,
-          actualTime: orderData.actualTime,
-          dispatchNotes: orderData.dispatchNotes,
-          
-          // Billing information
-          lensPrice: orderData.lensPrice ?? 0,
-          rightEyeExtra: orderData.rightEyeExtra ?? 0,
-          leftEyeExtra: orderData.leftEyeExtra ?? 0,
-          fittingPrice: orderData.fittingPrice ?? 0,
-          tintingPrice: orderData.tintingPrice ?? 0,
-          discount: orderData.discount ?? 0,
-          additionalPrice: orderData.additionalPrice || null,
+          data: {
+            orderNo,
+            customerId: orderData.customerId,
+            status: orderData.status || 'DRAFT',
+            procurementType: orderData.procurementType || 'RX',
 
-          // Offer
-          offer_id: orderData.offer_id || null,
-          
-          // Audit fields
-          createdBy: userId,
-          updatedBy: userId,
-          activeStatus: true,
-          deleteStatus: false
-        },
-        include: {
-          customer: {
-            select: {
-              id: true,
-              code: true,
-              name: true,
-              shopname: true,
-              email: true,
-              phone: true
-            }
+            // Basic order information
+            customerRefNo: orderData.customerRefNo,
+            orderDate: orderData.orderDate ? new Date(orderData.orderDate) : new Date(),
+            type: orderData.type,
+            deliverySchedule: orderData.deliverySchedule ? new Date(orderData.deliverySchedule) : null,
+            remark: orderData.remark,
+            itemRefNo: orderData.itemRefNo,
+            mrdRefNo: orderData.mrdRefNo,
+            freeLens: orderData.freeLens ?? false,
+            urgentOrder: orderData.urgentOrder ?? false,
+            freeFitting: orderData.freeFitting ?? false,
+            ...(orderData.freeLens
+              ? pendingFreeLensApprovalFields()
+              : clearedFreeLensApprovalFields()),
+
+            // Lens details
+            lens_id: orderData.lens_id,
+            category_id: orderData.category_id,
+            Type_id: orderData.Type_id,
+            dia_id: orderData.dia_id,
+            fitting_id: orderData.fitting_id,
+            material_id: orderData.material_id,
+            coating_id: orderData.coating_id,
+            tinting_id: orderData.tinting_id,
+
+            // Eye selection
+            rightEye: orderData.rightEye ?? false,
+            leftEye: orderData.leftEye ?? false,
+
+            // Right eye specifications
+            rightSpherical: orderData.rightSpherical,
+            rightCylindrical: orderData.rightCylindrical,
+            rightAxis: orderData.rightAxis,
+            rightAdd: orderData.rightAdd,
+            rightDia: orderData.rightDia,
+
+            // Left eye specifications
+            leftSpherical: orderData.leftSpherical,
+            leftCylindrical: orderData.leftCylindrical,
+            leftAxis: orderData.leftAxis,
+            leftAdd: orderData.leftAdd,
+            leftDia: orderData.leftDia,
+
+            // Dispatch information
+            dispatchStatus: orderData.dispatchStatus || 'Pending',
+            assignedPerson_id: orderData.assignedPerson_id,
+            dispatchId: orderData.dispatchId,
+            estimatedDate: orderData.estimatedDate ? new Date(orderData.estimatedDate) : null,
+            estimatedTime: orderData.estimatedTime,
+            actualDate: orderData.actualDate ? new Date(orderData.actualDate) : null,
+            actualTime: orderData.actualTime,
+            dispatchNotes: orderData.dispatchNotes,
+
+            // Billing information
+            lensPrice: orderData.lensPrice ?? 0,
+            rightEyeExtra: orderData.rightEyeExtra ?? 0,
+            leftEyeExtra: orderData.leftEyeExtra ?? 0,
+            fittingPrice: orderData.fittingPrice ?? 0,
+            tintingPrice: orderData.tintingPrice ?? 0,
+            discount: orderData.discount ?? 0,
+            additionalPrice: orderData.additionalPrice || null,
+
+            // Offer
+            offer_id: orderData.offer_id || null,
+
+            // Audit fields
+            createdBy: userId,
+            updatedBy: userId,
+            activeStatus: true,
+            deleteStatus: false
           },
-          lensProduct: {
-            include: {
-              brand: true,
-              category: true,
-              material: true,
-              type: true
-            }
-          },
-          category: true,
-          lensType: true,
-          coating: true,
-          fitting: true,
-          dia: true,
-          tinting: true,
-          assignedPerson: {
-            select: {
-              id: true,
-              name: true,
-              email: true
-            }
-          },
-          createdByUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true
-            }
-          },
-          offer: {
-            select: {
-              id: true,
-              offerName: true,
-              offerType: true,
-              discountValue: true,
-              discountPercentage: true
+          include: {
+            customer: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                shopname: true,
+                email: true,
+                phone: true
+              }
+            },
+            lensProduct: {
+              include: {
+                brand: true,
+                category: true,
+                material: true,
+                type: true
+              }
+            },
+            category: true,
+            lensType: true,
+            coating: true,
+            fitting: true,
+            dia: true,
+            tinting: true,
+            assignedPerson: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            },
+            createdByUser: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            },
+            offer: {
+              select: {
+                id: true,
+                offerName: true,
+                offerType: true,
+                discountValue: true,
+                discountPercentage: true
+              }
             }
           }
-        }
-      });
+        });
 
         // Compute SO final total (lens discount only)
         const lensPrice = orderData.lensPrice || 0;
@@ -623,7 +623,7 @@ export class SaleOrderService {
           }
         });
       }
-      
+
       if (error instanceof APIError) throw error;
       console.error('Error creating sale order:', error);
       throw new APIError('Failed to create sale order', 500, 'CREATE_ORDER_ERROR');
@@ -744,7 +744,7 @@ export class SaleOrderService {
 
       // Build orderBy clause based on sortBy field
       let orderBy;
-      
+
       // Handle nested relation sorting
       if (sortBy === 'customer') {
         orderBy = { customer: { name: sortOrder } };
@@ -837,7 +837,7 @@ export class SaleOrderService {
           queryParams
         }
       }).catch(err => console.error('Error log failed:', err));
-      
+
       console.error('Error fetching sale orders:', error);
       throw new APIError('Failed to fetch sale orders', 500, 'FETCH_ORDERS_ERROR');
     }
@@ -960,7 +960,7 @@ export class SaleOrderService {
       return saleOrder;
     } catch (error) {
       if (error instanceof APIError) throw error;
-      
+
       // ✅ LOG THE ERROR
       await logDatabaseError({
         error,
@@ -971,7 +971,7 @@ export class SaleOrderService {
           saleOrderId: id
         }
       }).catch(err => console.error('Error log failed:', err));
-      
+
       console.error('Error fetching sale order:', error);
       throw new APIError('Failed to fetch sale order', 500, 'FETCH_ORDER_ERROR');
     }
@@ -1171,7 +1171,7 @@ export class SaleOrderService {
       return updated;
     } catch (error) {
       if (error instanceof APIError) throw error;
-      
+
       // ✅ LOG THE ERROR
       await logDatabaseError({
         error,
@@ -1183,7 +1183,7 @@ export class SaleOrderService {
           input: updateData
         }
       }).catch(err => console.error('Error log failed:', err));
-      
+
       console.error('Error updating sale order:', error);
       throw new APIError('Failed to update sale order', 500, 'UPDATE_ORDER_ERROR');
     }
@@ -1248,7 +1248,7 @@ export class SaleOrderService {
             try {
               if (typeof itemId === 'string' && itemId.startsWith('rec_')) {
                 const receiptId = parseInt(itemId.replace('rec_', ''), 10);
-                
+
                 // 1. Fetch receipt
                 const receipt = await tx.purchaseOrderReceipt.findUnique({
                   where: { id: receiptId },
@@ -2065,7 +2065,7 @@ export class SaleOrderService {
       return updated;
     } catch (error) {
       if (error instanceof APIError) throw error;
-      
+
       // ✅ LOG THE ERROR
       await logDatabaseError({
         error,
@@ -2077,7 +2077,7 @@ export class SaleOrderService {
           input: dispatchData
         }
       }).catch(err => console.error('Error log failed:', err));
-      
+
       console.error('Error updating dispatch info:', error);
       throw new APIError('Failed to update dispatch information', 500, 'UPDATE_DISPATCH_ERROR');
     }
@@ -2211,7 +2211,7 @@ export class SaleOrderService {
       return true;
     } catch (error) {
       if (error instanceof APIError) throw error;
-      
+
       // ✅ LOG THE ERROR
       await logDatabaseError({
         error,
@@ -2222,7 +2222,7 @@ export class SaleOrderService {
           saleOrderId: id
         }
       }).catch(err => console.error('Error log failed:', err));
-      
+
       console.error('Error deleting sale order:', error);
       throw new APIError('Failed to delete sale order', 500, 'DELETE_ORDER_ERROR');
     }
@@ -2354,7 +2354,7 @@ export class SaleOrderService {
           operation: 'getSaleOrdersDropdown'
         }
       }).catch(err => console.error('Error log failed:', err));
-      
+
       console.error('Error fetching sale orders dropdown:', error);
       throw new APIError('Failed to fetch sale orders dropdown', 500, 'FETCH_DROPDOWN_ERROR');
     }
