@@ -15,6 +15,9 @@ RUN npm ci --legacy-peer-deps
 # Copy backend source code
 COPY src/backend ./src/backend
 
+# Shared constants imported by backend services (e.g. purchaseOrderStatus.js)
+COPY src/constants ./src/constants
+
 # Create necessary directories
 RUN mkdir -p uploads/products uploads/boxes public
 

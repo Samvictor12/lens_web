@@ -783,7 +783,7 @@ export default function SaleOrderForm() {
             newErrors.lens_id = "Lens name is required";
         }
         // Dia is optional - removed required validation
-        if (!formData.fitting_id && !formData.freeFitting && !formData.onlyLens) {
+        if (!formData.fitting_id && !formData.freeFitting) {
             newErrors.fitting_id = "Fitting type is required (or check Free Fitting)";
         }
         if (!formData.material_id) {
@@ -1352,23 +1352,9 @@ export default function SaleOrderForm() {
             if (errors.coating_id) setErrors((prev) => ({ ...prev, coating_id: "" }));
             return;
         }
-        // When Only Lens toggled on, clear fitting and reset breakdown
+        // Only Lens does not choose or clear Free Fitting, fitting type, or the selected offer.
         if (name === "onlyLens") {
-            if (value === true) {
-                setPriceBreakdown(null);
-                setFormData((prev) => ({
-                    ...prev,
-                    onlyLens: true,
-                    fitting_id: null,
-                    fittingPrice: 0,
-                    freeFitting: false,
-                    offer_id: null,
-                }));
-                setErrors((prev) => ({ ...prev, fitting_id: "" }));
-            } else {
-                setPriceBreakdown(null);
-                setFormData((prev) => ({ ...prev, onlyLens: false, offer_id: null }));
-            }
+            setFormData((prev) => ({ ...prev, onlyLens: Boolean(value) }));
             return;
         }
         if (name === "rightEye") {
@@ -1431,6 +1417,14 @@ export default function SaleOrderForm() {
             toast({
                 title: "Missing Information",
                 description: "Please select Customer, Lens Name, and Coating to calculate price.",
+                variant: "destructive",
+            });
+            return null;
+        }
+        if (!formData.fitting_id && !formData.freeFitting) {
+            toast({
+                title: "Missing Information",
+                description: "Select a fitting type or Free Fitting before calculating price.",
                 variant: "destructive",
             });
             return null;
@@ -1665,25 +1659,27 @@ export default function SaleOrderForm() {
                 breakdown.freeLensDeduction = breakdown.lensPrice;
             }
 
-            // RIGHT SECTION: Free Fitting Deduction
-            if (formData.freeFitting && formData.fitting_id) {
+            // Free Fitting deducts the fitting price only after that price is loaded.
+            if (formData.freeFitting && breakdown.fittingPrice > 0) {
                 breakdown.freeFittingDeduction = breakdown.fittingPrice;
             }
 
-            // Step 6: Get discount percentage from customer business category
-            try {
-                const costingResponse = await calculateProductCost({
-                    customer_id: formData.customerId,
-                    lensPrice_id: lensPriceResponse.data.id,
-                    fitting_id: formData.fitting_id,
-                    quantity: 1,
-                });
-                if (costingResponse.success && costingResponse.data) {
-                    breakdown.discountPercentage = costingResponse.data.pricing.discountRate || 0;
-                }
-            } catch (error) {
-                console.error("Error fetching discount:", error);
+            // Omit fitting_id only for Free Fitting with no fitting type.
+            // A selected fitting_id keeps the same discount and adds fitting charges.
+            const costingPayload = {
+                customer_id: formData.customerId,
+                lensPrice_id: lensPriceResponse.data.id,
+                quantity: 1,
+            };
+            if (formData.fitting_id) {
+                costingPayload.fitting_id = formData.fitting_id;
             }
+            const costingResponse = await calculateProductCost(costingPayload);
+            if (!costingResponse?.success || costingResponse.data?.pricing?.discountRate == null) {
+                throw new Error(costingResponse?.message || "Failed to calculate product cost");
+            }
+            const discountRate = Number(costingResponse.data.pricing.discountRate);
+            breakdown.discountPercentage = Number.isFinite(discountRate) ? discountRate : 0;
 
             // RIGHT SECTION: Calculate discount on lens price only (not fitting, tinting, or extras)
             const lensBaseForDiscount = breakdown.freeLensDeduction > 0 ? 0 : breakdown.lensPrice;
@@ -2700,7 +2696,6 @@ export default function SaleOrderForm() {
     const hasEyeSpecification =
         eyeHasSpecification(formData.rightEye, formData.rightSpherical, formData.rightCylindrical, formData.rightAxis) ||
         eyeHasSpecification(formData.leftEye, formData.leftSpherical, formData.leftCylindrical, formData.leftAxis);
-    const fittingSelected = Boolean(formData.fitting_id || formData.freeFitting || formData.onlyLens);
     const customerRefAcceptable =
         Boolean(formData.customerRefNo?.trim()) && customerRefStatus?.status !== "fail";
     const mandatoryOrderFieldsReady =
@@ -2712,13 +2707,14 @@ export default function SaleOrderForm() {
         Boolean(formData.lens_id) &&
         Boolean(formData.material_id) &&
         Boolean(formData.coating_id);
+    const fittingChoiceReady = Boolean(formData.fitting_id) || Boolean(formData.freeFitting);
     const canCalculatePrice =
         isEditing &&
         formData.status === "DRAFT" &&
         !isCreditBlocked &&
         mandatoryOrderFieldsReady &&
-        fittingSelected &&
-        hasEyeSpecification;
+        hasEyeSpecification &&
+        fittingChoiceReady;
     const draftOrderFieldsDisabled = !(isEditing && formData.status === "DRAFT") || isCreditBlocked;
     const getDefaultDiaValue = () => {
         const preferred = dias.find((d) => d.name === 70 || d.short_name === "70");
@@ -3273,12 +3269,12 @@ export default function SaleOrderForm() {
                             disabled={!isEditing}
                             placeholder="Optional patient reference"
                         />
-                        <div className={`mt-4 grid divide-x divide-border border rounded-md overflow-hidden ${formData.onlyLens ? "grid-cols-2" : "grid-cols-3"}`}>
+                        <div className="mt-4 grid grid-cols-3 divide-x divide-border border rounded-md overflow-hidden">
                             {[
                                 { id: "onlyLens", label: "Only Lens", checked: formData.onlyLens, disabled: !(isEditing && formData.status === "DRAFT"), onChange: (c) => handleSelectChange("onlyLens", c) },
                                 { id: "freeLens", label: "Free Lens", checked: formData.freeLens, disabled: !(isEditing && formData.status === "DRAFT"), onChange: (c) => handleSelectChange("freeLens", c) },
-                                !formData.onlyLens && { id: "freeFitting", label: "Free Fitting", checked: formData.freeFitting, disabled: !(isEditing && formData.status === "DRAFT"), onChange: (c) => handleSelectChange("freeFitting", c) },
-                            ].filter(Boolean).map(({ id, label, checked, disabled, onChange }) => (
+                                { id: "freeFitting", label: "Free Fitting", checked: formData.freeFitting, disabled: !(isEditing && formData.status === "DRAFT"), onChange: (c) => handleSelectChange("freeFitting", c) },
+                            ].map(({ id, label, checked, disabled, onChange }) => (
                                 <label
                                     key={id}
                                     htmlFor={id}
@@ -3620,20 +3616,18 @@ export default function SaleOrderForm() {
 
                             {/* Row 2 */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                {!formData.onlyLens && (
-                                    <FormSelect
-                                        singleLine={true} label="Fitting Type"
-                                        name="fitting_id"
-                                        options={fittings}
-                                        value={formData.fitting_id}
-                                        onChange={(value) => handleSelectChange("fitting_id", value)}
-                                        placeholder="Select fitting"
-                                        isSearchable={false}
-                                        disabled={draftOrderFieldsDisabled}
-                                        required={!formData.freeFitting && !formData.onlyLens}
-                                        error={errors.fitting_id}
-                                    />
-                                )}
+                                <FormSelect
+                                    singleLine={true} label="Fitting Type"
+                                    name="fitting_id"
+                                    options={fittings}
+                                    value={formData.fitting_id}
+                                    onChange={(value) => handleSelectChange("fitting_id", value)}
+                                    placeholder="Select fitting"
+                                    isSearchable={false}
+                                    disabled={draftOrderFieldsDisabled}
+                                    required={!formData.freeFitting}
+                                    error={errors.fitting_id}
+                                />
                                 <FormSelect
                                     singleLine={true} label="Material"
                                     name="material_id"

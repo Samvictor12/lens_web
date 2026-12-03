@@ -1097,6 +1097,7 @@ class LensProductMasterService {
    * @param {Object} params - Calculation parameters
    * @param {number} params.customer_id - Customer ID
    * @param {number} params.lensPrice_id - Lens Price Master ID
+   * @param {number} [params.fitting_id] - Lens Fitting Master ID (optional)
    * @param {number} params.quantity - Quantity (default: 1)
    * @returns {Promise<Object>} Cost calculation with and without discount
    */
@@ -1104,15 +1105,12 @@ class LensProductMasterService {
     try {
       const { customer_id, lensPrice_id, fitting_id, quantity = 1 } = params;
 
-      // Validate inputs
+      // Validate inputs. Fitting is optional: omitted means fitting price 0.
       if (!customer_id) {
         throw new APIError("Customer ID is required", 400, "CUSTOMER_ID_REQUIRED");
       }
       if (!lensPrice_id) {
         throw new APIError("Lens Price ID is required", 400, "LENS_PRICE_ID_REQUIRED");
-      }
-      if (!fitting_id) {
-        throw new APIError("Fitting ID is required", 400, "FITTING_ID_REQUIRED");
       }
 
       // Fetch customer
@@ -1167,19 +1165,22 @@ class LensProductMasterService {
         throw new APIError("Lens price not found", 404, "LENS_PRICE_NOT_FOUND");
       }
 
-      // Fetch fitting master with price
-      const fitting = await prisma.lensFittingMaster.findUnique({
-        where: { id: parseInt(fitting_id), deleteStatus: false },
-        select: {
-          id: true,
-          name: true,
-          short_name: true,
-          fitting_price: true,
-        },
-      });
+      // Fitting charges apply only when a fitting is supplied.
+      let fitting = null;
+      if (fitting_id) {
+        fitting = await prisma.lensFittingMaster.findUnique({
+          where: { id: parseInt(fitting_id), deleteStatus: false },
+          select: {
+            id: true,
+            name: true,
+            short_name: true,
+            fitting_price: true,
+          },
+        });
 
-      if (!fitting) {
-        throw new APIError("Fitting not found", 404, "FITTING_NOT_FOUND");
+        if (!fitting) {
+          throw new APIError("Fitting not found", 404, "FITTING_NOT_FOUND");
+        }
       }
 
       // Check for price mapping
@@ -1197,7 +1198,7 @@ class LensProductMasterService {
 
       // Calculate costs
       const basePrice = lensPrice.price;
-      const fittingPrice = fitting.fitting_price || 0;
+      const fittingPrice = fitting?.fitting_price || 0;
       const totalQuantity = parseInt(quantity);
 
       // Cost without discount (lens price + fitting price)
@@ -1230,15 +1231,17 @@ class LensProductMasterService {
           category: lensPrice.lens.category,
         },
         coating: lensPrice.coating,
-        fitting: {
-          id: fitting.id,
-          name: fitting.name,
-          short_name: fitting.short_name,
-          fitting_price: fittingPrice,
-        },
+        fitting: fitting
+          ? {
+              id: fitting.id,
+              name: fitting.name,
+              short_name: fitting.short_name,
+              fitting_price: fittingPrice,
+            }
+          : null,
         pricing: {
           lensPrice_id: lensPrice.id,
-          fitting_id: fitting.id,
+          fitting_id: fitting?.id ?? null,
           basePrice: basePrice,
           fittingPrice: fittingPrice,
           quantity: totalQuantity,

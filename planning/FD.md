@@ -84,7 +84,7 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 **Status:** shipped (`req-044`, 2026-12-03).
 
 1. Open Add Sale Order, or edit a Draft order.
-2. Fill customer, order date, customer ref, type, category, lens, material, and coating. Select a fitting type, or check Free Fitting or Only Lens. Select an eye and enter spherical and cylindrical, plus axis when the cylinder requires it.
-3. Calculate Price stays disabled until those fields are present.
+2. Fill customer, order date, customer ref, type, category, lens, material, and coating. Select an eye and enter spherical and cylindrical, plus axis when the cylinder requires it. Select a fitting type, or check Free Fitting to leave the fitting type empty. Only Lens does not replace that choice.
+3. Calculate Price stays disabled until those fields are present. With Free Fitting and no fitting type, a qualifying lens discount or offer still shows and the fitting price is 0. A selected fitting adds fitting charges.
 4. Edit opens the order fields. Customer stays locked.
 5. Create or save calculates the price first. The order is stored only after that calculation succeeds.

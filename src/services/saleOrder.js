@@ -388,13 +388,16 @@ export const checkCreditLimit = async (data) => {
  */
 export const calculateProductCost = async (data) => {
     try {
+        const payload = {
+            customer_id: data.customer_id,
+            lensPrice_id: data.lensPrice_id,
+            quantity: data.quantity || 1,
+        };
+        if (data.fitting_id) {
+            payload.fitting_id = data.fitting_id;
+        }
         const response = await apiClient("post", "/v1/lens-products/calculate-cost", {
-            data: {
-                customer_id: data.customer_id,
-                lensPrice_id: data.lensPrice_id,
-                fitting_id: data.fitting_id,
-                quantity: data.quantity || 1,
-            }
+            data: payload,
         });
         return response;
     } catch (error) {

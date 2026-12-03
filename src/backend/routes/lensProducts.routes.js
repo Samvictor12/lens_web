@@ -110,7 +110,7 @@ router.get("/", authenticateToken, lensProductController.getAllLensProducts);
  * @swagger
  * /api/v1/lens-products/calculate-cost:
  *   post:
- *     summary: Calculate product cost based on customer, lens price, and fitting
+ *     summary: Calculate product cost based on customer and lens price. Fitting is optional.
  *     tags: [Lens Products]
  *     security:
  *       - bearerAuth: []
@@ -123,7 +123,6 @@ router.get("/", authenticateToken, lensProductController.getAllLensProducts);
  *             required:
  *               - customer_id
  *               - lensPrice_id
- *               - fitting_id
  *             properties:
  *               customer_id:
  *                 type: integer
@@ -133,7 +132,7 @@ router.get("/", authenticateToken, lensProductController.getAllLensProducts);
  *                 description: Lens Price Master ID
  *               fitting_id:
  *                 type: integer
- *                 description: Lens Fitting Master ID
+ *                 description: Lens Fitting Master ID. Omit for lens discount only with fitting price 0.
  *               quantity:
  *                 type: integer
  *                 default: 1

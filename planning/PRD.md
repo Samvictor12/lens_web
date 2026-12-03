@@ -29,7 +29,9 @@ requirements:
   - {id: PRD-4.24, title: "Financial dashboard clarity and report downloads", status: shipped, module: accounting, line: 398, end: 444, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-041"}
   - {id: PRD-4.25, title: "Financial dashboard statements and books", status: shipped, module: accounting, line: 447, end: 468, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-042"}
   - {id: PRD-4.26, title: "Shared dashboard financial-year range", status: shipped, module: sales, line: 471, end: 487, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-043"}
-  - {id: PRD-4.27, title: "Sale order calculate price gates and edit lock", status: shipped, module: sales, line: 489, end: 505, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-044"}
+  - {id: PRD-4.27, title: "Sale order calculate price gates and edit lock", status: shipped, module: sales, line: 491, end: 507, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-044"}
+  - {id: PRD-4.28, title: "Sale order offer price without fitting", status: shipped, module: sales, line: 509, end: 523, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-045"}
+  - {id: PRD-4.29, title: "Sale order fitting required for Calculate price", status: shipped, module: sales, line: 525, end: 541, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-046"}
 ---
 
 # Project Requirements Document
@@ -490,7 +492,7 @@ Sales, orders, collections, invoices, and lab counts on the operations dashboard
 
 **Status:** shipped (`req-044`, 2026-12-03).
 
-On the sale order form, Calculate price stays disabled until the mandatory fields are filled. Fitting type must be selected. At least one eye must have a specification. If either is missing, Calculate price stays disabled.
+On the sale order form, Calculate price stays disabled until the mandatory fields are filled and at least one eye has a specification. A fitting type is required unless Free Fitting is selected (PRD-4.29). Save requires a fitting type or Free Fitting.
 
 Edit opens every field on the order. The customer field stays locked.
 
@@ -498,11 +500,45 @@ Create and save run the price calculation before the order is stored.
 
 ### Acceptance
 
-- Calculate price is disabled when Fitting type is not selected.
+- Calculate price stays disabled when the fitting type is empty and Free Fitting is not selected.
 - Calculate price is disabled when no eye specification is entered.
-- Calculate price enables only after the mandatory fields, Fitting type, and an eye specification are present.
+- Calculate price enables only after the mandatory fields, an eye specification, and a fitting type or Free Fitting are present.
 - Edit opens all order fields. The customer field stays closed.
 - Create and save calculate the price before the order is written.
+
+## PRD-4.28 Sale order offer price without fitting
+
+**Status:** shipped (`req-045`, 2026-12-03).
+
+On the sale order form, Calculate price shows the applicable discount or offer only when a fitting type is selected. When fitting is not selected, that discount or offer is missing from the calculated price.
+
+The offer must appear when it applies to the lenses or products on the order. With no fitting type, that path is Free Fitting only (PRD-4.29), and the fitting charge is 0. Selecting a fitting type still includes fitting charges and any fitting-specific offer.
+
+This adjusts PRD-4.27 for the offer on the Free Fitting path. Calculate price still requires the other mandatory fields, a fitting type or Free Fitting, and at least one eye specification.
+
+### Acceptance
+
+- With a qualifying discount or offer and no fitting selected, Calculate price shows that discount or offer on the price.
+- With the same order and a fitting selected, Calculate price still shows the discount or offer, plus fitting charges.
+- An order with no qualifying offer shows no discount line in either case.
+
+## PRD-4.29 Sale order fitting required for Calculate price
+
+**Status:** shipped (`req-046`, 2026-12-03).
+
+Fitting type is mandatory on the sale order. The fitting type field may be left empty only when Free Fitting is selected. Calculate Price stays disabled until every mandatory field is filled. That includes a fitting type, unless Free Fitting is selected.
+
+When Free Fitting is selected and the fitting type is empty, a qualifying discount or offer still shows and the fitting charge is 0. When a fitting type is selected, that discount or offer still shows and fitting charges are added.
+
+This restores the fitting gate that PRD-4.28 removed from Calculate Price. The discount still applies on the Free Fitting path when no fitting type is selected.
+
+### Acceptance
+
+- Calculate Price stays disabled when the fitting type is empty and Free Fitting is not selected, even if the other fields are filled.
+- Calculate Price enables when every mandatory field is filled, including a fitting type.
+- Calculate Price enables when Free Fitting is selected and the other mandatory fields are filled, with the fitting type left empty.
+- With Free Fitting and no fitting type, a qualifying discount or offer still shows and the fitting price is 0.
+- With a fitting type selected, the same discount or offer shows and fitting charges are included.
 
 ## Shipped index (legacy)
 

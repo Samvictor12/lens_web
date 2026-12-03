@@ -53,4 +53,6 @@
 | KB-046 | Finance dashboard statements and books | PRD-4.25, DD-2.1, FD-2.4, req-042 |
 | KB-047 | Shared dashboard financial-year range | PRD-4.26, DD-2.1, DD-2.2, FD-2.4, FD-2.6, req-043 |
 | KB-048 | Sale order price gates | PRD-4.27, DD-2.3, FD-2.7, req-044 |
+| KB-049 | Sale order offer without fitting | PRD-4.28, DD-2.3, FD-2.7, req-045 |
+| KB-050 | Sale order fitting required for Calculate price | PRD-4.29, DD-2.3, FD-2.7, req-046 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |
