@@ -545,12 +545,18 @@ export const calculateProductCost = async (req, res, next) => {
       });
     }
 
-    if (!fitting_id) {
-      return res.status(400).json({
-        success: false,
-        message: "Fitting ID is required",
-        errors: [{ field: "fitting_id", message: "Fitting ID is required" }],
-      });
+    const fittingOmitted =
+      fitting_id === undefined || fitting_id === null || fitting_id === "";
+    let parsedFittingId;
+    if (!fittingOmitted) {
+      parsedFittingId = parseInt(fitting_id, 10);
+      if (isNaN(parsedFittingId) || parsedFittingId < 1) {
+        return res.status(400).json({
+          success: false,
+          message: "Fitting ID must be a positive number",
+          errors: [{ field: "fitting_id", message: "Fitting ID must be a positive number" }],
+        });
+      }
     }
 
     // Validate quantity if provided
@@ -568,7 +574,7 @@ export const calculateProductCost = async (req, res, next) => {
     const result = await lensProductMasterService.calculateProductCost({
       customer_id: parseInt(customer_id),
       lensPrice_id: parseInt(lensPrice_id),
-      fitting_id: parseInt(fitting_id),
+      fitting_id: parsedFittingId,
       quantity: quantity ? parseInt(quantity) : 1,
     });
 

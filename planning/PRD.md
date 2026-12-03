@@ -25,7 +25,13 @@ requirements:
   - {id: PRD-4.20, title: "Main operations dashboard", status: shipped, module: sales, line: 284, end: 325, tsd: [TSD-1.1], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-037"}
   - {id: PRD-4.21, title: "Main dashboard reference layout", status: shipped, module: sales, line: 328, end: 348, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-038"}
   - {id: PRD-4.22, title: "Dashboard operation and financial tabs", status: shipped, module: sales, line: 351, end: 370, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-039"}
-  - {id: PRD-4.23, title: "Dashboard header and tab row", status: shipped, module: sales, line: 373, end: 395, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-040"}
+  - {id: PRD-4.23, title: "Dashboard header and tab row", status: shipped, module: sales, line: 374, end: 395, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-040"}
+  - {id: PRD-4.24, title: "Financial dashboard clarity and report downloads", status: shipped, module: accounting, line: 398, end: 444, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-041"}
+  - {id: PRD-4.25, title: "Financial dashboard statements and books", status: shipped, module: accounting, line: 447, end: 468, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-042"}
+  - {id: PRD-4.26, title: "Shared dashboard financial-year range", status: shipped, module: sales, line: 471, end: 487, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-043"}
+  - {id: PRD-4.27, title: "Sale order calculate price gates and edit lock", status: shipped, module: sales, line: 491, end: 507, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-044"}
+  - {id: PRD-4.28, title: "Sale order offer price without fitting", status: shipped, module: sales, line: 509, end: 523, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-045"}
+  - {id: PRD-4.29, title: "Sale order fitting required for Calculate price", status: shipped, module: sales, line: 525, end: 541, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-046"}
 ---
 
 # Project Requirements Document
@@ -392,6 +398,147 @@ Figures, filters, and links stay as they are. The sidebar still has one Dashboar
 - The tab switch is on the row under the header.
 - Selecting a tab changes the heading and shows that dashboard.
 - The sidebar and the finance address behavior from PRD-4.22 stay.
+
+## PRD-4.24 Financial dashboard clarity and report downloads
+
+**Status:** shipped (`req-041`, 2026-12-02). Extends PRD-4.6, PRD-4.15, PRD-4.20, PRD-4.21, and PRD-4.23.
+
+The Financial tab uses the same page, cards, and section chrome as the Operation tab. Profit is shown as sales, gross profit, and net profit. Each visual report can be saved as an image. Each list report can be saved as Excel for every matching row.
+
+### Visual
+
+Match the Operation Dashboard: light gray page, white section cards, pale tinted number cards, white icon chips, bold dark titles, icon on the right, title then number then description, equal card height in a row, no resting shadow, stronger shadow and a slight scale only on hover, skeleton while loading, and extra space below the last section. Six month cards stay on one row. Five position cards stay on one row.
+
+### Profit story
+
+Month cards, from the profit and loss already calculated for the month through the as-of date:
+
+- Sales this month — income total, with the change against the previous month through the same day
+- Cost of goods — direct expenses
+- Gross profit — amount and gross margin percent
+- Operating expenses — indirect expenses
+- Net profit — amount and net margin percent
+- Collection this month — customer receipts
+
+Position cards stay: Cash and bank, Collection still to collect, Receivable outstanding, Payables pending, Inventory value.
+
+Vendor purchases leave this profit row. A purchase bill is not the cost used in gross profit.
+
+The year chart plots Sales, Gross profit, and Net profit for each month of the financial year through the as-of date. Each month uses the same profit and loss split. Gross margin and net margin stay on the cards.
+
+When the earlier month amount is zero, the card shows “No earlier amount to compare” at the bottom in light orange.
+
+### Downloads
+
+A download icon sits on every report block of both dashboards.
+
+- Charts and number sections save a PNG of that block, using the as-of date in the file name. The icon is not part of the picture.
+- Tables save Excel through the existing spreadsheet download. The file contains every row for the same filters. The on-screen cap of seven rows stays on the page only.
+- Trial balance, balance sheet, profit and loss, day book, general ledger, cash and bank, and GST keep their current figures and gain the same icon. A paged table still exports the full filtered set.
+
+### Acceptance
+
+- The Financial tab matches the Operation tab’s page background, section cards, tints, type, spacing, hover, and skeleton.
+- The month row is Sales, Cost of goods, Gross profit, Operating expenses, Net profit, and Collection. Gross and net profit show margin percent.
+- Vendor purchases are not a card on that row.
+- The year chart shows Sales, Gross profit, and Net profit. It does not show income against total expenses.
+- A zero prior month shows the light-orange comparison note at the bottom of the card.
+- Cash and bank, collection still to collect, receivables, payables, and inventory value remain.
+- Every chart or number report block downloads a PNG. Every list downloads Excel for all matching rows, not the on-screen page.
+- Existing report totals and the as-of filter stay the same.
+
+## PRD-4.25 Financial dashboard statements and books
+
+**Status:** shipped (`req-042`, 2026-12-02). Extends PRD-4.6, PRD-4.15, and PRD-4.24.
+
+The Reports area on the Financial tab splits into statements and books. Statements use the dashboard as-of date. Books stay one step below the open statement.
+
+### Statements
+
+One white section. Three choices: Profit & loss (open by default), Balance sheet, and Trial balance. The open statement uses the dashboard as-of date. Profit & loss shows sales, cost of goods, gross profit, operating expenses, and net profit, with margins on the profit lines. Balance sheet shows Assets beside Liabilities and capital, group totals first. Trial balance shows one line per account group and a Balanced or Out of balance chip. Ledger lines open only when that group is expanded. A floating download saves a PNG of the open statement and Excel of every line. These three do not show a second date field or a Generate button.
+
+### Books
+
+Four cards under the statement: Day book (voucher count for the as-of day), Ledger (choose a ledger), Cash and bank (the position total, opening the account list), and GST (output and input for the month). Opening a card shows that book in the same section. The Cash and bank position card still scrolls here. Two cards per row on a narrow screen, four on a wide screen.
+
+### Acceptance
+
+- Profit & loss opens first and follows the dashboard as-of date. Balance sheet and Trial balance switch in the same section.
+- Profit & loss, Balance sheet, and Trial balance have no second date field and no Generate button.
+- Group totals show first. Ledger lines show after that group is opened. Trial balance and Balance sheet show whether the books balance.
+- The statement download floats on the section and saves a PNG and an Excel of the full lines.
+- Day book, Ledger, Cash and bank, and GST sit under the statement, each with one figure, and open in the same section.
+- Existing statement and book figures stay the same. Narrow screens show two choices per row.
+
+## PRD-4.26 Shared dashboard financial-year range
+
+**Status:** shipped (`req-043`, 2026-12-02). Extends PRD-4.20, PRD-4.23, PRD-4.24, and PRD-4.25.
+
+Both dashboards share one filter on the same row as the Operation Dashboard and Financial Dashboard switch. The tabs stay on the left. On the right of that row: a from date, a to date, and Refresh. The header no longer has its own As of date.
+
+The default range is the current financial year, 1 April through 31 March. On 2 December 2026 that is 1 April 2026 through 31 March 2027. When today is before 1 April, the year starts on 1 April of the previous calendar year. Changing either date reloads the dashboard that is open. Switching tabs keeps the same range. Refresh reloads the visible dashboard for that range.
+
+Sales, orders, collections, invoices, and lab counts on the operations dashboard use the range. Profit, expenses, collections, the year chart, profit and loss, and GST on the financial dashboard use the range. Stock, outstanding, payables, cash and bank, receivables, inventory value, the balance sheet, and the trial balance use the end date. Day book and the ledger statement use the end date. The 90-day watchlist uses the end date.
+
+### Acceptance
+
+- The from date, to date, and Refresh sit on the same row as the dashboard tabs, to the right of the tabs.
+- Operation and Financial use this one range. The header As of date is gone.
+- Either dashboard opens on the current financial year, 1 April through 31 March.
+- Switching tabs keeps the range the user set.
+- Period figures follow the range. Balances, the balance sheet, and the trial balance follow the end date.
+
+## PRD-4.27 Sale order calculate price gates and edit lock
+
+**Status:** shipped (`req-044`, 2026-12-03).
+
+On the sale order form, Calculate price stays disabled until the mandatory fields are filled and at least one eye has a specification. A fitting type is required unless Free Fitting is selected (PRD-4.29). Save requires a fitting type or Free Fitting.
+
+Edit opens every field on the order. The customer field stays locked.
+
+Create and save run the price calculation before the order is stored.
+
+### Acceptance
+
+- Calculate price stays disabled when the fitting type is empty and Free Fitting is not selected.
+- Calculate price is disabled when no eye specification is entered.
+- Calculate price enables only after the mandatory fields, an eye specification, and a fitting type or Free Fitting are present.
+- Edit opens all order fields. The customer field stays closed.
+- Create and save calculate the price before the order is written.
+
+## PRD-4.28 Sale order offer price without fitting
+
+**Status:** shipped (`req-045`, 2026-12-03).
+
+On the sale order form, Calculate price shows the applicable discount or offer only when a fitting type is selected. When fitting is not selected, that discount or offer is missing from the calculated price.
+
+The offer must appear when it applies to the lenses or products on the order. With no fitting type, that path is Free Fitting only (PRD-4.29), and the fitting charge is 0. Selecting a fitting type still includes fitting charges and any fitting-specific offer.
+
+This adjusts PRD-4.27 for the offer on the Free Fitting path. Calculate price still requires the other mandatory fields, a fitting type or Free Fitting, and at least one eye specification.
+
+### Acceptance
+
+- With a qualifying discount or offer and no fitting selected, Calculate price shows that discount or offer on the price.
+- With the same order and a fitting selected, Calculate price still shows the discount or offer, plus fitting charges.
+- An order with no qualifying offer shows no discount line in either case.
+
+## PRD-4.29 Sale order fitting required for Calculate price
+
+**Status:** shipped (`req-046`, 2026-12-03).
+
+Fitting type is mandatory on the sale order. The fitting type field may be left empty only when Free Fitting is selected. Calculate Price stays disabled until every mandatory field is filled. That includes a fitting type, unless Free Fitting is selected.
+
+When Free Fitting is selected and the fitting type is empty, a qualifying discount or offer still shows and the fitting charge is 0. When a fitting type is selected, that discount or offer still shows and fitting charges are added.
+
+This restores the fitting gate that PRD-4.28 removed from Calculate Price. The discount still applies on the Free Fitting path when no fitting type is selected.
+
+### Acceptance
+
+- Calculate Price stays disabled when the fitting type is empty and Free Fitting is not selected, even if the other fields are filled.
+- Calculate Price enables when every mandatory field is filled, including a fitting type.
+- Calculate Price enables when Free Fitting is selected and the other mandatory fields are filled, with the fitting type left empty.
+- With Free Fitting and no fitting type, a qualifying discount or offer still shows and the fitting price is 0.
+- With a fitting type selected, the same discount or offer shows and fitting charges are included.
 
 ## Shipped index (legacy)
 

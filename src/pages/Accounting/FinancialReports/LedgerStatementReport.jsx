@@ -53,17 +53,17 @@ export default function LedgerStatementReport({ defaultAsOf, compact = false }) 
 
   const load = async () => {
     if (!ledgerId) {
-      toast({ variant: "destructive", title: "Select a ledger" });
+      if (!compact) toast({ variant: "destructive", title: "Select a ledger" });
       return;
     }
     setLoading(true);
     setData(null);
     try {
-      const res = await getLedgerStatement({
-        ledgerId,
-        from: from || undefined,
-        to: to || undefined,
-      });
+      const res = await getLedgerStatement(
+        compact
+          ? { ledgerId, asOf: resolvedAsOf || undefined }
+          : { ledgerId, from: from || undefined, to: to || undefined }
+      );
       setData(res.data);
       setExpandedRows({});
     } catch {
@@ -72,6 +72,13 @@ export default function LedgerStatementReport({ defaultAsOf, compact = false }) 
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!compact) return;
+    load();
+    // Compact follows the dashboard end date and the chosen ledger. No Generate button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compact, ledgerId, resolvedAsOf]);
 
   return (
     <div className="space-y-4">
@@ -87,27 +94,31 @@ export default function LedgerStatementReport({ defaultAsOf, compact = false }) 
             isClearable
           />
         </div>
-        <div className="space-y-1">
-          <Label className="text-xs">From</Label>
-          <Input
-            type="date"
-            className="h-8 w-36 text-sm"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">To</Label>
-          <Input
-            type="date"
-            className="h-8 w-36 text-sm"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
-        </div>
-        <Button size="sm" onClick={load} disabled={loading}>
-          {loading ? "Loading…" : "Generate"}
-        </Button>
+        {!compact && (
+          <>
+            <div className="space-y-1">
+              <Label className="text-xs">From</Label>
+              <Input
+                type="date"
+                className="h-8 w-36 text-sm"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">To</Label>
+              <Input
+                type="date"
+                className="h-8 w-36 text-sm"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            </div>
+            <Button size="sm" onClick={load} disabled={loading}>
+              {loading ? "Loading…" : "Generate"}
+            </Button>
+          </>
+        )}
         <ReportExportButtons
           disabled={!data}
           onExcel={() => {
@@ -137,7 +148,7 @@ export default function LedgerStatementReport({ defaultAsOf, compact = false }) 
 
       {!data ? (
         <p className="text-sm text-muted-foreground">
-          Select a ledger and generate the statement.
+          {compact ? "Select a ledger." : "Select a ledger and generate the statement."}
         </p>
       ) : (
         <div className="space-y-2">

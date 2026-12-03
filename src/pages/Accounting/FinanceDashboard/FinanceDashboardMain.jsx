@@ -1,9 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { LayoutDashboard } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { getDashboard, unwrapDashboardPayload } from "@/services/financialReport";
 import FinanceDashboardKpis from "./FinanceDashboardKpis";
@@ -12,28 +9,32 @@ import ReceivablesRiskTable from "./ReceivablesRiskTable";
 import ExpenseBreakupChart from "./ExpenseBreakupChart";
 import CollectionByCustomerTable from "./CollectionByCustomerTable";
 import FinanceDashboardReportsTabs from "./FinanceDashboardReportsTabs";
-import { todayInputDate } from "../FinancialReports/reportUtils";
+import { downloadReportPng, ReportDownloadButton } from "../FinancialReports/reportPng";
+import { appliedDashboardRange, DashboardRangeControls } from "@/pages/dashboardDateRange";
 
 export default function FinanceDashboardMain({ headerSwitch = null }) {
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get("tab") === "cash-bank" ? "cash-bank" : "trial";
-  const [asOf, setAsOf] = useState(todayInputDate());
+  const range = appliedDashboardRange(searchParams);
+  const initialTab = searchParams.get("tab") === "cash-bank" ? "cash-bank" : "daybook";
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [reportsTab, setReportsTab] = useState(initialTab);
+  const kpiRef = useRef(null);
+  const positionRef = useRef(null);
+  const asOfLabel = dashboard?.to || range.to;
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getDashboard({ asOf: asOf || undefined });
+      const res = await getDashboard({ from: range.from, to: range.to });
       if (res.success) setDashboard(unwrapDashboardPayload(res));
     } catch {
       toast({ variant: "destructive", title: "Failed to load finance dashboard" });
     } finally {
       setLoading(false);
     }
-  }, [asOf, toast]);
+  }, [range.from, range.to, toast]);
 
   useEffect(() => {
     load();
@@ -50,72 +51,90 @@ export default function FinanceDashboardMain({ headerSwitch = null }) {
 
   const scrollToCashBank = () => {
     setReportsTab("cash-bank");
-    setSearchParams({ tab: "cash-bank" }, { replace: true });
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("tab", "cash-bank");
+      return next;
+    }, { replace: true });
     setTimeout(() => {
       document.getElementById("cash-bank")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 80);
   };
 
   return (
-    <div className="p-2 sm:p-4 space-y-3">
+    <div className="flex-1 space-y-3 bg-[#f3f5f9] px-3 pb-16 pt-3 sm:px-4 sm:pb-24 sm:pt-3">
       <div className="space-y-3">
-        <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-xl font-bold flex items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl flex items-center gap-2">
               <LayoutDashboard className="h-5 w-5" />
               Financial Dashboard
             </h1>
-            <p className="text-xs text-muted-foreground">
+            <p className="mt-0.5 text-xs text-slate-500">
               Accounting overview — KPIs, trends, receivables risk, and embedded reports
-              {dashboard?.financialYear?.label && (
-                <span className="ml-1">· {dashboard.financialYear.label}</span>
-              )}
+              <span className="ml-1">· {range.from} to {range.to}</span>
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Label className="text-xs">As of</Label>
-            <Input
-              type="date"
-              className="h-8 w-36 text-sm"
-              value={asOf}
-              onChange={(e) => setAsOf(e.target.value)}
-            />
-            <Button size="sm" onClick={load} disabled={loading}>
-              {loading ? "Loading…" : "Refresh"}
-            </Button>
-          </div>
         </div>
-        {headerSwitch}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          {headerSwitch}
+          <DashboardRangeControls onRefresh={load} refreshing={loading} />
+        </div>
       </div>
 
-      <FinanceDashboardKpis dashboard={dashboard} loading={loading} onCashBankClick={scrollToCashBank} />
+      <div className="group relative overflow-visible rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <ReportDownloadButton
+          floating
+          label="Download KPI strip"
+          onClick={() => downloadReportPng(kpiRef.current, { filename: "finance-kpis", asOf: asOfLabel })}
+        />
+        <div ref={kpiRef} className="py-2">
+          <FinanceDashboardKpis dashboard={dashboard} loading={loading} onCashBankClick={scrollToCashBank} />
+        </div>
+      </div>
 
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
         <FyTrendChart
           fyTrend={dashboard?.fyTrend}
-          financialYear={dashboard?.financialYear}
+          financialYear={{ label: `${range.from} to ${range.to}`, start: range.from, end: range.to }}
           loading={loading}
+          asOf={asOfLabel}
         />
-        <ReceivablesRiskTable rows={dashboard?.receivablesRisk} loading={loading} />
+        <ReceivablesRiskTable rows={dashboard?.receivablesRisk} loading={loading} asOf={asOfLabel} />
       </div>
 
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-5">
-        <div className="lg:col-span-2">
-          <ExpenseBreakupChart expenseBreakup={dashboard?.expenseBreakup} loading={loading} />
-        </div>
-        <div className="lg:col-span-3">
-          <CollectionByCustomerTable rows={dashboard?.collectionByCustomer} loading={loading} />
+      <div className="group relative overflow-visible rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <ReportDownloadButton
+          floating
+          label="Download position cards"
+          onClick={() => downloadReportPng(positionRef.current, { filename: "finance-position", asOf: asOfLabel })}
+        />
+        <div ref={positionRef} className="py-2">
+          <FinanceDashboardKpis
+            part="position"
+            dashboard={dashboard}
+            loading={loading}
+            onCashBankClick={scrollToCashBank}
+          />
         </div>
       </div>
 
-      <div id="cash-bank">
-        <h2 className="text-sm font-semibold text-muted-foreground mb-2">Reports</h2>
-        <FinanceDashboardReportsTabs
-          asOf={dashboard?.asOf || asOf}
-          tab={reportsTab}
-          onTabChange={setReportsTab}
-        />
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5 [&>*]:min-w-0">
+        <div className="col-span-1 lg:col-span-2">
+          <ExpenseBreakupChart expenseBreakup={dashboard?.expenseBreakup} loading={loading} asOf={asOfLabel} />
+        </div>
+        <div className="col-span-1 lg:col-span-3">
+          <CollectionByCustomerTable rows={dashboard?.collectionByCustomer} loading={loading} asOf={asOfLabel} />
+        </div>
       </div>
+
+      <FinanceDashboardReportsTabs
+        from={range.from}
+        to={range.to}
+        cashBankTotal={dashboard?.position?.cashBankTotal}
+        tab={reportsTab}
+        onTabChange={setReportsTab}
+      />
     </div>
   );
 }

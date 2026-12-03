@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { downloadReportPng, ReportDownloadButton } from "../FinancialReports/reportPng";
 
 function fmtMoney(n) {
   const amount = Number.isFinite(Number(n)) ? Number(n) : 0;
@@ -11,7 +12,7 @@ function fmtPct(n) {
   return `${n.toFixed(1)}%`;
 }
 
-export default function ExpenseBreakupChart({ expenseBreakup, loading }) {
+export default function ExpenseBreakupChart({ expenseBreakup, loading, asOf }) {
   const rows = useMemo(() => {
     const items = expenseBreakup?.items || [];
     const total = Number(expenseBreakup?.total) || items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
@@ -32,16 +33,24 @@ export default function ExpenseBreakupChart({ expenseBreakup, loading }) {
     });
   }, [expenseBreakup]);
 
+  const ref = useRef(null);
+
   return (
-    <Card className="shadow-none h-full">
+    <Card ref={ref} className="shadow-none h-full rounded-2xl border-slate-200/80 bg-white">
       <CardHeader className="pb-1 pt-3 px-4">
-        <CardTitle className="text-sm font-medium">
-          Expense Breakup (MTD)
-          {expenseBreakup?.total != null && (
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
-              {fmtMoney(expenseBreakup.total)}
-            </span>
-          )}
+        <CardTitle className="text-sm font-bold text-slate-900 flex w-full items-center justify-between gap-2">
+          <span>
+            Expense breakup
+            {expenseBreakup?.total != null && (
+              <span className="ml-2 text-xs font-normal text-slate-500">
+                {fmtMoney(expenseBreakup.total)}
+              </span>
+            )}
+          </span>
+          <ReportDownloadButton
+            label="Download expense breakup"
+            onClick={() => downloadReportPng(ref.current, { filename: "expense-breakup", asOf })}
+          />
         </CardTitle>
       </CardHeader>
       <CardContent className="px-2 pb-3">
@@ -49,7 +58,7 @@ export default function ExpenseBreakupChart({ expenseBreakup, loading }) {
           <div className="h-56 flex items-center justify-center text-sm text-muted-foreground">Loading…</div>
         ) : rows.length === 0 ? (
           <div className="h-56 flex items-center justify-center text-sm text-muted-foreground">
-            No expenses this month
+            No expenses in this range
           </div>
         ) : (
           <div className="overflow-x-auto max-h-56 overflow-y-auto">

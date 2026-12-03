@@ -16,10 +16,10 @@ export default function DayBookReport({ defaultDate, compact = false }) {
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState(null);
 
-  const load = async () => {
+  const load = async (forDate = date) => {
     setLoading(true);
     try {
-      const res = await getDayBook({ date });
+      const res = await getDayBook({ date: forDate });
       setData(res.data);
     } catch {
       toast({ variant: "destructive", title: "Failed to load day book" });
@@ -29,19 +29,31 @@ export default function DayBookReport({ defaultDate, compact = false }) {
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    if (compact) {
+      const next = defaultDate || todayInputDate();
+      setDate(next);
+      load(next);
+      return;
+    }
+    load(date);
+    // Standalone day book loads once. Compact follows the dashboard end date.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compact, defaultDate]);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2 items-end">
-        <div className="space-y-1">
-          <Label className="text-xs">Date</Label>
-          <Input type="date" className="h-8 w-36 text-sm" value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-        <Button size="sm" onClick={load} disabled={loading}>
-          {loading ? "Loading..." : "Show"}
-        </Button>
+        {!compact && (
+          <>
+            <div className="space-y-1">
+              <Label className="text-xs">Date</Label>
+              <Input type="date" className="h-8 w-36 text-sm" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
+            <Button size="sm" onClick={() => load(date)} disabled={loading}>
+              {loading ? "Loading..." : "Show"}
+            </Button>
+          </>
+        )}
         <ReportExportButtons
           disabled={!data}
           onExcel={() => {

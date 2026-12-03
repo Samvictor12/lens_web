@@ -59,17 +59,17 @@ function money(n) {
   return Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export default function GstInvoiceRegisterReport() {
+export default function GstInvoiceRegisterReport({ fromDate, toDate, locked = false }) {
   const { toast } = useToast();
-  const [from, setFrom] = useState(firstDayOfMonth());
-  const [to, setTo] = useState(lastDayOfMonth());
+  const [from, setFrom] = useState(locked ? (fromDate || "") : firstDayOfMonth());
+  const [to, setTo] = useState(locked ? (toDate || "") : lastDayOfMonth());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  const load = async () => {
+  const load = async (fromValue = from, toValue = to) => {
     setLoading(true);
     try {
-      const res = await getGstInvoiceRegister({ from: from || undefined, to: to || undefined });
+      const res = await getGstInvoiceRegister({ from: fromValue || undefined, to: toValue || undefined });
       setData(res.data);
     } catch {
       toast({ variant: "destructive", title: "Failed to load GST register" });
@@ -79,8 +79,20 @@ export default function GstInvoiceRegisterReport() {
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    if (locked) {
+      setFrom(fromDate || "");
+      setTo(toDate || "");
+      if (fromDate && toDate) load(fromDate, toDate);
+      return;
+    }
+    const start = firstDayOfMonth();
+    const end = lastDayOfMonth();
+    setFrom(start);
+    setTo(end);
+    load(start, end);
+    // Standalone register loads the current month once. Locked follows the dashboard range.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locked, fromDate, toDate]);
 
   const headers = data?.headers?.length ? data.headers : GST_REGISTER_HEADERS;
   const excelRows = (data?.rows || []).map((r) => gstRegisterRowToExcelArray(r));
@@ -96,17 +108,21 @@ export default function GstInvoiceRegisterReport() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2 items-end">
-        <div className="space-y-1">
-          <Label className="text-xs">From</Label>
-          <Input type="date" className="h-8 w-36 text-sm" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">To</Label>
-          <Input type="date" className="h-8 w-36 text-sm" value={to} onChange={(e) => setTo(e.target.value)} />
-        </div>
-        <Button size="sm" onClick={load} disabled={loading}>
-          {loading ? "Loading..." : "Generate"}
-        </Button>
+        {!locked && (
+          <>
+            <div className="space-y-1">
+              <Label className="text-xs">From</Label>
+              <Input type="date" className="h-8 w-36 text-sm" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">To</Label>
+              <Input type="date" className="h-8 w-36 text-sm" value={to} onChange={(e) => setTo(e.target.value)} />
+            </div>
+            <Button size="sm" onClick={() => load(from, to)} disabled={loading}>
+              {loading ? "Loading..." : "Generate"}
+            </Button>
+          </>
+        )}
         <ReportExportButtons disabled={!data} onExcel={handleExcel} />
       </div>
 
