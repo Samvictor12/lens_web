@@ -130,6 +130,7 @@ export default function SaleOrderForm() {
     const [originalData, setOriginalData] = useState(defaultSaleOrder);
     const [isLoading, setIsLoading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [isResettingStatus, setIsResettingStatus] = useState(false);
     const [isCalculating, setIsCalculating] = useState(false);
     const [customerCreditLimit, setCustomerCreditLimit] = useState(EMPTY_CREDIT);
     // Customer has reached/exceeded their credit limit -> lock the whole form read-only,
@@ -2792,13 +2793,20 @@ export default function SaleOrderForm() {
             {/* Header */}
             <div className="flex items-center justify-between ">
                 <div>
-                    <h1 className="text-lg sm:text-xl md:text-2xl font-bold">
-                        {mode === "add"
-                            ? "New Sale Order"
-                            : mode === "edit"
-                                ? "Edit Sale Order"
-                                : "Sale Order Details"}
-                    </h1>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-lg sm:text-xl md:text-2xl font-bold">
+                            {mode === "add"
+                                ? "New Sale Order"
+                                : mode === "edit"
+                                    ? "Edit Sale Order"
+                                    : "Sale Order Details"}
+                        </h1>
+                        {mode !== "add" && formData.orderNo && (
+                            <Badge variant="secondary" className="text-xs font-semibold">
+                                {formData.orderNo}
+                            </Badge>
+                        )}
+                    </div>
                     <p className="text-xs text-muted-foreground">
                         {mode === "add"
                             ? "Fill in the sale order information below"
@@ -3088,28 +3096,43 @@ export default function SaleOrderForm() {
                         status={formData.status}
                         hasPoHistory={formData.hasLinkedPoEver || (formData.purchaseOrders?.length > 0)}
                     />
-                    {RESET_ELIGIBLE.includes(formData.status) && (
+                    {(RESET_ELIGIBLE.includes(formData.status) || formData.status === "PO_CANCELLED") && (
                         <Alert>
                             <AlertDescription className="flex flex-wrap items-center gap-2">
-                                Order requires SO reset before re-processing.
+                                {formData.status === "PO_CANCELLED"
+                                    ? "PO was canceled. Reset order to Draft to edit or re-process."
+                                    : "Order requires SO reset before re-processing."}
                                 <Button
                                     size="sm"
                                     variant="outline"
+                                    disabled={isResettingStatus || isEditing}
                                     onClick={async () => {
                                         const remark = window.prompt("Reset remark (required):");
-                                        if (!remark?.trim()) return;
+                                        if (remark === null) return;
+                                        if (!remark.trim()) {
+                                            toast({
+                                                title: "Remark required",
+                                                description: "Please enter a remark to reset the order to Draft.",
+                                                variant: "destructive",
+                                            });
+                                            return;
+                                        }
                                         try {
+                                            setIsResettingStatus(true);
                                             const res = await confirmSoReset(formData.id, remark.trim());
                                             if (res.success) {
                                                 toast({ title: "Reset to Draft" });
                                                 setFormData((p) => ({ ...p, status: "DRAFT" }));
+                                                setOriginalData((p) => (p ? { ...p, status: "DRAFT" } : p));
                                             }
                                         } catch (e) {
                                             toast({ title: "Reset failed", description: e.message, variant: "destructive" });
+                                        } finally {
+                                            setIsResettingStatus(false);
                                         }
                                     }}
                                 >
-                                    Confirm reset → Draft
+                                    {isResettingStatus ? "Resetting..." : "Confirm reset → Draft"}
                                 </Button>
                             </AlertDescription>
                         </Alert>

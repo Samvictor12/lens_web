@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { FormSelect } from "@/components/ui/form-select";
 import { Calendar, User, Truck, MapPin, Phone, Package, Clock, Eye, Printer, Tag } from "lucide-react";
 import { updateDispatch, getDispatchById, updateDispatchStatus } from "@/services/dispatch";
@@ -42,6 +43,7 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
     const [labelPreviewPlan, setLabelPreviewPlan] = useState(null);
     const [isLabelPreviewSubmitting, setIsLabelPreviewSubmitting] = useState(false);
     const [isDispatching, setIsDispatching] = useState(false);
+    const [selectedOrderIds, setSelectedOrderIds] = useState(() => new Set());
 
     // Editable fields
     const [expectedDate, setExpectedDate] = useState("");
@@ -53,6 +55,10 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
 
     const isModalOpen = open ?? isOpen ?? false;
     const record = detail || dispatch;
+
+    useEffect(() => {
+        setSelectedOrderIds(new Set());
+    }, [isModalOpen, dispatch?.id]);
 
     useEffect(() => {
         if (!isModalOpen || !dispatch?.id) {
@@ -121,17 +127,46 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
     const cfg = STATUS_CONFIG[record.status] ?? { label: record.status, className: "bg-muted text-muted-foreground" };
     const saleOrders = record.saleOrders || [];
     const orderCount = saleOrders.length;
+    const selectedOrders = saleOrders.filter((o) => selectedOrderIds.has(o.id));
+    const selectedCount = selectedOrders.length;
+    const allOrdersSelected = orderCount > 0 && selectedCount === orderCount;
+    const someOrdersSelected = selectedCount > 0 && !allOrdersSelected;
     const companyForPrint = record.company || company;
 
+    const toggleOrderSelection = (orderId) => {
+        if (orderId == null) return;
+        setSelectedOrderIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(orderId)) {
+                next.delete(orderId);
+            } else {
+                next.add(orderId);
+            }
+            return next;
+        });
+    };
+
+    const toggleSelectAllOrders = () => {
+        if (!orderCount) return;
+        setSelectedOrderIds((prev) => {
+            const allCurrentlySelected = saleOrders.every((o) => prev.has(o.id));
+            if (allCurrentlySelected) return new Set();
+            return new Set(saleOrders.map((o) => o.id));
+        });
+    };
+
     const handleReprintLabels = async ({ printCard, printBarcode }) => {
-        const orders = record?.saleOrders || [];
-        if (!orders.length) {
-            toast({ title: "No orders", description: "This DC has no sale orders to print.", variant: "destructive" });
+        if (!selectedOrders.length) {
+            toast({
+                title: "No orders selected",
+                description: "Select at least one order from Products Delivered to reprint.",
+                variant: "destructive",
+            });
             return;
         }
         setIsReprintBusy(true);
         try {
-            const plan = await buildDispatchPrintPlan(orders, { printCard, printBarcode });
+            const plan = await buildDispatchPrintPlan(selectedOrders, { printCard, printBarcode });
             if (plan.needsExePreview) {
                 setLabelPreviewPlan(plan);
                 return;
@@ -293,13 +328,20 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
 
                         {/* Products delivered */}
                         <div className="rounded-lg border p-3 bg-muted/20">
-                            <h3 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
-                                <Package className="h-4 w-4" />
-                                Products Delivered ({orderCount})
-                                {isLoadingDetail && (
-                                    <span className="text-[10px] font-normal text-muted-foreground ml-1">Loading…</span>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                                <h3 className="text-sm font-semibold flex items-center gap-1.5">
+                                    <Package className="h-4 w-4" />
+                                    Products Delivered ({orderCount})
+                                    {isLoadingDetail && (
+                                        <span className="text-[10px] font-normal text-muted-foreground ml-1">Loading…</span>
+                                    )}
+                                </h3>
+                                {selectedCount > 0 && (
+                                    <span className="text-xs text-muted-foreground">
+                                        {selectedCount} selected for reprint
+                                    </span>
                                 )}
-                            </h3>
+                            </div>
                             {orderCount === 0 ? (
                                 <p className="text-xs text-muted-foreground">No sale orders linked to this dispatch.</p>
                             ) : (
@@ -307,6 +349,16 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
                                     <table className="w-full text-xs">
                                         <thead>
                                             <tr className="border-b bg-muted/40 text-left">
+                                                <th className="w-8 px-2 py-1.5 text-center">
+                                                    <div className="flex items-center justify-center">
+                                                        <Checkbox
+                                                            checked={allOrdersSelected ? true : someOrdersSelected ? "indeterminate" : false}
+                                                            onCheckedChange={toggleSelectAllOrders}
+                                                            aria-label="Select all orders"
+                                                            className="h-3.5 w-3.5 data-[state=indeterminate]:bg-primary/60 data-[state=indeterminate]:text-primary-foreground"
+                                                        />
+                                                    </div>
+                                                </th>
                                                 <th className="px-2 py-1.5 font-medium">Order #</th>
                                                 <th className="px-2 py-1.5 font-medium">Customer Ref</th>
                                                 <th className="px-2 py-1.5 font-medium">Product</th>
@@ -315,19 +367,41 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {saleOrders.map((o) => (
-                                                <tr key={o.id} className="border-b last:border-0">
-                                                    <td className="px-2 py-1.5 font-medium whitespace-nowrap">{o.orderNo || "—"}</td>
-                                                    <td className="px-2 py-1.5 whitespace-nowrap">{o.customerRefNo || "—"}</td>
-                                                    <td className="px-2 py-1.5">{o.lensProduct?.lens_name || "—"}</td>
-                                                    <td className="px-2 py-1.5">{o.coating?.name || "—"}</td>
-                                                    <td className="px-2 py-1.5">
-                                                        <span className="text-[10px] px-1.5 py-0.5 rounded border bg-muted/50">
-                                                            {o.dispatchStatus || o.status || "—"}
-                                                        </span>
-                                                    </td>
-                                                </tr>
-                                            ))}
+                                            {saleOrders.map((o) => {
+                                                const isSelected = selectedOrderIds.has(o.id);
+                                                return (
+                                                    <tr
+                                                        key={o.id}
+                                                        onClick={() => toggleOrderSelection(o.id)}
+                                                        className={`border-b last:border-0 cursor-pointer transition-colors hover:bg-muted/40 ${
+                                                            isSelected ? "bg-primary/5" : ""
+                                                        }`}
+                                                    >
+                                                        <td
+                                                            className="w-8 px-2 py-1.5 text-center"
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        >
+                                                            <div className="flex items-center justify-center">
+                                                                <Checkbox
+                                                                    checked={isSelected}
+                                                                    onCheckedChange={() => toggleOrderSelection(o.id)}
+                                                                    aria-label={`Select order ${o.orderNo || o.id}`}
+                                                                    className="h-3.5 w-3.5"
+                                                                />
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-2 py-1.5 font-medium whitespace-nowrap">{o.orderNo || "—"}</td>
+                                                        <td className="px-2 py-1.5 whitespace-nowrap">{o.customerRefNo || "—"}</td>
+                                                        <td className="px-2 py-1.5">{o.lensProduct?.lens_name || "—"}</td>
+                                                        <td className="px-2 py-1.5">{o.coating?.name || "—"}</td>
+                                                        <td className="px-2 py-1.5">
+                                                            <span className="text-[10px] px-1.5 py-0.5 rounded border bg-muted/50">
+                                                                {o.dispatchStatus || o.status || "—"}
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
                                         </tbody>
                                     </table>
                                 </div>
@@ -486,22 +560,23 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
                                     size="xs"
                                     variant="outline"
                                     className="h-7 text-xs px-2.5 gap-1"
-                                    disabled={isReprintBusy || (isLoadingDetail && !detail)}
+                                    disabled={selectedCount === 0 || isReprintBusy || (isLoadingDetail && !detail)}
                                     onClick={() => handleReprintLabels({ printCard: true, printBarcode: false })}
-                                    title="DC Customer Card"
+                                    title={selectedCount === 0 ? "Select at least one order above to reprint" : "DC Customer Card"}
                                 >
                                     <Tag className="h-3 w-3" />
-                                    Reprint Card
+                                    {selectedCount > 0 ? `Reprint Card (${selectedCount})` : "Reprint Card"}
                                 </Button>
                                 <Button
                                     size="xs"
                                     variant="outline"
                                     className="h-7 text-xs px-2.5 gap-1"
-                                    disabled={isReprintBusy || (isLoadingDetail && !detail)}
+                                    disabled={selectedCount === 0 || isReprintBusy || (isLoadingDetail && !detail)}
                                     onClick={() => handleReprintLabels({ printCard: false, printBarcode: true })}
+                                    title={selectedCount === 0 ? "Select at least one order above to reprint" : "DC Customer Barcode"}
                                 >
                                     <Printer className="h-3 w-3" />
-                                    Reprint Barcode
+                                    {selectedCount > 0 ? `Reprint Barcode (${selectedCount})` : "Reprint Barcode"}
                                 </Button>
                                 {record.status === "PENDING" && (
                                     <Button
