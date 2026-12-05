@@ -9,12 +9,12 @@ import { useToast } from "@/hooks/use-toast";
 import { getCustomerMinimal, getLensProductsWithPrices, getCustomerPriceMappings, bulkUpsertPriceMappings } from "@/services/priceMapping";
 import {
   adjustmentSymbol,
-  computeDiscountedPrice,
+  customerCoatingPrice,
   isAdjustmentValueValid,
   priceMappingAdjustmentTypeOptions,
 } from "@/lib/priceMappingDiscount";
 
-const defaultAdjustment = () => ({ adjustmentType: "PERCENTAGE", adjustmentValue: 0 });
+const defaultAdjustment = () => ({ adjustmentType: "PERCENTAGE", adjustmentValue: "" });
 
 // Helper function to group products by type and organize coating data
 const groupProductsByType = (products) => {
@@ -59,14 +59,15 @@ const groupProductsByType = (products) => {
 };
 
 function AdjustmentControls({ adjustmentType, adjustmentValue, onTypeChange, onValueChange, standardPrice, inputClassName = "w-16 h-6" }) {
-  const max = adjustmentType === "PERCENTAGE" ? 100 : standardPrice;
+  const max = adjustmentType === "PERCENTAGE" ? 100 : undefined;
   return (
     <div className="flex flex-col items-center gap-0.5">
       <FormSelect
         options={priceMappingAdjustmentTypeOptions}
         value={adjustmentType}
         onChange={onTypeChange}
-        className="h-6 text-[10px] min-w-[72px]"
+        className="h-6 text-[10px] w-12 min-w-[3rem]"
+        isSearchable={false}
       />
       <div className="flex items-center gap-0.5">
         <Input
@@ -74,7 +75,7 @@ function AdjustmentControls({ adjustmentType, adjustmentValue, onTypeChange, onV
           min="0"
           max={max}
           step="0.01"
-          value={adjustmentValue || ""}
+          value={adjustmentValue === 0 || adjustmentValue === "" ? "" : adjustmentValue}
           onChange={(e) => onValueChange(e.target.value)}
           className={`${inputClassName} text-xs text-center`}
         />
@@ -179,7 +180,15 @@ export default function PriceMappingMain() {
   const setAdjustmentForPrice = (lensPriceId, patch) => {
     setAdjustmentInputs((prev) => {
       const current = prev[lensPriceId] || defaultAdjustment();
-      return { ...prev, [lensPriceId]: { ...current, ...patch } };
+      const next = { ...current, ...patch };
+      if (
+        patch.adjustmentType !== undefined &&
+        patch.adjustmentType !== current.adjustmentType &&
+        patch.adjustmentValue === undefined
+      ) {
+        next.adjustmentValue = "";
+      }
+      return { ...prev, [lensPriceId]: next };
     });
   };
 
@@ -211,7 +220,7 @@ export default function PriceMappingMain() {
       ...prev,
       groupId: group.type_id,
       ...patch,
-      ...(patch.adjustmentType && { adjustmentValue: 0 }),
+      ...(patch.adjustmentType !== undefined && { adjustmentValue: "" }),
     }));
   };
 
@@ -383,7 +392,8 @@ export default function PriceMappingMain() {
                       options={priceMappingAdjustmentTypeOptions}
                       value={activeGroupAdj.adjustmentType}
                       onChange={(value) => handleGroupLevelChange(group, { adjustmentType: value })}
-                      className="h-7 text-xs w-28"
+                      className="h-7 text-xs w-14 min-w-[3.5rem]"
+                      isSearchable={false}
                     />
                     <Input
                       type="number"
@@ -391,7 +401,12 @@ export default function PriceMappingMain() {
                       step="0.01"
                       placeholder="0"
                       className="w-20 h-7 text-xs"
-                      value={activeGroupAdj.adjustmentValue || ""}
+                      value={
+                        activeGroupAdj.adjustmentValue === 0 ||
+                        activeGroupAdj.adjustmentValue === ""
+                          ? ""
+                          : activeGroupAdj.adjustmentValue
+                      }
                       onChange={(e) =>
                         handleGroupLevelChange(group, { adjustmentValue: e.target.value })
                       }
@@ -435,7 +450,7 @@ export default function PriceMappingMain() {
                           <React.Fragment key={`sub_${coating.id}`}>
                             <th className="p-1 text-center text-[10px] text-muted-foreground">Std</th>
                             <th className="p-1 text-center text-[10px] text-muted-foreground">Adjust</th>
-                            <th className="p-1 text-center text-[10px] text-muted-foreground">Final</th>
+                            <th className="p-1 text-center text-[10px] text-muted-foreground">Customer</th>
                           </React.Fragment>
                         ))}
                       </tr>
@@ -464,7 +479,7 @@ export default function PriceMappingMain() {
                             }
 
                             const adj = getAdjustment(priceEntry.id);
-                            const discountedPrice = computeDiscountedPrice(
+                            const customerPrice = customerCoatingPrice(
                               priceEntry.price,
                               adj.adjustmentType,
                               adj.adjustmentValue
@@ -484,7 +499,7 @@ export default function PriceMappingMain() {
                                     onTypeChange={(value) =>
                                       setAdjustmentForPrice(priceEntry.id, {
                                         adjustmentType: value,
-                                        adjustmentValue: 0,
+                                        adjustmentValue: "",
                                       })
                                     }
                                     onValueChange={(value) =>
@@ -494,7 +509,7 @@ export default function PriceMappingMain() {
                                   />
                                 </td>
                                 <td className="p-1 text-center font-medium">
-                                  ₹{discountedPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  ₹{customerPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
                               </React.Fragment>
                             );
@@ -532,14 +547,15 @@ function ProductRowAdjustment({ onApply }) {
           setAdjustmentType(value);
           setAdjustmentValue("");
         }}
-        className="h-6 text-[10px] w-24"
+        className="h-6 text-[10px] w-12 min-w-[3rem]"
+        isSearchable={false}
       />
       <Input
         type="number"
         min="0"
         step="0.01"
         className="w-14 h-6 text-xs"
-        value={adjustmentValue}
+        value={adjustmentValue === 0 || adjustmentValue === "" ? "" : adjustmentValue}
         onChange={(e) => setAdjustmentValue(e.target.value)}
       />
       <Button

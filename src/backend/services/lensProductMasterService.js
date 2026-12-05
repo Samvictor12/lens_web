@@ -1222,10 +1222,15 @@ class LensProductMasterService {
         hasPriceMapping = true;
         adjustmentType = priceMapping.adjustmentType || "PERCENTAGE";
         adjustmentValue = priceMapping.adjustmentValue ?? priceMapping.discountRate ?? 0;
-        discountRate = priceMapping.discountRate;
         lensCostWithDiscount = priceMapping.discountPrice * totalQuantity;
         costWithDiscount = lensCostWithDiscount + totalFittingPrice;
-        discountAmount = lensCostWithoutDiscount - lensCostWithDiscount;
+        if (adjustmentType === "AMOUNT") {
+          discountRate = 0;
+          discountAmount = 0;
+        } else {
+          discountRate = priceMapping.discountRate;
+          discountAmount = Math.max(0, lensCostWithoutDiscount - lensCostWithDiscount);
+        }
       }
 
       return {

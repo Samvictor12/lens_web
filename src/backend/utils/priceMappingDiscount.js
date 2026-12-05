@@ -1,5 +1,7 @@
 /**
- * Shared price-mapping discount resolution (PERCENTAGE | AMOUNT).
+ * Shared price-mapping adjustment (PERCENTAGE | AMOUNT).
+ * PERCENTAGE: adjustmentValue is percent off standard list price.
+ * AMOUNT: adjustmentValue is the customer's fixed coating price (not a rupee discount).
  */
 
 export const PRICE_MAPPING_ADJUSTMENT_TYPES = ['PERCENTAGE', 'AMOUNT'];
@@ -41,12 +43,8 @@ export function computePriceMappingDiscount(standard, adjustmentType, adjustment
   const value = Number(adjustmentValue) || 0;
 
   if (adjustmentType === 'AMOUNT') {
-    const discountPrice = Math.max(0, baseline - value);
-    let discountRate = 0;
-    if (baseline > 0) {
-      discountRate = Math.round(((baseline - discountPrice) / baseline) * 10000) / 100;
-    }
-    return { discountPrice, discountRate };
+    const discountPrice = Math.max(0, value);
+    return { discountPrice, discountRate: 0 };
   }
 
   const pct = Math.min(100, Math.max(0, value));
@@ -66,11 +64,6 @@ export function validateMappingAdjustment(standard, adjustmentType, adjustmentVa
 
   if (adjustmentType === 'PERCENTAGE' && value > 100) {
     return 'PERCENTAGE adjustmentValue must be between 0 and 100';
-  }
-
-  const baseline = Number(standard) || 0;
-  if (adjustmentType === 'AMOUNT' && value > baseline) {
-    return 'AMOUNT adjustmentValue cannot exceed standard list price';
   }
 
   return null;

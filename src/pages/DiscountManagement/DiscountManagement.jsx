@@ -25,7 +25,7 @@ import { apiClient } from '@/services/apiClient';
 import { FormSelect } from '@/components/ui/form-select';
 import {
     adjustmentSymbol,
-    computeDiscountedPrice,
+    customerCoatingPrice,
     getStandardListPrice,
     isAdjustmentValueValid,
     priceMappingAdjustmentTypeOptions,
@@ -318,14 +318,15 @@ export default function DiscountManagement() {
     };
 
     const handleCoatingDiscount = (brandId, productId, coatingId, priceId, priceData, adjustmentType, value) => {
-        const adjustmentValue = parseFloat(value) || 0;
+        const isEmpty = value === '' || value === null || value === undefined;
+        const adjustmentValue = isEmpty ? '' : parseFloat(value) || 0;
         const standard = getStandardListPrice(priceData);
-        if (!isAdjustmentValueValid(standard, adjustmentType, adjustmentValue)) {
+        if (!isEmpty && !isAdjustmentValueValid(standard, adjustmentType, adjustmentValue)) {
             toast({
                 title: 'Invalid Adjustment',
                 description: adjustmentType === 'PERCENTAGE'
                     ? 'Percentage must be between 0 and 100'
-                    : 'Amount cannot exceed standard list price',
+                    : 'Fixed price must be zero or greater',
                 variant: 'destructive',
             });
             return;
@@ -341,7 +342,8 @@ export default function DiscountManagement() {
                 priceId,
                 adjustmentType,
                 adjustmentValue,
-                discount: adjustmentType === 'PERCENTAGE' ? adjustmentValue : 0,
+                discount:
+                    adjustmentType === 'PERCENTAGE' && !isEmpty ? adjustmentValue : 0,
             },
         }));
         setHasUnsavedChanges(true);
@@ -413,11 +415,11 @@ export default function DiscountManagement() {
     const getCurrentAdjustment = (key) => {
         const change = discountChanges[key];
         if (!change) {
-            return { adjustmentType: 'PERCENTAGE', adjustmentValue: 0 };
+            return { adjustmentType: 'PERCENTAGE', adjustmentValue: '' };
         }
         return {
             adjustmentType: change.adjustmentType || 'PERCENTAGE',
-            adjustmentValue: change.adjustmentValue ?? change.discount ?? 0,
+            adjustmentValue: change.adjustmentValue ?? change.discount ?? '',
         };
     };
 
@@ -434,8 +436,8 @@ export default function DiscountManagement() {
         const key = `coating_${priceData.id}`;
         const { adjustmentType, adjustmentValue } = getCurrentAdjustment(key);
         const originalPrice = getStandardListPrice(priceData);
-        const discountedPrice = computeDiscountedPrice(originalPrice, adjustmentType, adjustmentValue);
-        const hasAdjustment = adjustmentValue > 0;
+        const customerPrice = customerCoatingPrice(originalPrice, adjustmentType, adjustmentValue);
+        const hasAdjustment = (parseFloat(adjustmentValue) || 0) > 0;
 
         return (
             <div
@@ -449,16 +451,16 @@ export default function DiscountManagement() {
                         <div className="text-xs text-muted-foreground mt-0.5">
                             Standard: ₹{originalPrice.toFixed(2)}
                             {hasAdjustment && (
-                                <span className="ml-2 text-green-600 font-medium">
-                                    → ₹{discountedPrice.toFixed(2)}
-                                </span>
-                            )}
-                            {hasAdjustment && (
-                                <Badge variant="secondary" className="ml-2">
-                                    {adjustmentType === 'PERCENTAGE'
-                                        ? `-${adjustmentValue}%`
-                                        : `-₹${adjustmentValue}`}
-                                </Badge>
+                                <>
+                                    <span className="ml-2 text-green-600 font-medium">
+                                        → ₹{customerPrice.toFixed(2)}
+                                    </span>
+                                    {adjustmentType === 'PERCENTAGE' && (
+                                        <Badge variant="secondary" className="ml-2">
+                                            -{adjustmentValue}%
+                                        </Badge>
+                                    )}
+                                </>
                             )}
                         </div>
 
@@ -477,10 +479,11 @@ export default function DiscountManagement() {
                                 priceData.id,
                                 priceData,
                                 value,
-                                adjustmentValue
+                                ''
                             )
                         }
-                        className="h-8 text-xs w-32"
+                        className="h-8 text-xs w-14 min-w-[3.5rem]"
+                        isSearchable={false}
                     />
                     <div className="flex items-center gap-1">
                         <Input
@@ -488,7 +491,7 @@ export default function DiscountManagement() {
                             min="0"
                             step="0.1"
                             placeholder="0"
-                            value={adjustmentValue || ''}
+                            value={adjustmentValue === 0 || adjustmentValue === '' ? '' : adjustmentValue}
                             onChange={(e) =>
                                 handleCoatingDiscount(
                                     brand.id,
@@ -502,7 +505,7 @@ export default function DiscountManagement() {
                             }
                             className="w-20 h-8 text-sm"
                         />
-                        <span className="text-xs text-muted-foreground">{adjustmentSymbol(adjustmentType)}</span>
+                        <span className="text-xs text-muted-foreground w-3">{adjustmentSymbol(adjustmentType)}</span>
                     </div>
 
                 </div>
@@ -569,7 +572,8 @@ export default function DiscountManagement() {
                                     }));
                                 }}
                                 onClick={(e) => e.stopPropagation()}
-                                className="h-8 text-xs w-28"
+                                className="h-8 text-xs w-14 min-w-[3.5rem]"
+                                isSearchable={false}
                             />
                             <div className="flex items-center gap-1">
                                 <Input
@@ -577,7 +581,12 @@ export default function DiscountManagement() {
                                     min="0"
                                     step="0.1"
                                     placeholder="0"
-                                    value={productAdj.adjustmentValue}
+                                    value={
+                                        productAdj.adjustmentValue === 0 ||
+                                        productAdj.adjustmentValue === ''
+                                            ? ''
+                                            : productAdj.adjustmentValue
+                                    }
                                     onChange={(e) => {
                                         e.stopPropagation();
                                         handleProductDiscount(brand.id, product.id, productAdj.adjustmentType, e.target.value);
@@ -666,7 +675,8 @@ export default function DiscountManagement() {
                                         }));
                                     }}
                                     onClick={(e) => e.stopPropagation()}
-                                    className="h-9 text-xs w-32"
+                                    className="h-9 text-xs w-14 min-w-[3.5rem]"
+                                    isSearchable={false}
                                 />
                                 <div className="flex items-center gap-1">
                                     <Input
@@ -674,7 +684,12 @@ export default function DiscountManagement() {
                                         min="0"
                                         step="0.1"
                                         placeholder="0"
-                                        value={brandAdj.adjustmentValue}
+                                        value={
+                                            brandAdj.adjustmentValue === 0 ||
+                                            brandAdj.adjustmentValue === ''
+                                                ? ''
+                                                : brandAdj.adjustmentValue
+                                        }
                                         onChange={(e) => {
                                             e.stopPropagation();
                                             handleBrandDiscount(brand.id, brandAdj.adjustmentType, e.target.value);

@@ -9,7 +9,8 @@
 ## Math
 
 - `PERCENTAGE`: `discountPrice = max(0, standard × (1 − value/100))`.
-- `AMOUNT`: `discountPrice = max(0, standard − value)`; `discountRate` = equivalent % for UI.
+- `AMOUNT`: `adjustmentValue` is the **fixed customer coating price** (e.g. list ₹890, fixed ₹180 → `discountPrice` 180); `discountRate` is stored as **0** (no “negative discount” / % row in sale order or mapping UI).
+- UI shows `Standard: ₹X → ₹Y` for both modes; `-N%` badge only for **PERCENTAGE**. Type dropdown labels are **%** and **₹** only.
 
 Use `src/backend/utils/priceMappingDiscount.js` (and `src/lib/priceMappingDiscount.js` on the client). Do not reimplement formulas in UI.
 

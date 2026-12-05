@@ -550,7 +550,7 @@ Customer price mapping supports %- or ₹-based adjustments from standard list p
 ### Acceptance
 
 - User chooses % or ₹ and enters a value at product bulk, per-product bulk, and per-coating cells on customer price mapping and discount management.
-- Backend persists adjustment type and value; `discountPrice` reflects PERCENTAGE or AMOUNT rules; legacy rows default to PERCENTAGE.
+- Backend persists adjustment type and value; `discountPrice` reflects PERCENTAGE (% off list) or AMOUNT (fixed customer coating price, not rupees off list); legacy rows default to PERCENTAGE.
 - `POST calculate-cost` and `apply-discounts` use customer `discountPrice` for mapped coatings.
 - Prisma migration adds fields; APIs validate type and value ranges.
 

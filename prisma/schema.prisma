@@ -993,9 +993,9 @@ model PriceMapping {
   customer_id   Int
   customer      Customer        @relation(fields: [customer_id], references: [id])
   adjustmentType  PriceMappingAdjustmentType @default(PERCENTAGE)
-  adjustmentValue Float                      @default(0)
-  discountRate  Float           @default(0) // Percentage discount for this customer on this lens price
-  discountPrice Float           @default(0) // Calculated discount price after applying discount rate
+  adjustmentValue Float                      @default(0) // PERCENTAGE: % off list; AMOUNT: fixed customer coating price
+  discountRate  Float           @default(0) // Display % off list (derived for AMOUNT)
+  discountPrice Float           @default(0) // Resolved customer coating price
   createdAt     DateTime        @default(now())
   createdBy     Int
   updatedAt     DateTime        @updatedAt
