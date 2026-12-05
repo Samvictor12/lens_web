@@ -567,7 +567,11 @@ export class SaleOrderStatusService {
       where: { id: saleOrderId, deleteStatus: false },
     });
     if (!order) throw new APIError('Sale order not found', 404, 'ORDER_NOT_FOUND');
-    if (!RESET_ELIGIBLE_STATUSES.includes(order.status)) {
+    // Allow resetting PO_CANCELLED from Sale Order view without forcing Queue reset.
+    const canReset =
+      RESET_ELIGIBLE_STATUSES.includes(order.status) ||
+      order.status === 'PO_CANCELLED';
+    if (!canReset) {
       throw new APIError('Order is not in a reset-eligible status', 400, 'INVALID_RESET');
     }
     if (!remark?.trim()) {
