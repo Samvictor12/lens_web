@@ -1,5 +1,5 @@
 import prisma from '../config/prisma.js';
-import { APIError } from '../middleware/errorHandler.js';
+import { APIError, isKnownAppError } from '../middleware/errorHandler.js';
 import { logCreate, logUpdate, logDelete } from '../utils/auditLogger.js';
 import {
   logDatabaseError,
@@ -624,7 +624,7 @@ export class SaleOrderService {
         });
       }
 
-      if (error instanceof APIError) throw error;
+      if (isKnownAppError(error)) throw error;
       console.error('Error creating sale order:', error);
       throw new APIError('Failed to create sale order', 500, 'CREATE_ORDER_ERROR');
     }
@@ -959,7 +959,7 @@ export class SaleOrderService {
 
       return saleOrder;
     } catch (error) {
-      if (error instanceof APIError) throw error;
+      if (isKnownAppError(error)) throw error;
 
       // ✅ LOG THE ERROR
       await logDatabaseError({
@@ -1170,7 +1170,7 @@ export class SaleOrderService {
 
       return updated;
     } catch (error) {
-      if (error instanceof APIError) throw error;
+      if (isKnownAppError(error)) throw error;
 
       // ✅ LOG THE ERROR
       await logDatabaseError({
@@ -1383,7 +1383,7 @@ export class SaleOrderService {
 
       return updated;
     } catch (error) {
-      if (error instanceof APIError) throw error;
+      if (isKnownAppError(error)) throw error;
 
       await logDatabaseError({
         error,
@@ -1741,7 +1741,7 @@ export class SaleOrderService {
       };
     } catch (error) {
       console.error('Error in previewStockAvailability:', error);
-      if (error instanceof APIError) throw error;
+      if (isKnownAppError(error)) throw error;
       throw new APIError(
         'Failed to preview stock availability',
         500,
@@ -1775,7 +1775,7 @@ export class SaleOrderService {
       return this.findMatchingInventoryBySpecs(saleOrder, { applySoftClaims });
     } catch (error) {
       console.error('Error in getMatchingInventoryFIFO:', error);
-      if (error instanceof APIError) throw error;
+      if (isKnownAppError(error)) throw error;
       throw new APIError('Failed to get matching inventory', 500, 'FIFO_MATCH_ERROR');
     }
   }
@@ -1944,7 +1944,7 @@ export class SaleOrderService {
       };
     } catch (error) {
       console.error('Error in getAlternateMatchingInventory:', error);
-      if (error instanceof APIError) throw error;
+      if (isKnownAppError(error)) throw error;
       throw new APIError('Failed to get alternate matching inventory', 500, 'ALTERNATE_MATCH_ERROR');
     }
   }
@@ -2064,7 +2064,7 @@ export class SaleOrderService {
 
       return updated;
     } catch (error) {
-      if (error instanceof APIError) throw error;
+      if (isKnownAppError(error)) throw error;
 
       // ✅ LOG THE ERROR
       await logDatabaseError({
@@ -2210,7 +2210,7 @@ export class SaleOrderService {
 
       return true;
     } catch (error) {
-      if (error instanceof APIError) throw error;
+      if (isKnownAppError(error)) throw error;
 
       // ✅ LOG THE ERROR
       await logDatabaseError({
@@ -2483,7 +2483,7 @@ export class SaleOrderService {
 
       return { newOrder, closedOrder };
     } catch (error) {
-      if (error instanceof APIError) throw error;
+      if (isKnownAppError(error)) throw error;
 
       await logDatabaseError({
         error,

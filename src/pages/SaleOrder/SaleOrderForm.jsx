@@ -3614,6 +3614,8 @@ export default function SaleOrderForm() {
                                     disabled={draftOrderFieldsDisabled}
                                     required
                                     error={errors.category_id}
+                                    labelClassName="w-[104px] min-w-[104px] shrink-0 whitespace-nowrap"
+                                    containerClassName="min-w-0"
                                 />
                                 <FormSelect
                                     singleLine={true} label="Lens Name"
@@ -3630,7 +3632,8 @@ export default function SaleOrderForm() {
                                     disabled={draftOrderFieldsDisabled || isLoadingLensProducts || lensProducts.length === 0}
                                     required
                                     error={errors.lens_id}
-                                    containerClassName="md:col-span-2"
+                                    labelClassName="w-[104px] min-w-[104px] shrink-0 whitespace-nowrap"
+                                    containerClassName="md:col-span-2 min-w-0"
                                 />
                             </div>
 
@@ -3647,6 +3650,8 @@ export default function SaleOrderForm() {
                                     disabled={draftOrderFieldsDisabled}
                                     required={!formData.freeFitting}
                                     error={errors.fitting_id}
+                                    labelClassName="w-[104px] min-w-[104px] shrink-0 whitespace-nowrap"
+                                    containerClassName="min-w-0"
                                 />
                                 <FormSelect
                                     singleLine={true} label="Material"
@@ -3659,6 +3664,8 @@ export default function SaleOrderForm() {
                                     disabled={true}
                                     required
                                     error={errors.material_id}
+                                    labelClassName="w-[104px] min-w-[104px] shrink-0 whitespace-nowrap"
+                                    containerClassName="min-w-0"
                                 />
                                 <FormSelect
                                     singleLine={true} label="Tinting Name"
@@ -3671,6 +3678,8 @@ export default function SaleOrderForm() {
                                     disabled={draftOrderFieldsDisabled}
                                     // required
                                     error={errors.tinting_id}
+                                    labelClassName="w-[104px] min-w-[104px] shrink-0 whitespace-nowrap"
+                                    containerClassName="min-w-0"
                                 />
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -3690,6 +3699,7 @@ export default function SaleOrderForm() {
                                     disabled={draftOrderFieldsDisabled || !formData.lens_id || isLoadingCoatings}
                                     required
                                     error={errors.coating_id}
+                                    labelClassName="w-[104px] min-w-[104px] shrink-0 whitespace-nowrap"
                                     containerClassName="flex-1 min-w-0"
                                 />
                                 <FormInput
@@ -3699,7 +3709,8 @@ export default function SaleOrderForm() {
                                     value={lensProductIndexName}
                                     disabled={true}
                                     placeholder="—"
-                                // containerClassName="w-[120px] shrink-0"
+                                    labelClassName="w-[104px] min-w-[104px] shrink-0 whitespace-nowrap"
+                                    containerClassName="min-w-0"
                                 />
 
                             </div>

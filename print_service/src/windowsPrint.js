@@ -445,7 +445,7 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
     $fontTableR = if ($isLabel) {
       New-Object System.Drawing.Font("Arial", [float]([Math]::Max(1.7, 2.9 * $scale)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     } else {
-      New-Object System.Drawing.Font("Arial", 2.2, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+      New-Object System.Drawing.Font("Arial", 3.0, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
     }
 
     $brushBlack = [System.Drawing.Brushes]::Black
@@ -477,20 +477,24 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
 
     # Meta text lines
     $maxTextW = $qrX - $marginL - 1.5
+    $coatingText = if ($isLabel) { [string]$job.coating } else { "Coating: " + $job.coating }
+    $categoryText = if ($isLabel) { [string]$job.category } else { "Category: " + $job.category }
+    $customerText = if ($isLabel) { [string]$job.customerName } else { "Customer name: " + $job.customerName }
+
     $rect = New-Object System.Drawing.RectangleF([float]$marginL, [float]$y, [float]$maxTextW, [float]$lineH)
     $g.DrawString($job.lensLine, $fontBold, $brushBlack, $rect)
     $y += $lineH
 
     $rect = New-Object System.Drawing.RectangleF([float]$marginL, [float]$y, [float]$maxTextW, [float]$lineH)
-    $g.DrawString("Coating: " + $job.coating, $fontRegular, $brushBlack, $rect)
+    $g.DrawString($coatingText, $fontRegular, $brushBlack, $rect)
     $y += $lineH
 
     $rect = New-Object System.Drawing.RectangleF([float]$marginL, [float]$y, [float]$maxTextW, [float]$lineH)
-    $g.DrawString("Category: " + $job.category, $fontRegular, $brushBlack, $rect)
+    $g.DrawString($categoryText, $fontRegular, $brushBlack, $rect)
     $y += $lineH
 
     $rect = New-Object System.Drawing.RectangleF([float]$marginL, [float]$y, [float]$maxTextW, [float]$lineH)
-    $g.DrawString("Customer name: " + $job.customerName, $fontRegular, $brushBlack, $rect)
+    $g.DrawString($customerText, $fontRegular, $brushBlack, $rect)
     $y += $lineH
 
     if ($job.ptName) {

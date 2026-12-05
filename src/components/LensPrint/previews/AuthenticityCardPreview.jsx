@@ -113,7 +113,7 @@ export default function AuthenticityCardPreview({ data, payload: payloadProp }) 
               <tr>
                 <td
                   colSpan={showAdd ? 6 : 5}
-                  style={{ ...tdStyle, textAlign: "left", color: "#666" }}
+                  style={{ ...tdStyle, textAlign: "left", color: "#666", fontSize: "9.5px", fontWeight: "normal" }}
                 >
                   No eye selected
                 </td>
@@ -154,7 +154,7 @@ export default function AuthenticityCardPreview({ data, payload: payloadProp }) 
 
 const thStyle = {
   border: "0.4px solid #333",
-  padding: "1.2mm 0.8mm",
+  padding: "1mm 0.5mm",
   textAlign: "center",
   fontWeight: "bold",
   background: "#f3f3f3",
@@ -163,6 +163,8 @@ const thStyle = {
 
 const tdStyle = {
   border: "0.4px solid #333",
-  padding: "1.2mm 0.8mm",
+  padding: "1mm 0.5mm",
   textAlign: "center",
+  fontSize: "13px",
+  fontWeight: "bold",
 };

@@ -206,9 +206,13 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
 
   ctx.font = `bold ${lensSize}px ${FONT}`;
   const maxLensLines = height <= 180 ? 1 : 2;
+  const lensValue =
+    String(p.lensLine || p.productLine || "")
+      .replace(/^Lens name:\s*/i, "")
+      .trim() || "-";
   let y = wrapText(
     ctx,
-    p.lensLine || p.productLine || "Lens name: -",
+    lensValue,
     pad,
     pad,
     metaMaxW,
@@ -218,9 +222,9 @@ async function paintBarcodeLabel(ctx, width, height, payload, qrDataUrl) {
 
   ctx.font = `bold ${metaSize}px ${FONT}`;
   const metaLines = [
-    `Coating: ${p.coating || "-"}`,
-    `Category: ${p.category || p.categoryName || "-"}`,
-    `Customer: ${p.customerName || "-"}`,
+    `${p.coating || "-"}`,
+    `${p.category || p.categoryName || "-"}`,
+    `${p.customerName || "-"}`,
   ];
   for (const line of metaLines) {
     ctx.fillText(fitText(ctx, line, metaMaxW), pad, y);

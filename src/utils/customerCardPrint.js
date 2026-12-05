@@ -244,11 +244,12 @@ table.rx {
   flex: 1;
 }
 table.rx th, table.rx td {
-  border: 0.4px solid #333; padding: 1.2mm 0.8mm; text-align: center;
+  border: 0.4px solid #333; padding: 1mm 0.5mm; text-align: center;
 }
 table.rx th { font-weight: bold; background: #f3f3f3; font-size: 9px; }
+table.rx td { font-size: 13px; font-weight: bold; }
 table.rx td.eye { font-weight: bold; width: 7mm; }
-table.rx td.empty { text-align: left; color: #666; }
+table.rx td.empty { text-align: left; color: #666; font-size: 9.5px; font-weight: normal; }
 .footer {
   margin-top: auto; padding-top: 0;
   display: flex; justify-content: space-between;

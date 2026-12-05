@@ -18,6 +18,7 @@ const FormInput = React.forwardRef(
       showCharCount,
       maxLength,
       singleLine = false,
+      labelClassName,
       clearZeroOnFocus = false,
       onFocus,
       onChange,
@@ -49,7 +50,10 @@ const FormInput = React.forwardRef(
       <div className={cn("space-y-1.5", containerClassName)}>
         <div className={`flex gap-2 ${singleLine ? "items-center" : "flex-col justify-between"}`}>
           {label && (
-            <Label htmlFor={inputId} className="text-xs min-w-[60px] w-[180px]">
+            <Label
+              htmlFor={inputId}
+              className={cn("text-xs min-w-[60px] w-[180px]", labelClassName)}
+            >
               {label}{required && <span className="text-red-500"> *</span>}
             </Label>
           )}

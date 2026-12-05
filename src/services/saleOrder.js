@@ -1,4 +1,13 @@
-import { apiClient } from "./apiClient";
+import { apiClient, extractApiErrorMessage } from "./apiClient";
+
+const rethrowSaleOrderError = (error, fallbackMessage) => {
+    const message = extractApiErrorMessage(error, fallbackMessage);
+    if (error instanceof Error) {
+        error.message = message;
+        throw error;
+    }
+    throw new Error(message);
+};
 
 /**
  * Get all sale orders with pagination, search, and filters
@@ -29,9 +38,7 @@ export const getSaleOrders = async (
         const response = await apiClient("get", "/sale-orders", { params });
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch sale orders"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch sale orders");
     }
 };
 
@@ -50,9 +57,7 @@ export const getSaleOrderStats = async (search = "", filters = {}) => {
         });
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch sale order stats"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch sale order stats");
     }
 };
 
@@ -65,9 +70,7 @@ export const getLiveTrackingOrders = async ({ search = "" } = {}) => {
         if (search) params.search = search;
         return await apiClient("get", "/sale-orders/live-tracking", { params });
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch live tracking orders"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch live tracking orders");
     }
 };
 
@@ -79,9 +82,7 @@ export const getSaleOrderById = async (id) => {
         const response = await apiClient("get", `/sale-orders/${id}`);
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch sale order details"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch sale order details");
     }
 };
 
@@ -93,9 +94,7 @@ export const checkCustomerRef = async (ref, customerId = null, excludeId = null)
         const response = await apiClient("get", "/sale-orders/check-customer-ref", { params });
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to check customer reference"
-        );
+        rethrowSaleOrderError(error, "Failed to check customer reference");
     }
 };
 
@@ -111,9 +110,7 @@ export const getRecentOrdersByCustomer = async (customerId) => {
         );
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch recent orders"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch recent orders");
     }
 };
 
@@ -125,9 +122,7 @@ export const createSaleOrder = async (data) => {
         const response = await apiClient("post", "/sale-orders", { data });
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to create sale order"
-        );
+        rethrowSaleOrderError(error, "Failed to create sale order");
     }
 };
 
@@ -139,9 +134,7 @@ export const updateSaleOrder = async (id, data) => {
         const response = await apiClient("put", `/sale-orders/${id}`, { data });
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to update sale order"
-        );
+        rethrowSaleOrderError(error, "Failed to update sale order");
     }
 };
 
@@ -153,9 +146,7 @@ export const deleteSaleOrder = async (id) => {
         const response = await apiClient("delete", `/sale-orders/${id}`);
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to delete sale order"
-        );
+        rethrowSaleOrderError(error, "Failed to delete sale order");
     }
 };
 
@@ -174,9 +165,7 @@ export const updateSaleOrderStatus = async (id, status, remark = undefined, inve
         });
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to update sale order status"
-        );
+        rethrowSaleOrderError(error, "Failed to update sale order status");
     }
 };
 
@@ -184,7 +173,7 @@ export const getStatusLog = async (id) => {
     try {
         return await apiClient("get", `/sale-orders/${id}/status-log`);
     } catch (error) {
-        throw new Error(error.response?.data?.message || "Failed to fetch status log");
+        rethrowSaleOrderError(error, "Failed to fetch status log");
     }
 };
 
@@ -195,7 +184,7 @@ export const raisePoFromSo = async (id, { vendorId, source = "USER", rightEye, l
         if (leftEye !== undefined) data.leftEye = Boolean(leftEye);
         return await apiClient("post", `/sale-orders/${id}/raise-po`, { data });
     } catch (error) {
-        throw new Error(error.response?.data?.message || "Failed to raise PO");
+        rethrowSaleOrderError(error, "Failed to raise PO");
     }
 };
 
@@ -205,7 +194,7 @@ export const approveFreeLens = async (id, remark = null) => {
             data: { remark },
         });
     } catch (error) {
-        throw new Error(error.response?.data?.message || "Failed to approve Free Lens");
+        rethrowSaleOrderError(error, "Failed to approve Free Lens");
     }
 };
 
@@ -215,7 +204,7 @@ export const rejectFreeLens = async (id, remark = null) => {
             data: { remark },
         });
     } catch (error) {
-        throw new Error(error.response?.data?.message || "Failed to reject Free Lens");
+        rethrowSaleOrderError(error, "Failed to reject Free Lens");
     }
 };
 
@@ -223,7 +212,7 @@ export const cancelSaleOrder = async (id, remark) => {
     try {
         return await apiClient("post", `/sale-orders/${id}/cancel`, { data: { remark } });
     } catch (error) {
-        throw new Error(error.response?.data?.message || "Failed to cancel sale order");
+        rethrowSaleOrderError(error, "Failed to cancel sale order");
     }
 };
 
@@ -231,7 +220,7 @@ export const linkPoToSo = async (id, poId) => {
     try {
         return await apiClient("post", `/sale-orders/${id}/link-po`, { data: { poId } });
     } catch (error) {
-        throw new Error(error.response?.data?.message || "Failed to link PO");
+        rethrowSaleOrderError(error, "Failed to link PO");
     }
 };
 
@@ -239,7 +228,7 @@ export const confirmSoReset = async (id, remark) => {
     try {
         return await apiClient("post", `/sale-orders/${id}/confirm-reset`, { data: { remark } });
     } catch (error) {
-        throw new Error(error.response?.data?.message || "Failed to reset sale order");
+        rethrowSaleOrderError(error, "Failed to reset sale order");
     }
 };
 
@@ -247,7 +236,7 @@ export const getInventorySoQueue = async (params = {}) => {
     try {
         return await apiClient("get", "/sale-orders/inventory-queue", { params });
     } catch (error) {
-        throw new Error(error.response?.data?.message || "Failed to fetch inventory queue");
+        rethrowSaleOrderError(error, "Failed to fetch inventory queue");
     }
 };
 
@@ -269,7 +258,7 @@ export const issueSoToPreQc = async (
             },
         });
     } catch (error) {
-        throw new Error(error.response?.data?.message || "Failed to issue to Pre-QC");
+        rethrowSaleOrderError(error, "Failed to issue to Pre-QC");
     }
 };
 
@@ -281,9 +270,7 @@ export const getMatchingInventoryFIFO = async (saleOrderId) => {
         const response = await apiClient("get", `/sale-orders/${saleOrderId}/fifo-matches`);
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch FIFO matching stock"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch FIFO matching stock");
     }
 };
 
@@ -300,11 +287,7 @@ export const previewStockAvailability = async (payload) => {
         );
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message ||
-                error.message ||
-                "Failed to preview stock availability"
-        );
+        rethrowSaleOrderError(error, "Failed to preview stock availability");
     }
 };
 
@@ -316,9 +299,7 @@ export const getAlternateMatchingInventory = async (saleOrderId) => {
         const response = await apiClient("get", `/sale-orders/${saleOrderId}/alternate-matches`);
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch alternate matching stock"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch alternate matching stock");
     }
 };
 
@@ -354,9 +335,7 @@ export const getLensPriceId = async (lensId, coatingId) => {
             message: "No prices available for this lens",
         };
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch lens price"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch lens price");
     }
 };
 
@@ -376,9 +355,7 @@ export const checkCreditLimit = async (data) => {
             return null;
         }
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch credit limit"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch credit limit");
     }
 };
 
@@ -401,9 +378,7 @@ export const calculateProductCost = async (data) => {
         });
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to calculate product cost"
-        );
+        rethrowSaleOrderError(error, "Failed to calculate product cost");
     }
 };
 
@@ -415,9 +390,7 @@ export const getCustomersDropdown = async () => {
         const response = await apiClient("get", "/customer-master/dropdown");
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch customers"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch customers");
     }
 };
 
@@ -429,9 +402,7 @@ export const getLensProductsDropdown = async () => {
         const response = await apiClient("get", "/v1/lens-products/dropdown");
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch lens products"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch lens products");
     }
 };
 
@@ -443,9 +414,7 @@ export const getLensCategoriesDropdown = async () => {
         const response = await apiClient("get", "/v1/lens-categories/dropdown");
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch lens categories"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch lens categories");
     }
 };
 
@@ -457,9 +426,7 @@ export const getLensTypesDropdown = async () => {
         const response = await apiClient("get", "/v1/lens-types/dropdown");
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch lens types"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch lens types");
     }
 };
 
@@ -471,9 +438,7 @@ export const getLensDiaDropdown = async () => {
         const response = await apiClient("get", "/lens-dias/dropdown");
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch lens dia options"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch lens dia options");
     }
 };
 
@@ -485,9 +450,7 @@ export const getLensFittingsDropdown = async () => {
         const response = await apiClient("get", "/lens-fittings/dropdown");
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch lens fittings"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch lens fittings");
     }
 };
 
@@ -499,9 +462,7 @@ export const getLensCoatingsDropdown = async () => {
         const response = await apiClient("get", "/v1/lens-coatings/dropdown");
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch lens coatings"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch lens coatings");
     }
 };
 
@@ -513,9 +474,7 @@ export const getLensMaterialsDropdown = async () => {
         const response = await apiClient("get", "/v1/lens-materials/dropdown");
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch lens materials"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch lens materials");
     }
 };
 
@@ -532,9 +491,7 @@ export const getLensTintingsDropdown = async (filters = {}) => {
         const response = await apiClient("get", "/v1/lens-tintings/dropdown", { params });
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch lens tintings"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch lens tintings");
     }
 };
 
@@ -546,9 +503,7 @@ export const getUsersDropdown = async () => {
         const response = await apiClient("get", "/user-master/dropdown");
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch users"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch users");
     }
 };
 
@@ -560,9 +515,7 @@ export const getLensProductById = async (lensId) => {
         const response = await apiClient("get", `/v1/lens-products/${lensId}`);
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch lens product details"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch lens product details");
     }
 };
 
@@ -574,9 +527,7 @@ export const getFittingById = async (fittingId) => {
         const response = await apiClient("get", `/lens-fittings/${fittingId}`);
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch fitting details"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch fitting details");
     }
 };
 
@@ -588,9 +539,7 @@ export const getTintingById = async (tintingId) => {
         const response = await apiClient("get", `/v1/lens-tintings/${tintingId}`);
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch tinting details"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch tinting details");
     }
 };
 
@@ -602,9 +551,7 @@ export const getSaleOrdersDropdown = async () => {
         const response = await apiClient("get", "/sale-orders/dropdown");
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch sale orders"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch sale orders");
     }
 };
 /**
@@ -618,9 +565,7 @@ export const getLensProductsFiltered = async (typeId, categoryId) => {
         const response = await apiClient("get", `/v1/lens-products/dropdown?${params.toString()}`);
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch filtered lens products"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch filtered lens products");
     }
 };
 
@@ -635,9 +580,7 @@ export const closeAndCreateSaleOrder = async (id) => {
         const response = await apiClient("post", `/sale-orders/${id}/close-and-create`);
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to close and create sale order"
-        );
+        rethrowSaleOrderError(error, "Failed to close and create sale order");
     }
 };
 
@@ -646,8 +589,6 @@ export const getLensCoatingsByLensProduct = async (lensId) => {
         const response = await apiClient("get", `/v1/lens-coatings/by-lens-product?lens_id=${lensId}`);
         return response;
     } catch (error) {
-        throw new Error(
-            error.response?.data?.message || "Failed to fetch coatings for lens product"
-        );
+        rethrowSaleOrderError(error, "Failed to fetch coatings for lens product");
     }
 };

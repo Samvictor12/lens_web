@@ -28,7 +28,10 @@ async function prepareBarcodeLabelJob(payload, widthMm, heightMm) {
     fs.writeFileSync(qrPath, qrBuffer);
   }
 
-  const lensLine = String(payload.lensLine || payload.productLine || 'Lens name: -');
+  const lensLine =
+    String(payload.lensLine || payload.productLine || '')
+      .replace(/^Lens name:\s*/i, '')
+      .trim() || '-';
   const coating = String(payload.coating || '-');
   const category = String(payload.category || payload.categoryName || '-');
   const customerName = String(payload.customerName || '-');

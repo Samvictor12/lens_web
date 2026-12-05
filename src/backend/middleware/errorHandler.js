@@ -12,19 +12,37 @@ export class APIError extends Error {
   }
 }
 
+export const isKnownAppError = (error) =>
+  error instanceof APIError ||
+  error instanceof Prisma.PrismaClientKnownRequestError ||
+  error instanceof Prisma.PrismaClientValidationError;
+
+function formatPrismaTarget(meta) {
+  const raw = meta?.target ?? meta?.driverAdapterError?.cause?.constraint?.fields;
+  const fields = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
+  const cleaned = fields
+    .map((f) => String(f).replace(/[`"]/g, '').trim())
+    .filter(Boolean);
+  return cleaned.length > 0 ? cleaned.join(', ') : null;
+}
+
 export const errorHandler = (error, req, res, next) => {
   console.error('Error:', error);
 
   // Handle Prisma errors
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     switch (error.code) {
-      case 'P2002': // Unique constraint violation
+      case 'P2002': { // Unique constraint violation
+        const target = formatPrismaTarget(error.meta);
         return res.status(409).json({
           status: 'error',
           code: 'UNIQUE_CONSTRAINT_VIOLATION',
-          message: 'A record with this value already exists.',
+          message: target
+            ? `A record with this ${target} already exists.`
+            : 'A record with this value already exists.',
           details: error.meta
         });
+      }
 
       case 'P2014': // Required relation violation
         return res.status(400).json({
@@ -62,6 +80,15 @@ export const errorHandler = (error, req, res, next) => {
           } : undefined
         });
     }
+  }
+
+  if (error instanceof Prisma.PrismaClientValidationError) {
+    return res.status(400).json({
+      status: 'error',
+      code: 'VALIDATION_ERROR',
+      message: 'Invalid data provided for database operation.',
+      details: process.env.NODE_ENV === 'development' ? error.message : undefined,
+    });
   }
 
   // Handle validation errors

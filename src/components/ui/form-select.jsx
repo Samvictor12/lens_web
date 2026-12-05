@@ -20,6 +20,7 @@ const FormSelect = React.forwardRef(
       containerClassName,
       className,
       singleLine = false,
+      labelClassName,
       menuPortalTarget,
       menuPosition = "fixed",
       ...props
@@ -171,7 +172,10 @@ const FormSelect = React.forwardRef(
 
           {/* Label */}
           {label && (
-            <Label htmlFor={inputId} className="text-xs min-w-[60px] w-[180px]">
+            <Label
+              htmlFor={inputId}
+              className={cn("text-xs min-w-[60px] w-[180px]", labelClassName)}
+            >
               {label}{required && <span className="text-red-500"> *</span>}
             </Label>
           )}
@@ -193,7 +197,7 @@ const FormSelect = React.forwardRef(
             menuPortalTarget={resolvedMenuPortalTarget}
             menuPosition={menuPosition}
             styles={customStyles}
-            className={cn("react-select-container w-full", className)}
+            className={cn("react-select-container w-full min-w-0", className)}
             classNamePrefix="react-select"
             noOptionsMessage={() => "No options found"}
           />
