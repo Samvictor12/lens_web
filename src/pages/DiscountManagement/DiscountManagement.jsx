@@ -23,6 +23,13 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { apiClient } from '@/services/apiClient';
 import { FormSelect } from '@/components/ui/form-select';
+import {
+    adjustmentSymbol,
+    customerCoatingPrice,
+    getStandardListPrice,
+    isAdjustmentValueValid,
+    priceMappingAdjustmentTypeOptions,
+} from '@/lib/priceMappingDiscount';
 
 export default function DiscountManagement() {
     const { customerId: urlCustomerId } = useParams();
@@ -53,8 +60,8 @@ export default function DiscountManagement() {
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
     // Store brand and product level discount values for display only
-    const [brandDiscounts, setBrandDiscounts] = useState({});
-    const [productDiscounts, setProductDiscounts] = useState({});
+    const [brandAdjustments, setBrandAdjustments] = useState({});
+    const [productAdjustments, setProductAdjustments] = useState({});
 
     // Fetch customers on mount (only in standalone mode)
     useEffect(() => {
@@ -124,27 +131,26 @@ export default function DiscountManagement() {
 
                 // If customer has custom pricing, populate discount states from existing data
                 if (response.data.hasPriceMapping) {
-                    const newBrandDiscounts = {};
-                    const newProductDiscounts = {};
                     const newDiscountChanges = {};
 
                     brands.forEach(brand => {
                         brand.lensProductMasters?.forEach(product => {
                             product.lensPriceMasters?.forEach(priceData => {
-                                // Check if this coating has a price mapping with discount rate
                                 if (priceData.priceMappings && priceData.priceMappings.length > 0) {
                                     const mapping = priceData.priceMappings[0];
-                                    const discountRate = mapping.discountRate || 0;
+                                    const adjustmentType = mapping.adjustmentType || 'PERCENTAGE';
+                                    const adjustmentValue = mapping.adjustmentValue ?? mapping.discountRate ?? 0;
 
-                                    if (discountRate > 0) {
-                                        // Store the coating-level discount
+                                    if (adjustmentValue > 0) {
                                         newDiscountChanges[`coating_${priceData.id}`] = {
                                             type: 'coating',
                                             brandId: brand.id,
                                             productId: product.id,
                                             coatingId: priceData.coating.id,
                                             priceId: priceData.id,
-                                            discount: discountRate,
+                                            adjustmentType,
+                                            adjustmentValue,
+                                            discount: mapping.discountRate || adjustmentValue,
                                         };
                                     }
                                 }
@@ -152,7 +158,6 @@ export default function DiscountManagement() {
                         });
                     });
 
-                    // Set the discount changes state (this will show the discount values in coating inputs)
                     setDiscountChanges(newDiscountChanges);
 
                     // Note: We don't set hasUnsavedChanges to true since these are already saved discounts
@@ -226,95 +231,81 @@ export default function DiscountManagement() {
     };
 
     // Handle discount changes - Optimized to directly update coating prices
-    const handleBrandDiscount = (brandId, value) => {
-        const discount = parseFloat(value) || 0;
-        if (discount < 0 || discount > 100) {
-            toast({
-                title: 'Invalid Discount',
-                description: 'Discount must be between 0 and 100',
-                variant: 'destructive',
-            });
-            return;
-        }
+    const buildCoatingChange = (brandId, productId, priceData, adjustmentType, adjustmentValue) => ({
+        type: 'coating',
+        brandId,
+        productId,
+        coatingId: priceData.coating.id,
+        priceId: priceData.id,
+        adjustmentType,
+        adjustmentValue,
+        discount: adjustmentType === 'PERCENTAGE' ? adjustmentValue : 0,
+    });
 
-        // Store brand-level discount for display
-        setBrandDiscounts(prev => ({
-            ...prev,
-            [brandId]: discount
-        }));
-
-        // Find the brand and apply discount to ALL coatings in ALL products
+    const handleBrandDiscount = (brandId, adjustmentType, value) => {
+        const adjustmentValue = parseFloat(value) || 0;
         const brand = brandsData.find(b => b.id === brandId);
         if (!brand || !brand.lensProductMasters) return;
 
+        setBrandAdjustments(prev => ({
+            ...prev,
+            [brandId]: { adjustmentType, adjustmentValue: value }
+        }));
+
         const newChanges = { ...discountChanges };
-        const newProductDiscounts = { ...productDiscounts };
+        const newProductAdjustments = { ...productAdjustments };
 
-        // Cascade discount to all products and coatings in this brand
         brand.lensProductMasters.forEach(product => {
-            // Set product-level discount for display
-            newProductDiscounts[product.id] = discount;
-
+            newProductAdjustments[product.id] = { adjustmentType, adjustmentValue: value };
             if (product.lensPriceMasters) {
                 product.lensPriceMasters.forEach(priceData => {
-                    newChanges[`coating_${priceData.id}`] = {
-                        type: 'coating',
+                    const standard = getStandardListPrice(priceData);
+                    if (!isAdjustmentValueValid(standard, adjustmentType, adjustmentValue)) return;
+                    newChanges[`coating_${priceData.id}`] = buildCoatingChange(
                         brandId,
-                        productId: product.id,
-                        coatingId: priceData.coating.id,
-                        priceId: priceData.id,
-                        discount,
-                    };
+                        product.id,
+                        priceData,
+                        adjustmentType,
+                        adjustmentValue
+                    );
                 });
             }
         });
 
-        setProductDiscounts(newProductDiscounts);
+        setProductAdjustments(newProductAdjustments);
         setDiscountChanges(newChanges);
         setHasUnsavedChanges(true);
 
         toast({
             title: 'Brand Discount Applied',
-            description: `${discount}% discount applied to all products and coatings in ${brand.name}`,
+            description: `Adjustment applied to all products and coatings in ${brand.name}`,
         });
     };
 
-    const handleProductDiscount = (brandId, productId, value) => {
-        const discount = parseFloat(value) || 0;
-        if (discount < 0 || discount > 100) {
-            toast({
-                title: 'Invalid Discount',
-                description: 'Discount must be between 0 and 100',
-                variant: 'destructive',
-            });
-            return;
-        }
-
-        // Store product-level discount for display
-        setProductDiscounts(prev => ({
-            ...prev,
-            [productId]: discount
-        }));
-
-        // Find the product and apply discount to ALL coatings
+    const handleProductDiscount = (brandId, productId, adjustmentType, value) => {
+        const adjustmentValue = parseFloat(value) || 0;
         const brand = brandsData.find(b => b.id === brandId);
         if (!brand) return;
 
         const product = brand.lensProductMasters?.find(p => p.id === productId);
         if (!product || !product.lensPriceMasters) return;
 
-        const newChanges = { ...discountChanges };
+        setProductAdjustments(prev => ({
+            ...prev,
+            [productId]: { adjustmentType, adjustmentValue: value }
+        }));
 
-        // Cascade discount to all coatings in this product
+        const newChanges = { ...discountChanges };
         product.lensPriceMasters.forEach(priceData => {
-            newChanges[`coating_${priceData.id}`] = {
-                type: 'coating',
+            const standard = getStandardListPrice(priceData);
+            if (!isAdjustmentValueValid(standard, adjustmentType, adjustmentValue)) return;
+            newChanges[`coating_${priceData.id}`] = buildCoatingChange(
                 brandId,
                 productId,
-                coatingId: priceData.coating.id,
-                priceId: priceData.id,
-                discount,
-            };
+                priceData,
+                adjustmentType,
+                adjustmentValue
+            );
         });
 
         setDiscountChanges(newChanges);
@@ -322,16 +313,20 @@ export default function DiscountManagement() {
 
         toast({
             title: 'Product Discount Applied',
-            description: `${discount}% discount applied to all coatings in ${product.lens_name}`,
+            description: `Adjustment applied to all coatings in ${product.lens_name}`,
         });
     };
 
-    const handleCoatingDiscount = (brandId, productId, coatingId, priceId, value) => {
-        const discount = parseFloat(value) || 0;
-        if (discount < 0 || discount > 100) {
+    const handleCoatingDiscount = (brandId, productId, coatingId, priceId, priceData, adjustmentType, value) => {
+        const isEmpty = value === '' || value === null || value === undefined;
+        const adjustmentValue = isEmpty ? '' : parseFloat(value) || 0;
+        const standard = getStandardListPrice(priceData);
+        if (!isEmpty && !isAdjustmentValueValid(standard, adjustmentType, adjustmentValue)) {
             toast({
-                title: 'Invalid Discount',
-                description: 'Discount must be between 0 and 100',
+                title: 'Invalid Adjustment',
+                description: adjustmentType === 'PERCENTAGE'
+                    ? 'Percentage must be between 0 and 100'
+                    : 'Fixed price must be zero or greater',
                 variant: 'destructive',
             });
             return;
@@ -345,7 +340,10 @@ export default function DiscountManagement() {
                 productId,
                 coatingId,
                 priceId,
-                discount,
+                adjustmentType,
+                adjustmentValue,
+                discount:
+                    adjustmentType === 'PERCENTAGE' && !isEmpty ? adjustmentValue : 0,
             },
         }));
         setHasUnsavedChanges(true);
@@ -385,8 +383,8 @@ export default function DiscountManagement() {
                     description: `Discounts applied successfully to ${response.data.affected} items`,
                 });
                 setDiscountChanges({});
-                setBrandDiscounts({});
-                setProductDiscounts({});
+                setBrandAdjustments({});
+                setProductAdjustments({});
                 setHasUnsavedChanges(false);
                 fetchDiscountData(); // Refresh data
             }
@@ -405,8 +403,8 @@ export default function DiscountManagement() {
     // Reset changes
     const resetChanges = () => {
         setDiscountChanges({});
-        setBrandDiscounts({});
-        setProductDiscounts({});
+        setBrandAdjustments({});
+        setProductAdjustments({});
         setHasUnsavedChanges(false);
         toast({
             title: 'Changes Reset',
@@ -414,14 +412,15 @@ export default function DiscountManagement() {
         });
     };
 
-    // Calculate discounted price
-    const calculateDiscountedPrice = (price, discount) => {
-        return price - (price * discount) / 100;
-    };
-
-    // Get current discount value for input
-    const getCurrentDiscount = (key) => {
-        return discountChanges[key]?.discount || 0;
+    const getCurrentAdjustment = (key) => {
+        const change = discountChanges[key];
+        if (!change) {
+            return { adjustmentType: 'PERCENTAGE', adjustmentValue: '' };
+        }
+        return {
+            adjustmentType: change.adjustmentType || 'PERCENTAGE',
+            adjustmentValue: change.adjustmentValue ?? change.discount ?? '',
+        };
     };
 
     // Filter brands based on search
@@ -435,9 +434,10 @@ export default function DiscountManagement() {
     // Render coating row
     const renderCoating = (brand, product, coating, priceData) => {
         const key = `coating_${priceData.id}`;
-        const currentDiscount = getCurrentDiscount(key);
-        const originalPrice = priceData.price;
-        const discountedPrice = calculateDiscountedPrice(originalPrice, currentDiscount);
+        const { adjustmentType, adjustmentValue } = getCurrentAdjustment(key);
+        const originalPrice = getStandardListPrice(priceData);
+        const customerPrice = customerCoatingPrice(originalPrice, adjustmentType, adjustmentValue);
+        const hasAdjustment = (parseFloat(adjustmentValue) || 0) > 0;
 
         return (
             <div
@@ -449,16 +449,18 @@ export default function DiscountManagement() {
                     <div className="flex-1">
                         <div className="font-medium text-sm">{coating.name}</div>
                         <div className="text-xs text-muted-foreground mt-0.5">
-                            Original Price: ₹{originalPrice.toFixed(2)}
-                            {currentDiscount > 0 && (
-                                <span className="ml-2 text-green-600 font-medium">
-                                    → ₹{discountedPrice.toFixed(2)}
-                                </span>
-                            )}
-                            {currentDiscount > 0 && (
-                                <Badge variant="secondary" className="ml-2">
-                                    -{currentDiscount}%
-                                </Badge>
+                            Standard: ₹{originalPrice.toFixed(2)}
+                            {hasAdjustment && (
+                                <>
+                                    <span className="ml-2 text-green-600 font-medium">
+                                        → ₹{customerPrice.toFixed(2)}
+                                    </span>
+                                    {adjustmentType === 'PERCENTAGE' && (
+                                        <Badge variant="secondary" className="ml-2">
+                                            -{adjustmentValue}%
+                                        </Badge>
+                                    )}
+                                </>
                             )}
                         </div>
 
@@ -466,26 +468,44 @@ export default function DiscountManagement() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                    <FormSelect
+                        options={priceMappingAdjustmentTypeOptions}
+                        value={adjustmentType}
+                        onChange={(value) =>
+                            handleCoatingDiscount(
+                                brand.id,
+                                product.id,
+                                coating.id,
+                                priceData.id,
+                                priceData,
+                                value,
+                                ''
+                            )
+                        }
+                        className="h-8 text-xs w-14 min-w-[3.5rem]"
+                        isSearchable={false}
+                    />
                     <div className="flex items-center gap-1">
                         <Input
                             type="number"
                             min="0"
-                            max="100"
                             step="0.1"
                             placeholder="0"
-                            value={currentDiscount || ''}
+                            value={adjustmentValue === 0 || adjustmentValue === '' ? '' : adjustmentValue}
                             onChange={(e) =>
                                 handleCoatingDiscount(
                                     brand.id,
                                     product.id,
                                     coating.id,
                                     priceData.id,
+                                    priceData,
+                                    adjustmentType,
                                     e.target.value
                                 )
                             }
                             className="w-20 h-8 text-sm"
                         />
-                        <Percent className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-xs text-muted-foreground w-3">{adjustmentSymbol(adjustmentType)}</span>
                     </div>
 
                 </div>
@@ -496,12 +516,8 @@ export default function DiscountManagement() {
     // Render product row
     const renderProduct = (brand, product) => {
         const isExpanded = expandedProducts.has(product.id);
-        const productKey = `product_${product.id}`;
-        const currentDiscount = getCurrentDiscount(productKey);
         const hasCoatings = product.lensPriceMasters && product.lensPriceMasters.length > 0;
-
-        // Get product-level discount value for display
-        const productDiscountValue = productDiscounts[product.id] || '';
+        const productAdj = productAdjustments[product.id] || { adjustmentType: 'PERCENTAGE', adjustmentValue: '' };
 
         return (
             <div key={product.id} className="border-l-2 border-primary/20 ml-6 pl-4 space-y-2">
@@ -546,22 +562,39 @@ export default function DiscountManagement() {
                             <Label className="text-xs text-muted-foreground mr-2">
                                 Apply to all coatings:
                             </Label>
+                            <FormSelect
+                                options={priceMappingAdjustmentTypeOptions}
+                                value={productAdj.adjustmentType}
+                                onChange={(value) => {
+                                    setProductAdjustments((prev) => ({
+                                        ...prev,
+                                        [product.id]: { adjustmentType: value, adjustmentValue: '' },
+                                    }));
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                                className="h-8 text-xs w-14 min-w-[3.5rem]"
+                                isSearchable={false}
+                            />
                             <div className="flex items-center gap-1">
                                 <Input
                                     type="number"
                                     min="0"
-                                    max="100"
                                     step="0.1"
                                     placeholder="0"
-                                    value={productDiscountValue}
+                                    value={
+                                        productAdj.adjustmentValue === 0 ||
+                                        productAdj.adjustmentValue === ''
+                                            ? ''
+                                            : productAdj.adjustmentValue
+                                    }
                                     onChange={(e) => {
                                         e.stopPropagation();
-                                        handleProductDiscount(brand.id, product.id, e.target.value);
+                                        handleProductDiscount(brand.id, product.id, productAdj.adjustmentType, e.target.value);
                                     }}
                                     onClick={(e) => e.stopPropagation()}
                                     className="w-20 h-8 text-sm"
                                 />
-                                <Percent className="h-4 w-4 text-muted-foreground" />
+                                <span className="text-xs text-muted-foreground">{adjustmentSymbol(productAdj.adjustmentType)}</span>
                             </div>
                         </div>
                     )}
@@ -582,20 +615,8 @@ export default function DiscountManagement() {
     // Render brand row
     const renderBrand = (brand) => {
         const isExpanded = expandedBrands.has(brand.id);
-        const brandKey = `brand_${brand.id}`;
-        const currentDiscount = getCurrentDiscount(brandKey);
         const hasProducts = brand.lensProductMasters && brand.lensProductMasters.length > 0;
-
-        // Get brand-level discount value for display
-        const brandDiscountValue = brandDiscounts[brand.id] || '';
-
-        console.log('Rendering brand:', brand.name,
-            '\nHas products:', hasProducts,
-            "\nisExpanded", isExpanded,
-            "\nbrandKey", brandKey,
-            "\ncurrentDiscount", currentDiscount,
-            "\nBrand Data:", brand
-        );
+        const brandAdj = brandAdjustments[brand.id] || { adjustmentType: 'PERCENTAGE', adjustmentValue: '' };
         return (
             <Card key={brand.id} className="mb-4">
                 <CardContent className="p-4">
@@ -644,22 +665,39 @@ export default function DiscountManagement() {
                                 <Label className="text-sm text-muted-foreground mr-2">
                                     Apply to all products:
                                 </Label>
+                                <FormSelect
+                                    options={priceMappingAdjustmentTypeOptions}
+                                    value={brandAdj.adjustmentType}
+                                    onChange={(value) => {
+                                        setBrandAdjustments((prev) => ({
+                                            ...prev,
+                                            [brand.id]: { adjustmentType: value, adjustmentValue: '' },
+                                        }));
+                                    }}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="h-9 text-xs w-14 min-w-[3.5rem]"
+                                    isSearchable={false}
+                                />
                                 <div className="flex items-center gap-1">
                                     <Input
                                         type="number"
                                         min="0"
-                                        max="100"
                                         step="0.1"
                                         placeholder="0"
-                                        value={brandDiscountValue}
+                                        value={
+                                            brandAdj.adjustmentValue === 0 ||
+                                            brandAdj.adjustmentValue === ''
+                                                ? ''
+                                                : brandAdj.adjustmentValue
+                                        }
                                         onChange={(e) => {
                                             e.stopPropagation();
-                                            handleBrandDiscount(brand.id, e.target.value);
+                                            handleBrandDiscount(brand.id, brandAdj.adjustmentType, e.target.value);
                                         }}
                                         onClick={(e) => e.stopPropagation()}
                                         className="w-24 h-9"
                                     />
-                                    <Percent className="h-5 w-5 text-muted-foreground" />
+                                    <span className="text-sm text-muted-foreground">{adjustmentSymbol(brandAdj.adjustmentType)}</span>
                                 </div>
                             </div>
                         )}
@@ -756,8 +794,8 @@ export default function DiscountManagement() {
                                         setSelectedCustomer(customer || null);
                                         setBrandsData([]);
                                         setDiscountChanges({});
-                                        setBrandDiscounts({});
-                                        setProductDiscounts({});
+                                        setBrandAdjustments({});
+                                        setProductAdjustments({});
                                         setExpandedBrands(new Set());
                                         setExpandedProducts(new Set());
                                         setIsAllExpanded(false);

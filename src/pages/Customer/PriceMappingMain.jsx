@@ -4,12 +4,20 @@ import { ArrowLeft, Save, Loader2, ChevronDown, ChevronRight } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
+import { FormSelect } from "@/components/ui/form-select";
 import { useToast } from "@/hooks/use-toast";
 import { getCustomerMinimal, getLensProductsWithPrices, getCustomerPriceMappings, bulkUpsertPriceMappings } from "@/services/priceMapping";
+import {
+  adjustmentSymbol,
+  customerCoatingPrice,
+  isAdjustmentValueValid,
+  priceMappingAdjustmentTypeOptions,
+} from "@/lib/priceMappingDiscount";
+
+const defaultAdjustment = () => ({ adjustmentType: "PERCENTAGE", adjustmentValue: "" });
 
 // Helper function to group products by type and organize coating data
 const groupProductsByType = (products) => {
-  // First, collect all unique coatings across all products
   const allCoatingsMap = new Map();
   products.forEach(product => {
     product.prices.forEach(priceEntry => {
@@ -23,12 +31,10 @@ const groupProductsByType = (products) => {
     a.name.localeCompare(b.name)
   );
 
-  // Then group by lens type (for now we'll use a placeholder approach)
-  // Since the API doesn't return type info, we'll group by brand as a workaround
   const grouped = new Map();
   
   products.forEach(product => {
-    const groupKey = product.brand; // Using brand as proxy for type
+    const groupKey = product.brand;
     if (!grouped.has(groupKey)) {
       grouped.set(groupKey, {
         type_name: groupKey,
@@ -38,7 +44,6 @@ const groupProductsByType = (products) => {
       });
     }
     
-    // Transform prices array to object keyed by coating_id
     const pricesMap = {};
     product.prices.forEach(priceEntry => {
       pricesMap[priceEntry.coating.id] = priceEntry;
@@ -53,6 +58,33 @@ const groupProductsByType = (products) => {
   return Array.from(grouped.values());
 };
 
+function AdjustmentControls({ adjustmentType, adjustmentValue, onTypeChange, onValueChange, standardPrice, inputClassName = "w-16 h-6" }) {
+  const max = adjustmentType === "PERCENTAGE" ? 100 : undefined;
+  return (
+    <div className="flex flex-col items-center gap-0.5">
+      <FormSelect
+        options={priceMappingAdjustmentTypeOptions}
+        value={adjustmentType}
+        onChange={onTypeChange}
+        className="h-6 text-[10px] w-12 min-w-[3rem]"
+        isSearchable={false}
+      />
+      <div className="flex items-center gap-0.5">
+        <Input
+          type="number"
+          min="0"
+          max={max}
+          step="0.01"
+          value={adjustmentValue === 0 || adjustmentValue === "" ? "" : adjustmentValue}
+          onChange={(e) => onValueChange(e.target.value)}
+          className={`${inputClassName} text-xs text-center`}
+        />
+        <span className="text-[10px] text-muted-foreground">{adjustmentSymbol(adjustmentType)}</span>
+      </div>
+    </div>
+  );
+}
+
 export default function PriceMappingMain() {
   const { customerId } = useParams();
   const navigate = useNavigate();
@@ -64,21 +96,19 @@ export default function PriceMappingMain() {
   const [groupedProducts, setGroupedProducts] = useState([]);
   const [expandedGroups, setExpandedGroups] = useState({});
   const [priceMappings, setPriceMappings] = useState({});
-  const [discountInputs, setDiscountInputs] = useState({});
+  const [adjustmentInputs, setAdjustmentInputs] = useState({});
+  const [groupLevelAdjustment, setGroupLevelAdjustment] = useState(defaultAdjustment());
 
-  // Fetch customer and products data
   useEffect(() => {
     const fetchData = async () => {
       try {
         setIsLoading(true);
         
-        // Fetch minimal customer details (id, code, name only)
         const customerResponse = await getCustomerMinimal(customerId);
         if (customerResponse.success) {
           setCustomer(customerResponse.data);
         }
 
-        // Fetch all lens products with prices (paginated)
         let allProducts = [];
         let currentPage = 1;
         let hasMore = true;
@@ -87,13 +117,11 @@ export default function PriceMappingMain() {
           const productsResponse = await getLensProductsWithPrices({
             activeStatus: true,
             page: currentPage,
-            limit: 100 // Max allowed by backend
+            limit: 100
           });
 
           if (productsResponse.success && productsResponse.data) {
             allProducts = [...allProducts, ...productsResponse.data];
-            
-            // Check if there are more pages
             const { page, pages } = productsResponse.pagination || {};
             hasMore = page < pages;
             currentPage++;
@@ -102,16 +130,14 @@ export default function PriceMappingMain() {
           }
         }
 
-        // Group products by type
         const grouped = groupProductsByType(allProducts);
         setGroupedProducts(grouped);
 
-        // Fetch existing price mappings for this customer
         try {
           const mappingsResponse = await getCustomerPriceMappings(customerId);
           if (mappingsResponse.success && mappingsResponse.data) {
             const mappingsMap = {};
-            const discountsMap = {};
+            const adjustmentsMap = {};
             
             const mappingsList = Array.isArray(mappingsResponse.data) 
               ? mappingsResponse.data 
@@ -119,14 +145,16 @@ export default function PriceMappingMain() {
             
             mappingsList.forEach(mapping => {
               mappingsMap[mapping.lensPrice_id] = mapping;
-              discountsMap[mapping.lensPrice_id] = mapping.discountRate;
+              adjustmentsMap[mapping.lensPrice_id] = {
+                adjustmentType: mapping.adjustmentType || "PERCENTAGE",
+                adjustmentValue: mapping.adjustmentValue ?? mapping.discountRate ?? 0,
+              };
             });
             
             setPriceMappings(mappingsMap);
-            setDiscountInputs(discountsMap);
+            setAdjustmentInputs(adjustmentsMap);
           }
         } catch (mappingError) {
-          // It's okay if there are no mappings yet
           console.log("No existing price mappings found:", mappingError);
         }
       } catch (error) {
@@ -146,7 +174,24 @@ export default function PriceMappingMain() {
     }
   }, [customerId, toast]);
 
-  // Toggle group expansion
+  const getAdjustment = (lensPriceId) =>
+    adjustmentInputs[lensPriceId] || defaultAdjustment();
+
+  const setAdjustmentForPrice = (lensPriceId, patch) => {
+    setAdjustmentInputs((prev) => {
+      const current = prev[lensPriceId] || defaultAdjustment();
+      const next = { ...current, ...patch };
+      if (
+        patch.adjustmentType !== undefined &&
+        patch.adjustmentType !== current.adjustmentType &&
+        patch.adjustmentValue === undefined
+      ) {
+        next.adjustmentValue = "";
+      }
+      return { ...prev, [lensPriceId]: next };
+    });
+  };
+
   const toggleGroup = (groupKey) => {
     setExpandedGroups(prev => ({
       ...prev,
@@ -154,50 +199,57 @@ export default function PriceMappingMain() {
     }));
   };
 
-  // Handle discount input change
-  const handleDiscountChange = (lensPriceId, value) => {
-    const numValue = parseFloat(value) || 0;
-    if (numValue >= 0 && numValue <= 100) {
-      setDiscountInputs(prev => ({
-        ...prev,
-        [lensPriceId]: numValue
-      }));
-    }
-  };
-
-  // Set discount for all items in a group
-  const handleGroupDiscountChange = (group, value) => {
-    const numValue = parseFloat(value) || 0;
-    if (numValue >= 0 && numValue <= 100) {
-      const newDiscounts = { ...discountInputs };
-      group.products.forEach(product => {
-        Object.values(product.pricesMap).forEach(priceEntry => {
-          newDiscounts[priceEntry.id] = numValue;
+  const applyGroupAdjustment = (group, adjustment) => {
+    const { adjustmentType, adjustmentValue } = adjustment;
+    const value = parseFloat(adjustmentValue) || 0;
+    setAdjustmentInputs((prev) => {
+      const next = { ...prev };
+      group.products.forEach((product) => {
+        Object.values(product.pricesMap).forEach((priceEntry) => {
+          if (isAdjustmentValueValid(priceEntry.price, adjustmentType, value)) {
+            next[priceEntry.id] = { adjustmentType, adjustmentValue: value };
+          }
         });
       });
-      setDiscountInputs(newDiscounts);
-    }
+      return next;
+    });
   };
 
-  // Calculate discounted price
-  const calculateDiscountedPrice = (originalPrice, discountRate) => {
-    const discount = (originalPrice * discountRate) / 100;
-    return originalPrice - discount;
+  const handleGroupLevelChange = (group, patch) => {
+    setGroupLevelAdjustment((prev) => ({
+      ...prev,
+      groupId: group.type_id,
+      ...patch,
+      ...(patch.adjustmentType !== undefined && { adjustmentValue: "" }),
+    }));
   };
 
-  // Handle save all mappings
+  const handleProductRowAdjustment = (product, adjustmentType, rawValue) => {
+    const adjustmentValue = parseFloat(rawValue) || 0;
+    setAdjustmentInputs((prev) => {
+      const next = { ...prev };
+      Object.values(product.pricesMap).forEach((priceEntry) => {
+        if (isAdjustmentValueValid(priceEntry.price, adjustmentType, adjustmentValue)) {
+          next[priceEntry.id] = { adjustmentType, adjustmentValue };
+        }
+      });
+      return next;
+    });
+  };
+
   const handleSave = async () => {
     try {
       setIsSaving(true);
       
-      // Prepare mappings array
       const mappings = [];
-      Object.keys(discountInputs).forEach(lensPriceId => {
-        const discountRate = discountInputs[lensPriceId] || 0;
-        if (discountRate > 0) {
+      Object.keys(adjustmentInputs).forEach((lensPriceId) => {
+        const adj = adjustmentInputs[lensPriceId];
+        const value = adj?.adjustmentValue || 0;
+        if (value > 0) {
           mappings.push({
-            lensPrice_id: parseInt(lensPriceId),
-            discountRate: discountRate
+            lensPrice_id: parseInt(lensPriceId, 10),
+            adjustmentType: adj.adjustmentType || "PERCENTAGE",
+            adjustmentValue: value,
           });
         }
       });
@@ -205,7 +257,7 @@ export default function PriceMappingMain() {
       if (mappings.length === 0) {
         toast({
           title: "No Changes",
-          description: "Please set at least one discount rate before saving",
+          description: "Please set at least one adjustment before saving",
           variant: "default",
         });
         return;
@@ -219,7 +271,6 @@ export default function PriceMappingMain() {
           description: `Successfully saved ${mappings.length} price mapping(s)`,
         });
         
-        // Refresh data
         try {
           const mappingsResponse = await getCustomerPriceMappings(customerId);
           if (mappingsResponse.success && mappingsResponse.data) {
@@ -262,7 +313,6 @@ export default function PriceMappingMain() {
 
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden p-1 sm:p-1 md:p-3 gap-2 sm:gap-2">
-      {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-lg sm:text-xl md:text-2xl font-bold">
@@ -307,11 +357,14 @@ export default function PriceMappingMain() {
         </div>
       </div>
 
-      {/* Grouped Products */}
       <div className="flex-1 overflow-auto space-y-2">
         {groupedProducts.map((group) => {
           const groupKey = `type_${group.type_id}`;
           const isExpanded = expandedGroups[groupKey];
+          const activeGroupAdj =
+            groupLevelAdjustment.groupId === group.type_id
+              ? groupLevelAdjustment
+              : defaultAdjustment();
 
           return (
             <Card key={groupKey} className="overflow-hidden">
@@ -319,7 +372,7 @@ export default function PriceMappingMain() {
                 className="p-3 cursor-pointer hover:bg-accent/30 transition-colors border-b"
                 onClick={() => toggleGroup(groupKey)}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
                     {isExpanded ? (
                       <ChevronDown className="h-4 w-4 text-primary" />
@@ -335,16 +388,43 @@ export default function PriceMappingMain() {
                   </div>
                   <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     <span className="text-xs text-muted-foreground">Apply to all:</span>
+                    <FormSelect
+                      options={priceMappingAdjustmentTypeOptions}
+                      value={activeGroupAdj.adjustmentType}
+                      onChange={(value) => handleGroupLevelChange(group, { adjustmentType: value })}
+                      className="h-7 text-xs w-14 min-w-[3.5rem]"
+                      isSearchable={false}
+                    />
                     <Input
                       type="number"
                       min="0"
-                      max="100"
                       step="0.01"
                       placeholder="0"
                       className="w-20 h-7 text-xs"
-                      onChange={(e) => handleGroupDiscountChange(group, e.target.value)}
+                      value={
+                        activeGroupAdj.adjustmentValue === 0 ||
+                        activeGroupAdj.adjustmentValue === ""
+                          ? ""
+                          : activeGroupAdj.adjustmentValue
+                      }
+                      onChange={(e) =>
+                        handleGroupLevelChange(group, { adjustmentValue: e.target.value })
+                      }
                     />
-                    <span className="text-xs">%</span>
+                    <span className="text-xs">{adjustmentSymbol(activeGroupAdj.adjustmentType)}</span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      className="h-7"
+                      onClick={() => {
+                        const nextAdj = { ...activeGroupAdj, groupId: group.type_id };
+                        setGroupLevelAdjustment(nextAdj);
+                        applyGroupAdjustment(group, nextAdj);
+                      }}
+                    >
+                      Apply
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -356,7 +436,7 @@ export default function PriceMappingMain() {
                       <tr>
                         <th className="p-2 text-left font-medium">Product</th>
                         <th className="p-2 text-left font-medium">Code</th>
-                        <th className="p-2 text-left font-medium">Index</th>
+                        <th className="p-2 text-left font-medium">Apply row</th>
                         <th className="p-2 text-left font-medium">Power Range</th>
                         {group.coatings && group.coatings.map(coating => (
                           <th key={coating.id} className="p-2 text-center font-medium" colSpan="3">
@@ -365,15 +445,12 @@ export default function PriceMappingMain() {
                         ))}
                       </tr>
                       <tr className="bg-muted/30">
-                        <th className="p-2"></th>
-                        <th className="p-2"></th>
-                        <th className="p-2"></th>
-                        <th className="p-2"></th>
+                        <th className="p-2" colSpan={4}></th>
                         {group.coatings && group.coatings.map(coating => (
                           <React.Fragment key={`sub_${coating.id}`}>
-                            <th className="p-1 text-center text-[10px] text-muted-foreground">Price</th>
-                            <th className="p-1 text-center text-[10px] text-muted-foreground">Disc %</th>
-                            <th className="p-1 text-center text-[10px] text-muted-foreground">Final</th>
+                            <th className="p-1 text-center text-[10px] text-muted-foreground">Std</th>
+                            <th className="p-1 text-center text-[10px] text-muted-foreground">Adjust</th>
+                            <th className="p-1 text-center text-[10px] text-muted-foreground">Customer</th>
                           </React.Fragment>
                         ))}
                       </tr>
@@ -383,7 +460,11 @@ export default function PriceMappingMain() {
                         <tr key={product.id} className="border-t hover:bg-muted/20">
                           <td className="p-2">{product.lens_name}</td>
                           <td className="p-2">{product.product_code}</td>
-                          <td className="p-2">-</td>
+                          <td className="p-2">
+                            <ProductRowAdjustment
+                              onApply={(type, value) => handleProductRowAdjustment(product, type, value)}
+                            />
+                          </td>
                           <td className="p-2 text-[10px]">-</td>
                           {group.coatings.map((coating) => {
                             const priceEntry = product.pricesMap[coating.id];
@@ -397,8 +478,12 @@ export default function PriceMappingMain() {
                               );
                             }
 
-                            const discountRate = discountInputs[priceEntry.id] || 0;
-                            const discountedPrice = calculateDiscountedPrice(priceEntry.price, discountRate);
+                            const adj = getAdjustment(priceEntry.id);
+                            const customerPrice = customerCoatingPrice(
+                              priceEntry.price,
+                              adj.adjustmentType,
+                              adj.adjustmentValue
+                            );
                             const hasMapping = priceMappings[priceEntry.id];
 
                             return (
@@ -407,18 +492,24 @@ export default function PriceMappingMain() {
                                   ₹{priceEntry.price.toLocaleString('en-IN')}
                                 </td>
                                 <td className="p-1 text-center">
-                                  <Input
-                                    type="number"
-                                    min="0"
-                                    max="100"
-                                    step="0.01"
-                                    value={discountRate}
-                                    onChange={(e) => handleDiscountChange(priceEntry.id, e.target.value)}
-                                    className={`w-16 h-6 text-xs text-center ${hasMapping ? 'border-blue-500' : ''}`}
+                                  <AdjustmentControls
+                                    adjustmentType={adj.adjustmentType}
+                                    adjustmentValue={adj.adjustmentValue}
+                                    standardPrice={priceEntry.price}
+                                    onTypeChange={(value) =>
+                                      setAdjustmentForPrice(priceEntry.id, {
+                                        adjustmentType: value,
+                                        adjustmentValue: "",
+                                      })
+                                    }
+                                    onValueChange={(value) =>
+                                      setAdjustmentForPrice(priceEntry.id, { adjustmentValue: value })
+                                    }
+                                    inputClassName={`w-14 h-6 ${hasMapping ? "border-blue-500" : ""}`}
                                   />
                                 </td>
                                 <td className="p-1 text-center font-medium">
-                                  ₹{discountedPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  ₹{customerPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
                               </React.Fragment>
                             );
@@ -439,6 +530,43 @@ export default function PriceMappingMain() {
           </Card>
         )}
       </div>
+    </div>
+  );
+}
+
+function ProductRowAdjustment({ onApply }) {
+  const [adjustmentType, setAdjustmentType] = useState("PERCENTAGE");
+  const [adjustmentValue, setAdjustmentValue] = useState("");
+
+  return (
+    <div className="flex items-center gap-1">
+      <FormSelect
+        options={priceMappingAdjustmentTypeOptions}
+        value={adjustmentType}
+        onChange={(value) => {
+          setAdjustmentType(value);
+          setAdjustmentValue("");
+        }}
+        className="h-6 text-[10px] w-12 min-w-[3rem]"
+        isSearchable={false}
+      />
+      <Input
+        type="number"
+        min="0"
+        step="0.01"
+        className="w-14 h-6 text-xs"
+        value={adjustmentValue === 0 || adjustmentValue === "" ? "" : adjustmentValue}
+        onChange={(e) => setAdjustmentValue(e.target.value)}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        className="h-6 px-1 text-[10px]"
+        onClick={() => onApply(adjustmentType, adjustmentValue)}
+      >
+        Go
+      </Button>
     </div>
   );
 }

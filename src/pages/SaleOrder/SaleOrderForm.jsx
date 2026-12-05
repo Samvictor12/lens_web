@@ -1677,15 +1677,33 @@ export default function SaleOrderForm() {
                 costingPayload.fitting_id = formData.fitting_id;
             }
             const costingResponse = await calculateProductCost(costingPayload);
-            if (!costingResponse?.success || costingResponse.data?.pricing?.discountRate == null) {
+            const pricing = costingResponse?.data?.pricing;
+            if (!costingResponse?.success || !pricing) {
                 throw new Error(costingResponse?.message || "Failed to calculate product cost");
             }
-            const discountRate = Number(costingResponse.data.pricing.discountRate);
-            breakdown.discountPercentage = Number.isFinite(discountRate) ? discountRate : 0;
 
-            // RIGHT SECTION: Calculate discount on lens price only (not fitting, tinting, or extras)
-            const lensBaseForDiscount = breakdown.freeLensDeduction > 0 ? 0 : breakdown.lensPrice;
-            breakdown.discountAmount = (lensBaseForDiscount * breakdown.discountPercentage) / 100;
+            if (pricing.hasPriceMapping && pricing.adjustmentType === "AMOUNT") {
+                const customerFullCoating =
+                    Number(pricing.lensCostWithDiscount) / (Number(pricing.quantity) || 1);
+                breakdown.lensPrice =
+                    eyesCount === 1 ? customerFullCoating / 2 : customerFullCoating;
+                breakdown.baseLensPrice =
+                    breakdown.lensPrice +
+                    breakdown.extraCharges.total +
+                    breakdown.fittingPrice +
+                    breakdown.tintingPrice;
+                breakdown.subtotal = breakdown.baseLensPrice + breakdown.additionalPriceTotal;
+                if (formData.freeLens) {
+                    breakdown.freeLensDeduction = breakdown.lensPrice;
+                }
+                breakdown.discountPercentage = 0;
+                breakdown.discountAmount = 0;
+            } else {
+                const discountRate = Number(pricing.discountRate);
+                breakdown.discountPercentage = Number.isFinite(discountRate) ? discountRate : 0;
+                const lensBaseForDiscount = breakdown.freeLensDeduction > 0 ? 0 : breakdown.lensPrice;
+                breakdown.discountAmount = (lensBaseForDiscount * breakdown.discountPercentage) / 100;
+            }
 
             // RIGHT SECTION: Final Total = (subtotal - freeLens - freeFitting) - lensDiscount
             const subtotalAfterFreeItems = breakdown.subtotal - breakdown.freeLensDeduction - breakdown.freeFittingDeduction;

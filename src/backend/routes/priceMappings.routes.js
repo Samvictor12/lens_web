@@ -18,6 +18,12 @@ const priceMappingController = new PriceMappingController();
  *           type: integer
  *         customer_id:
  *           type: integer
+ *         adjustmentType:
+ *           type: string
+ *           enum: [PERCENTAGE, AMOUNT]
+ *         adjustmentValue:
+ *           type: number
+ *           minimum: 0
  *         discountRate:
  *           type: number
  *           minimum: 0

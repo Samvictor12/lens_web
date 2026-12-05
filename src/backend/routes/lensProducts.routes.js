@@ -486,10 +486,17 @@ router.get(
  *                       type: integer
  *                     priceId:
  *                       type: integer
+ *                     adjustmentType:
+ *                       type: string
+ *                       enum: [PERCENTAGE, AMOUNT]
+ *                     adjustmentValue:
+ *                       type: number
+ *                       minimum: 0
  *                     discount:
  *                       type: number
  *                       minimum: 0
  *                       maximum: 100
+ *                       description: Legacy PERCENTAGE shorthand
  *           example:
  *             customerId: 1
  *             discounts:

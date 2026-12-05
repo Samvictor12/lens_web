@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { Package, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -35,6 +35,7 @@ export default function StockPickModal({
   const [selectedFifoItems, setSelectedFifoItems] = useState({});
   const [locationTrayId, setLocationTrayId] = useState(null);
   const [locationTrays, setLocationTrays] = useState([]);
+  const [allLocationTrays, setAllLocationTrays] = useState([]);
 
   const soWantsRight = Boolean(requiredEyes.rightEye);
   const soWantsLeft = Boolean(requiredEyes.leftEye);
@@ -107,19 +108,49 @@ export default function StockPickModal({
     };
   }, [saleOrderId, needsRight, needsLeft, isAlternate, toast]);
 
+  const findMatchById = useCallback(
+    (id) => {
+      if (!id) return null;
+      return (
+        fifoMatches.rightEyeMatches.find((m) => m.id === id) ||
+        fifoMatches.leftEyeMatches.find((m) => m.id === id) ||
+        null
+      );
+    },
+    [fifoMatches]
+  );
+
+  const selectedStockLocationIds = useMemo(() => {
+    const ids = new Set();
+    if (needsRight && selectedFifoItems.rightEyeItemId) {
+      const locId = findMatchById(selectedFifoItems.rightEyeItemId)?.location?.id;
+      if (locId != null) ids.add(locId);
+    }
+    if (needsLeft && selectedFifoItems.leftEyeItemId) {
+      const locId = findMatchById(selectedFifoItems.leftEyeItemId)?.location?.id;
+      if (locId != null) ids.add(locId);
+    }
+    return ids;
+  }, [
+    needsRight,
+    needsLeft,
+    selectedFifoItems.rightEyeItemId,
+    selectedFifoItems.leftEyeItemId,
+    findMatchById,
+  ]);
+
   useEffect(() => {
     let isMounted = true;
     const loadTrays = async () => {
       try {
-        // Load all active trays; each selected row filters by its location.
         const response = await getLocationTrayDropdown(null);
         if (!isMounted) return;
         if (response.success) {
-          setLocationTrays(response.data || []);
+          setAllLocationTrays(response.data || []);
         }
       } catch (error) {
         console.error("Error loading trays:", error);
-        if (isMounted) setLocationTrays([]);
+        if (isMounted) setAllLocationTrays([]);
       }
     };
     loadTrays();
@@ -127,6 +158,52 @@ export default function StockPickModal({
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    const filterTraysForSelection = async () => {
+      if (selectedStockLocationIds.size === 0) {
+        setLocationTrays(allLocationTrays);
+        return;
+      }
+      try {
+        const locationIds = [...selectedStockLocationIds];
+        const responses = await Promise.all(
+          locationIds.map((location_id) => getLocationTrayDropdown(location_id))
+        );
+        if (!isMounted) return;
+        const merged = [];
+        const seen = new Set();
+        for (const res of responses) {
+          if (!res.success) continue;
+          for (const tray of res.data || []) {
+            const key = tray.value ?? tray.id ?? tray.label;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            merged.push(tray);
+          }
+        }
+        setLocationTrays(merged.length > 0 ? merged : allLocationTrays);
+      } catch (error) {
+        console.error("Error loading location trays:", error);
+        if (isMounted) setLocationTrays(allLocationTrays);
+      }
+    };
+    if (allLocationTrays.length > 0 || selectedStockLocationIds.size > 0) {
+      filterTraysForSelection();
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [allLocationTrays, selectedStockLocationIds]);
+
+  useEffect(() => {
+    if (!locationTrayId) return;
+    const stillValid = locationTrays.some(
+      (t) => String(t.value ?? t.id) === String(locationTrayId)
+    );
+    if (!stillValid) setLocationTrayId(null);
+  }, [locationTrays, locationTrayId]);
 
   const handleConfirm = async () => {
     if (!locationTrayId) {
@@ -237,7 +314,12 @@ export default function StockPickModal({
                 <th className="p-3">Bin</th>
                 <th className="p-3">Location</th>
                 <th className="p-3 text-right">Available Qty</th>
-                <th className="p-3 min-w-[180px]">Destination Tray</th>
+                <th className="p-3 min-w-[180px]">
+                  Destination Tray
+                  <span className="block font-normal normal-case text-[10px] text-slate-400 mt-0.5">
+                    Suggested trays at stock location
+                  </span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y">
