@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { APIError } from "../middleware/errorHandler.js";
+import { buildPriceMappingFields } from "../utils/priceMappingDiscount.js";
 
 /**
  * Lens Product Master Service
@@ -1191,6 +1192,8 @@ class LensProductMasterService {
         },
         select: {
           id: true,
+          adjustmentType: true,
+          adjustmentValue: true,
           discountRate: true,
           discountPrice: true,
         },
@@ -1211,10 +1214,14 @@ class LensProductMasterService {
       let costWithDiscount = costWithoutDiscount;
       let discountRate = 0;
       let discountAmount = 0;
+      let adjustmentType = null;
+      let adjustmentValue = 0;
       let hasPriceMapping = false;
 
       if (priceMapping) {
         hasPriceMapping = true;
+        adjustmentType = priceMapping.adjustmentType || "PERCENTAGE";
+        adjustmentValue = priceMapping.adjustmentValue ?? priceMapping.discountRate ?? 0;
         discountRate = priceMapping.discountRate;
         lensCostWithDiscount = priceMapping.discountPrice * totalQuantity;
         costWithDiscount = lensCostWithDiscount + totalFittingPrice;
@@ -1246,6 +1253,8 @@ class LensProductMasterService {
           fittingPrice: fittingPrice,
           quantity: totalQuantity,
           hasPriceMapping: hasPriceMapping,
+          adjustmentType,
+          adjustmentValue,
           discountRate: discountRate,
           discountAmount: discountAmount,
           lensCostWithoutDiscount: lensCostWithoutDiscount,
@@ -1333,6 +1342,8 @@ class LensProductMasterService {
                     },
                     select: {
                       id: true,
+                      adjustmentType: true,
+                      adjustmentValue: true,
                       discountRate: true,
                       discountPrice: true,
                     },
@@ -1355,39 +1366,21 @@ class LensProductMasterService {
         },
       });
 
-      // If customer has price mappings, replace standard prices with customer-specific prices
-      if (hasPriceMapping) {
-        // Get all price mappings for this customer
-        const priceMappings = await prisma.priceMapping.findMany({
-          where: {
-            customer_id: customerId,
-          },
-          select: {
-            lensPrice_id: true,
-            discountPrice: true,
-          },
-        });
-
-        // Create a map for quick lookup
-        const priceMappingMap = new Map(
-          priceMappings.map(pm => [pm.lensPrice_id, pm.discounted_price])
-        );
-
-        // Replace prices with customer-specific prices where available
-        brands.forEach(brand => {
-          brand.lensProductMasters.forEach(product => {
-            product.lensPriceMasters.forEach(priceRecord => {
-              const customerPrice = priceMappingMap.get(priceRecord.id);
-              if (customerPrice !== undefined) {
-                priceRecord.price = customerPrice;
-                priceRecord.isCustomerPrice = true;
-              } else {
-                priceRecord.isCustomerPrice = false;
-              }
-            });
+      // Annotate standard list price with persisted customer discount price
+      brands.forEach((brand) => {
+        brand.lensProductMasters.forEach((product) => {
+          product.lensPriceMasters.forEach((priceRecord) => {
+            priceRecord.standardPrice = priceRecord.price;
+            const mapping = priceRecord.priceMappings?.[0];
+            if (mapping) {
+              priceRecord.customerPrice = mapping.discountPrice;
+              priceRecord.isCustomerPrice = true;
+            } else {
+              priceRecord.isCustomerPrice = false;
+            }
           });
         });
-      }
+      });
 
       return {
         brands,
@@ -1433,27 +1426,36 @@ class LensProductMasterService {
 
       // Process all discounts (all should be coating-level from frontend)
       for (const discount of discounts) {
-        const { priceId, discount: discountPercent } = discount;
+        const priceId = discount.priceId;
+        if (!priceId) {
+          continue;
+        }
 
         // Fetch the original price record with status checks in WHERE clause
         const priceRecord = await prisma.lensPriceMaster.findFirst({
-          where: { 
+          where: {
             id: priceId,
             deleteStatus: false,
-            activeStatus: true
+            activeStatus: true,
           },
         });
 
         if (priceRecord) {
           const originalPrice = priceRecord.price;
-          const discountedPrice = originalPrice - (originalPrice * discountPercent) / 100;
+          let fields;
+          try {
+            fields = buildPriceMappingFields(originalPrice, discount);
+          } catch (error) {
+            if (error.code === "INVALID_ADJUSTMENT") {
+              throw new APIError(error.message, 400, "INVALID_ADJUSTMENT");
+            }
+            throw error;
+          }
 
-          // Upsert price mapping
           await this.upsertPriceMapping(
             customerId,
             priceId,
-            discountedPrice,
-            discountPercent,
+            fields,
             userId
           );
 
@@ -1462,8 +1464,10 @@ class LensProductMasterService {
           results.push({
             priceId,
             originalPrice,
-            discountPercent,
-            discountedPrice,
+            adjustmentType: fields.adjustmentType,
+            adjustmentValue: fields.adjustmentValue,
+            discountRate: fields.discountRate,
+            discountedPrice: fields.discountPrice,
           });
         }
       }
@@ -1496,9 +1500,8 @@ class LensProductMasterService {
    * @param {number} discountRate - Discount percentage
    * @param {number} userId - User ID
    */
-  async upsertPriceMapping(customerId, lensPriceId, discountedPrice, discountRate, userId) {
+  async upsertPriceMapping(customerId, lensPriceId, fields, userId) {
     try {
-      // Check if price mapping already exists
       const existingMapping = await prisma.priceMapping.findFirst({
         where: {
           customer_id: customerId,
@@ -1506,27 +1509,27 @@ class LensProductMasterService {
         },
       });
 
+      const data = {
+        adjustmentType: fields.adjustmentType,
+        adjustmentValue: fields.adjustmentValue,
+        discountPrice: fields.discountPrice,
+        discountRate: fields.discountRate,
+        updatedBy: userId,
+        updatedAt: new Date(),
+      };
+
       if (existingMapping) {
-        // Update existing mapping
         await prisma.priceMapping.update({
           where: { id: existingMapping.id },
-          data: {
-            discountPrice: discountedPrice,
-            discountRate: discountRate,
-            updatedBy: userId,
-            updatedAt: new Date(),
-          },
+          data,
         });
       } else {
-        // Create new mapping
         await prisma.priceMapping.create({
           data: {
             customer_id: customerId,
             lensPrice_id: lensPriceId,
-            discountPrice: discountedPrice,
-            discountRate: discountRate,
+            ...data,
             createdBy: userId,
-            updatedBy: userId,
           },
         });
       }

@@ -1,11 +1,23 @@
 import prisma from '../config/prisma.js';
 import { APIError } from '../middleware/errorHandler.js';
+import { buildPriceMappingFields } from '../utils/priceMappingDiscount.js';
 
 /**
  * Price Mapping Service
  * Handles bulk CRUD operations for customer-specific lens product pricing
  */
 export class PriceMappingService {
+
+  _persistFieldsFromMapping(basePrice, mapping) {
+    try {
+      return buildPriceMappingFields(basePrice, mapping);
+    } catch (error) {
+      if (error.code === 'INVALID_ADJUSTMENT') {
+        throw new APIError(error.message, 400, 'INVALID_ADJUSTMENT');
+      }
+      throw error;
+    }
+  }
 
   /**
    * Bulk create price mappings for a customer
@@ -61,14 +73,15 @@ export class PriceMappingService {
       // Bulk create price mappings with calculated discount prices
       const priceMappingsData = mappings.map(mapping => {
         const basePrice = lensPriceMap.get(mapping.lensPrice_id);
-        const discountRate = mapping.discountRate || 0;
-        const discountPrice = basePrice - (basePrice * discountRate / 100);
-        
+        const fields = this._persistFieldsFromMapping(basePrice, mapping);
+
         return {
           customer_id,
           lensPrice_id: mapping.lensPrice_id,
-          discountRate,
-          discountPrice,
+          adjustmentType: fields.adjustmentType,
+          adjustmentValue: fields.adjustmentValue,
+          discountRate: fields.discountRate,
+          discountPrice: fields.discountPrice,
           createdBy,
           updatedBy: createdBy
         };
@@ -172,14 +185,15 @@ export class PriceMappingService {
       const updatePromises = mappings.map(mapping => {
         const existingMapping = existingMappings.find(em => em.id === mapping.id);
         const basePrice = lensPriceMap.get(existingMapping.lensPrice_id);
-        const discountRate = mapping.discountRate;
-        const discountPrice = basePrice - (basePrice * discountRate / 100);
+        const fields = this._persistFieldsFromMapping(basePrice, mapping);
 
         return prisma.priceMapping.update({
           where: { id: mapping.id },
           data: {
-            discountRate,
-            discountPrice,
+            adjustmentType: fields.adjustmentType,
+            adjustmentValue: fields.adjustmentValue,
+            discountRate: fields.discountRate,
+            discountPrice: fields.discountPrice,
             updatedBy
           }
         });
@@ -574,14 +588,15 @@ export class PriceMappingService {
       if (newMappings.length > 0) {
         const createData = newMappings.map(mapping => {
           const basePrice = lensPriceMap.get(mapping.lensPrice_id);
-          const discountRate = mapping.discountRate || 0;
-          const discountPrice = basePrice - (basePrice * discountRate / 100);
+          const fields = this._persistFieldsFromMapping(basePrice, mapping);
 
           return {
             customer_id,
             lensPrice_id: mapping.lensPrice_id,
-            discountRate,
-            discountPrice,
+            adjustmentType: fields.adjustmentType,
+            adjustmentValue: fields.adjustmentValue,
+            discountRate: fields.discountRate,
+            discountPrice: fields.discountPrice,
             createdBy,
             updatedBy: createdBy
           };
@@ -598,14 +613,15 @@ export class PriceMappingService {
         const updatePromises = updateMappings.map(mapping => {
           const existing = existingMappings.find(e => e.lensPrice_id === mapping.lensPrice_id);
           const basePrice = lensPriceMap.get(mapping.lensPrice_id);
-          const discountRate = mapping.discountRate;
-          const discountPrice = basePrice - (basePrice * discountRate / 100);
+          const fields = this._persistFieldsFromMapping(basePrice, mapping);
 
           return prisma.priceMapping.update({
             where: { id: existing.id },
             data: {
-              discountRate,
-              discountPrice,
+              adjustmentType: fields.adjustmentType,
+              adjustmentValue: fields.adjustmentValue,
+              discountRate: fields.discountRate,
+              discountPrice: fields.discountPrice,
               updatedBy: updatedBy || createdBy
             }
           });

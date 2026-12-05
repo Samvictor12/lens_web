@@ -981,12 +981,19 @@ model DispatchCopy {
 //   
 // }
 
+enum PriceMappingAdjustmentType {
+  PERCENTAGE
+  AMOUNT
+}
+
 model PriceMapping {
   id            Int             @id @default(autoincrement())
   lensPrice_id  Int
   lensPrice     LensPriceMaster @relation(fields: [lensPrice_id], references: [id])
   customer_id   Int
   customer      Customer        @relation(fields: [customer_id], references: [id])
+  adjustmentType  PriceMappingAdjustmentType @default(PERCENTAGE)
+  adjustmentValue Float                      @default(0)
   discountRate  Float           @default(0) // Percentage discount for this customer on this lens price
   discountPrice Float           @default(0) // Calculated discount price after applying discount rate
   createdAt     DateTime        @default(now())

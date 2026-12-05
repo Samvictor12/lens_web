@@ -32,6 +32,7 @@ requirements:
   - {id: PRD-4.27, title: "Sale order calculate price gates and edit lock", status: shipped, module: sales, line: 491, end: 507, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-044"}
   - {id: PRD-4.28, title: "Sale order offer price without fitting", status: shipped, module: sales, line: 509, end: 523, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-045"}
   - {id: PRD-4.29, title: "Sale order fitting required for Calculate price", status: shipped, module: sales, line: 525, end: 541, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-046"}
+  - {id: PRD-4.30, title: "Customer price mapping percent and rupee", status: shipped, module: sales, line: 544, end: 555, tsd: [], dd: [], sd: [SD-1.1], fd: [], note: "req-047"}
 ---
 
 # Project Requirements Document
@@ -539,6 +540,19 @@ This restores the fitting gate that PRD-4.28 removed from Calculate Price. The d
 - Calculate Price enables when Free Fitting is selected and the other mandatory fields are filled, with the fitting type left empty.
 - With Free Fitting and no fitting type, a qualifying discount or offer still shows and the fitting price is 0.
 - With a fitting type selected, the same discount or offer shows and fitting charges are included.
+
+## PRD-4.30 Customer price mapping percent and rupee
+
+**Status:** shipped (`req-047`, 2026-12-04).
+
+Customer price mapping supports %- or ₹-based adjustments from standard list price (`LensPriceMaster.price`) via a symbol selector and value at brand/product (variant)/coating entry points. Saves expand to per-coating `PriceMapping` rows; sale order costing uses resolved customer price.
+
+### Acceptance
+
+- User chooses % or ₹ and enters a value at product bulk, per-product bulk, and per-coating cells on customer price mapping and discount management.
+- Backend persists adjustment type and value; `discountPrice` reflects PERCENTAGE or AMOUNT rules; legacy rows default to PERCENTAGE.
+- `POST calculate-cost` and `apply-discounts` use customer `discountPrice` for mapped coatings.
+- Prisma migration adds fields; APIs validate type and value ranges.
 
 ## Shipped index (legacy)
 

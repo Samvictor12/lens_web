@@ -31,18 +31,11 @@ export class PriceMappingController {
         });
       }
 
-      // Validate each mapping has required fields
       for (const mapping of mappings) {
         if (!mapping.lensPrice_id) {
           return res.status(400).json({
             success: false,
             message: 'Each mapping must have lensPrice_id'
-          });
-        }
-        if (mapping.discountRate !== undefined && (mapping.discountRate < 0 || mapping.discountRate > 100)) {
-          return res.status(400).json({
-            success: false,
-            message: 'Discount rate must be between 0 and 100'
           });
         }
       }
@@ -87,16 +80,14 @@ export class PriceMappingController {
             message: 'Each mapping must have an id'
           });
         }
-        if (mapping.discountRate === undefined) {
+        const hasAdjustment =
+          mapping.adjustmentType !== undefined ||
+          mapping.adjustmentValue !== undefined ||
+          mapping.discountRate !== undefined;
+        if (!hasAdjustment) {
           return res.status(400).json({
             success: false,
-            message: 'Each mapping must have discountRate'
-          });
-        }
-        if (mapping.discountRate < 0 || mapping.discountRate > 100) {
-          return res.status(400).json({
-            success: false,
-            message: 'Discount rate must be between 0 and 100'
+            message: 'Each mapping must include adjustmentType/adjustmentValue or discountRate'
           });
         }
       }
@@ -241,18 +232,11 @@ export class PriceMappingController {
         });
       }
 
-      // Validate each mapping
       for (const mapping of mappings) {
         if (!mapping.lensPrice_id) {
           return res.status(400).json({
             success: false,
             message: 'Each mapping must have lensPrice_id'
-          });
-        }
-        if (mapping.discountRate !== undefined && (mapping.discountRate < 0 || mapping.discountRate > 100)) {
-          return res.status(400).json({
-            success: false,
-            message: 'Discount rate must be between 0 and 100'
           });
         }
       }

@@ -15,6 +15,7 @@ dist-ssr
 *.local
 Plan
 
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -25,6 +26,7 @@ Plan
 *.njsproj
 *.sln
 *.sw?
+*.sql
 
 /generated/prisma
 

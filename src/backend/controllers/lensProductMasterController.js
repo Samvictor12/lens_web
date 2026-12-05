@@ -648,17 +648,32 @@ export const applyDiscounts = async (req, res, next) => {
       });
     }
 
-    // Validate each discount
     for (const discount of discounts) {
-      if (!discount.type || !["brand", "product", "coating"].includes(discount.type)) {
+      if (!discount.priceId) {
         return res.status(400).json({
           success: false,
-          message: "Invalid discount type",
-          errors: [{ field: "type", message: "Type must be 'brand', 'product', or 'coating'" }],
+          message: "Each discount item must include priceId",
+          errors: [{ field: "priceId", message: "priceId is required" }],
         });
       }
 
-      if (typeof discount.discount !== "number" || discount.discount < 0 || discount.discount > 100) {
+      const hasLegacyDiscount = discount.discount !== undefined && discount.discount !== null;
+      const hasAdjustment =
+        discount.adjustmentType !== undefined || discount.adjustmentValue !== undefined;
+
+      if (!hasLegacyDiscount && !hasAdjustment) {
+        return res.status(400).json({
+          success: false,
+          message: "Provide adjustmentType/adjustmentValue or legacy discount (percentage)",
+          errors: [{ field: "adjustmentValue", message: "Missing adjustment value" }],
+        });
+      }
+
+      if (
+        hasLegacyDiscount &&
+        !hasAdjustment &&
+        (typeof discount.discount !== "number" || discount.discount < 0 || discount.discount > 100)
+      ) {
         return res.status(400).json({
           success: false,
           message: "Invalid discount percentage",
