@@ -20,6 +20,9 @@ import {
   soRequestQueueFilters,
   soRequestQueueGroupingOptions,
   procurementBadgeStyles,
+  getSoQueueStockStatus,
+  soQueueStockStatusStyles,
+  soQueueStockStatusLabels,
 } from './InventoryRequestQueue.constants';
 import InventoryRequestQueueFilter from './InventoryRequestQueueFilter';
 import RaisePoModal from '@/components/sale-order/RaisePoModal';
@@ -93,15 +96,20 @@ function QueueCard({ order, onIssue, onAlternate, onRaisePo, onConfirmReset, bus
   const statusClass = statusColors[order.status] || statusColors.DRAFT;
   const needsReset = RESET_ELIGIBLE.includes(order.status);
   const freeLensOk = isFreeLensFulfillmentAllowed(order);
+  const stockStatus = getSoQueueStockStatus(order);
   const canIssue =
-    ['DRAFT', 'PO_RECEIVED', 'PO_CANCELLED'].includes(order.status) && freeLensOk;
+    ['DRAFT', 'PO_RECEIVED', 'PO_CANCELLED'].includes(order.status) &&
+    freeLensOk &&
+    stockStatus === 'available';
   const canRaisePo =
     ['DRAFT', 'PO_CANCELLED'].includes(order.status) &&
     !hasActiveLinkedPo(order) &&
     !order.isStockAvailable &&
     freeLensOk;
   const canAlternate =
-    canIssue && order.hasAlternateStock && !order.isStockAvailable;
+    ['DRAFT', 'PO_RECEIVED', 'PO_CANCELLED'].includes(order.status) &&
+    freeLensOk &&
+    stockStatus !== 'available';
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-3 shadow-sm hover:shadow-md transition duration-200 flex flex-col">
@@ -151,15 +159,11 @@ function QueueCard({ order, onIssue, onAlternate, onRaisePo, onConfirmReset, bus
             </div>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
               <span className="font-semibold text-foreground">Stock Status:</span>
-              {order.isStockAvailable ? (
-                <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border-emerald-200 text-[10px] py-0 px-1.5 uppercase font-bold">
-                  In Stock
-                </Badge>
-              ) : (
-                <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border-amber-200 text-[10px] py-0 px-1.5 uppercase font-bold">
-                  Out of Stock
-                </Badge>
-              )}
+              <Badge
+                className={`${soQueueStockStatusStyles[stockStatus]} text-[10px] py-0 px-1.5 uppercase font-bold border`}
+              >
+                {soQueueStockStatusLabels[stockStatus]}
+              </Badge>
             </div>
             {(order.issueReadiness?.right || order.issueReadiness?.left) && (
               <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -259,6 +263,7 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [localRefreshKey, setLocalRefreshKey] = useState(0);
   const [pickModalOrder, setPickModalOrder] = useState(null);
   const [isAlternatePick, setIsAlternatePick] = useState(false);
@@ -278,12 +283,17 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
     Boolean(filters.customerRefNo?.trim()) ||
     Boolean(filters.orderNo?.trim());
 
+  useEffect(() => {
+    const handle = window.setTimeout(() => setDebouncedSearch(search.trim()), 400);
+    return () => window.clearTimeout(handle);
+  }, [search]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const params = {
         limit: 100,
-        search: search || undefined,
+        search: debouncedSearch || undefined,
         customerId: filters.customerId || undefined,
         lensProductId: filters.lensProductId || undefined,
         customerRefNo: filters.customerRefNo?.trim() || undefined,
@@ -300,7 +310,7 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
     } finally {
       setLoading(false);
     }
-  }, [search, filters, toast, godownType]);
+  }, [debouncedSearch, filters, toast, godownType]);
 
   useEffect(() => {
     load();

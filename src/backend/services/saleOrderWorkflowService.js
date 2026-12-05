@@ -156,30 +156,11 @@ async function getSoftShortageForSaleOrder(saleOrderId) {
 }
 
 /**
- * Per-eye issue readiness from SO-linked reserved/in-fitting/QC items.
+ * Per-eye readiness from reserved rows already loaded for the SO.
+ * @param {object|null} so
+ * @param {Array} reserved
  */
-export async function getIssueEyeReadiness(saleOrderId, order = null, db = prisma) {
-  const so =
-    order ||
-    (await db.saleOrder.findUnique({
-      where: { id: saleOrderId },
-      select: { id: true, rightEye: true, leftEye: true },
-    }));
-
-  const reserved = await db.inventoryItem.findMany({
-    where: {
-      saleOrderId,
-      status: { in: ['RESERVED', 'IN_FITTING', 'QUALITY_CHECK'] },
-      deleteStatus: false,
-    },
-    select: {
-      id: true,
-      serialNo: true,
-      issuedEye: true,
-      status: true,
-    },
-  });
-
+export function issueEyeReadinessFromReserved(so, reserved = []) {
   const rightItem =
     reserved.find((i) => i.issuedEye === 'RIGHT') ||
     // Legacy single-eye / single-item without stamp
@@ -264,8 +245,86 @@ export async function getIssueEyeReadiness(saleOrderId, order = null, db = prism
   };
 }
 
+/**
+ * Per-eye issue readiness from SO-linked reserved/in-fitting/QC items.
+ */
+export async function getIssueEyeReadiness(saleOrderId, order = null, db = prisma) {
+  const so =
+    order ||
+    (await db.saleOrder.findUnique({
+      where: { id: saleOrderId },
+      select: { id: true, rightEye: true, leftEye: true },
+    }));
+
+  const reserved = await db.inventoryItem.findMany({
+    where: {
+      saleOrderId,
+      status: { in: ['RESERVED', 'IN_FITTING', 'QUALITY_CHECK'] },
+      deleteStatus: false,
+    },
+    select: {
+      id: true,
+      serialNo: true,
+      issuedEye: true,
+      status: true,
+    },
+  });
+
+  return issueEyeReadinessFromReserved(so, reserved);
+}
+
+/**
+ * One query for all SOs on the current queue page (avoids N+1).
+ * @param {Array<{ id: number, rightEye?: boolean, leftEye?: boolean }>} orders
+ */
+export async function batchGetIssueEyeReadiness(orders = [], db = prisma) {
+  const byOrderId = new Map();
+  if (!orders.length) return byOrderId;
+
+  const orderIds = orders.map((o) => o.id).filter((id) => id != null);
+  const reserved = await db.inventoryItem.findMany({
+    where: {
+      saleOrderId: { in: orderIds },
+      status: { in: ['RESERVED', 'IN_FITTING', 'QUALITY_CHECK'] },
+      deleteStatus: false,
+    },
+    select: {
+      id: true,
+      saleOrderId: true,
+      serialNo: true,
+      issuedEye: true,
+      status: true,
+    },
+  });
+
+  const reservedBySo = new Map();
+  for (const row of reserved) {
+    const list = reservedBySo.get(row.saleOrderId) || [];
+    list.push(row);
+    reservedBySo.set(row.saleOrderId, list);
+  }
+
+  for (const order of orders) {
+    byOrderId.set(
+      order.id,
+      issueEyeReadinessFromReserved(order, reservedBySo.get(order.id) || [])
+    );
+  }
+  return byOrderId;
+}
+
 export class SaleOrderWorkflowService {
-  async getInventoryQueue({ page = 1, limit = 50, search, customerId, lensProductId, customerRefNo, orderNo, procurementType } = {}) {
+  async getInventoryQueue({
+    page = 1,
+    limit = 50,
+    search,
+    customerId,
+    lensProductId,
+    customerRefNo,
+    orderNo,
+    procurementType,
+    includeAlternateStock = false,
+  } = {}) {
     const parsedPage = parseInt(page, 10) || 1;
     const parsedLimit = parseInt(limit, 10) || 50;
     const skip = (parsedPage - 1) * parsedLimit;
@@ -329,60 +388,69 @@ export class SaleOrderWorkflowService {
       ),
     ]);
 
-    const enrichedOrders = await Promise.all(orders.map(async (order) => {
-      const alloc = softAlloc.byOrderId.get(order.id);
-      let isStockAvailable = alloc ? alloc.isStockAvailable : false;
-      let shortageRight = alloc ? alloc.shortageRight : Boolean(order.rightEye);
-      let shortageLeft = alloc ? alloc.shortageLeft : Boolean(order.leftEye);
+    const readinessByOrderId = await batchGetIssueEyeReadiness(orders);
 
-      const eyeReadiness = await getIssueEyeReadiness(order.id, order);
-      if (eyeReadiness.right.alreadyHasLens) shortageRight = false;
-      if (eyeReadiness.left.alreadyHasLens) shortageLeft = false;
-      if (!order.rightEye) shortageRight = false;
-      if (!order.leftEye) shortageLeft = false;
+    const enrichedOrders = await Promise.all(
+      orders.map(async (order) => {
+        const alloc = softAlloc.byOrderId.get(order.id);
+        let isStockAvailable = alloc ? alloc.isStockAvailable : false;
+        let shortageRight = alloc ? alloc.shortageRight : Boolean(order.rightEye);
+        let shortageLeft = alloc ? alloc.shortageLeft : Boolean(order.leftEye);
 
-      // Soft stock only needed for eyes that still need issue
-      const rightOk =
-        !order.rightEye ||
-        eyeReadiness.right.alreadyHasLens ||
-        !shortageRight;
-      const leftOk =
-        !order.leftEye ||
-        eyeReadiness.left.alreadyHasLens ||
-        !shortageLeft;
-      isStockAvailable = rightOk && leftOk;
+        const eyeReadiness =
+          readinessByOrderId.get(order.id) ||
+          issueEyeReadinessFromReserved(order, []);
+        if (eyeReadiness.right.alreadyHasLens) shortageRight = false;
+        if (eyeReadiness.left.alreadyHasLens) shortageLeft = false;
+        if (!order.rightEye) shortageRight = false;
+        if (!order.leftEye) shortageLeft = false;
 
-      // Alternate-lens badge (M2): only relevant when the exact-match is short.
-      let hasAlternateStock = false;
-      if (!isStockAvailable && (order.rightEye || order.leftEye)) {
-        try {
-          const altMatches = await saleOrderService.getAlternateMatchingInventory(order.id, {
-            applySoftClaims: true,
-          });
-          const rightHasAlt =
-            eyeReadiness.right.needsIssue &&
-            (altMatches.rightEyeMatches || []).length > 0;
-          const leftHasAlt =
-            eyeReadiness.left.needsIssue &&
-            (altMatches.leftEyeMatches || []).length > 0;
-          hasAlternateStock = rightHasAlt || leftHasAlt;
-        } catch (e) {
-          console.error(`Alternate stock check failed for SO ${order.id}:`, e);
+        const rightOk =
+          !order.rightEye ||
+          eyeReadiness.right.alreadyHasLens ||
+          !shortageRight;
+        const leftOk =
+          !order.leftEye ||
+          eyeReadiness.left.alreadyHasLens ||
+          !shortageLeft;
+        isStockAvailable = rightOk && leftOk;
+
+        let hasAlternateStock = false;
+        const shouldCheckAlternate =
+          (includeAlternateStock === true || includeAlternateStock === 'true') &&
+          !isStockAvailable &&
+          (order.rightEye || order.leftEye);
+
+        if (shouldCheckAlternate) {
+          try {
+            const altMatches = await saleOrderService.getAlternateMatchingInventory(order.id, {
+              applySoftClaims: true,
+            });
+            const rightHasAlt =
+              eyeReadiness.right.needsIssue &&
+              (altMatches.rightEyeMatches || []).length > 0;
+            const leftHasAlt =
+              eyeReadiness.left.needsIssue &&
+              (altMatches.leftEyeMatches || []).length > 0;
+            hasAlternateStock = rightHasAlt || leftHasAlt;
+          } catch (e) {
+            console.error(`Alternate stock check failed for SO ${order.id}:`, e);
+          }
         }
-      }
 
-      return {
-        ...order,
-        isStockAvailable,
-        shortageRight,
-        shortageLeft,
-        hasAlternateStock,
-        issueReadiness: {
-          right: eyeReadiness.right,
-          left: eyeReadiness.left,
-        },
-      };
-    }));
+        return {
+          ...order,
+          isStockAvailable,
+          shortageRight,
+          shortageLeft,
+          hasAlternateStock,
+          issueReadiness: {
+            right: eyeReadiness.right,
+            left: eyeReadiness.left,
+          },
+        };
+      })
+    );
 
     return {
       data: enrichedOrders,
