@@ -53,6 +53,35 @@ function truthy(value) {
   return value === true || value === 'true' || value === '1' || value === 1;
 }
 
+const MAX_CLIENT_TIME_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * Resolve signature/delivery timestamp, trusting client signedAt when within +/-5m of server time.
+ * @param {string|Date|null|undefined} signedAt
+ * @returns {Date}
+ */
+function resolveDeliveryTimestamp(signedAt) {
+  const now = new Date();
+  if (!signedAt) return now;
+  const parsed = new Date(signedAt);
+  if (Number.isNaN(parsed.getTime())) return now;
+  return Math.abs(now.getTime() - parsed.getTime()) <= MAX_CLIENT_TIME_SKEW_MS ? parsed : now;
+}
+
+/**
+ * Format delivery timestamp as localized IST time string (e.g. "11:07 am") for SaleOrder.actualTime.
+ * @param {Date} date
+ * @returns {string}
+ */
+function formatDeliveryTime(date) {
+  return date.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
 async function generateDcNumber() {
   const year = new Date().getFullYear();
   const last = await prisma.dispatchCopy.findFirst({
@@ -481,16 +510,22 @@ export const updateDispatchStatus = async (dispatchId, action, signature, user, 
       newSaleOrderStatus = 'DISPATCHED';
       newSaleOrderDispatchStatus = 'In Transit';
       break;
-    case 'DELIVERED':
+    case 'DELIVERED': {
       if (!signature) {
         throw new APIError('Signature is required for delivery confirmation', 400, 'SIGNATURE_REQUIRED');
       }
+      const deliveredAt = resolveDeliveryTimestamp(options.signedAt);
       newDispatchStatus = 'DELIVERED';
       newSaleOrderStatus = 'DELIVERED';
       newSaleOrderDispatchStatus = 'Delivered';
-      extraDispatchData = { deliverySignature: signature, actualDeliveryDate: new Date() };
-      extraSaleOrderData = { deliverySignature: signature, actualDate: new Date() };
+      extraDispatchData = { deliverySignature: signature, actualDeliveryDate: deliveredAt };
+      extraSaleOrderData = {
+        deliverySignature: signature,
+        actualDate: deliveredAt,
+        actualTime: formatDeliveryTime(deliveredAt),
+      };
       break;
+    }
     case 'ON_HOLD':
       newDispatchStatus = 'ON_HOLD';
       newSaleOrderDispatchStatus = 'On Hold';
@@ -617,6 +652,8 @@ export const bulkMarkDelivered = async (orderIds, signature, user, options = {})
     }
   }
 
+  const deliveredAt = resolveDeliveryTimestamp(options.signedAt);
+  const actualTime = formatDeliveryTime(deliveredAt);
   let count = 0;
   await prisma.$transaction(async (tx) => {
     for (const id of orderIds) {
@@ -630,7 +667,8 @@ export const bulkMarkDelivered = async (orderIds, signature, user, options = {})
         extraOrderData: {
           dispatchStatus: 'Delivered',
           deliverySignature: signature,
-          actualDate: new Date(),
+          actualDate: deliveredAt,
+          actualTime,
         },
       });
       count += 1;

@@ -175,11 +175,13 @@ export default function DispatchList({ refreshKey, onStatusUpdated }) {
             });
     }, [toast]);
 
-    const handleSignatureConfirm = async (signature) => {
+    const handleSignatureConfirm = async (signature, meta) => {
         if (!signatureDispatchId) return;
         try {
             setIsDelivering(true);
-            await updateDispatchStatus(signatureDispatchId, "DELIVERED", signature);
+            await updateDispatchStatus(signatureDispatchId, "DELIVERED", signature, {
+                signedAt: meta?.signedAt,
+            });
             toast({ title: "Delivered!", description: "Dispatch marked as delivered" });
             setSignatureDispatchId(null);
             onStatusUpdated?.();

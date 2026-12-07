@@ -65,14 +65,14 @@ export const updateDispatch = async (req, res, next) => {
 export const updateDispatchStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { action, signature, mine } = req.body;
+    const { action, signature, mine, signedAt } = req.body;
     if (!action) return res.status(400).json({ success: false, message: 'action is required' });
     const dispatch = await dispatchService.updateDispatchStatus(
       id,
       action,
       signature,
       req.user,
-      { mine: mine ?? req.query?.mine }
+      { mine: mine ?? req.query?.mine, signedAt }
     );
     res.json({ success: true, data: dispatch, message: `Dispatch ${action} successful` });
   } catch (err) {
@@ -106,14 +106,14 @@ export const bulkPickup = async (req, res, next) => {
 
 export const bulkDeliver = async (req, res, next) => {
   try {
-    const { orderIds, signature, mine } = req.body;
+    const { orderIds, signature, mine, signedAt } = req.body;
     if (!Array.isArray(orderIds) || orderIds.length === 0) {
       return res.status(400).json({ success: false, message: 'orderIds must be a non-empty array' });
     }
     if (!signature) {
       return res.status(400).json({ success: false, message: 'Signature is required' });
     }
-    const result = await dispatchService.bulkMarkDelivered(orderIds.map(Number), signature, req.user, { mine });
+    const result = await dispatchService.bulkMarkDelivered(orderIds.map(Number), signature, req.user, { mine, signedAt });
     res.json({ success: true, data: result, message: `${result.count} order(s) marked as Delivered` });
   } catch (err) {
     next(err);

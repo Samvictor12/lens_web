@@ -70,7 +70,12 @@ export const updateDispatch = async (dispatchId, payload) => {
 export const updateDispatchStatus = async (dispatchId, action, signature = null, options = {}) => {
     try {
         return await apiClient("patch", `/v1/dispatch/${dispatchId}/status`, {
-            data: { action, signature, ...(options.mine ? { mine: true } : {}) },
+            data: {
+                action,
+                signature,
+                ...(options.mine ? { mine: true } : {}),
+                ...(options.signedAt ? { signedAt: options.signedAt } : {}),
+            },
         });
     } catch (error) {
         throw new Error(error?.message || "Failed to update dispatch status");
@@ -95,9 +100,15 @@ export const bulkMarkPickup = async (orderIds) => {
     }
 };
 
-export const bulkMarkDelivered = async ({ orderIds, signature }) => {
+export const bulkMarkDelivered = async ({ orderIds, signature, signedAt }) => {
     try {
-        return await apiClient("patch", "/v1/dispatch/bulk-deliver", { data: { orderIds, signature } });
+        return await apiClient("patch", "/v1/dispatch/bulk-deliver", {
+            data: {
+                orderIds,
+                signature,
+                ...(signedAt ? { signedAt } : {}),
+            },
+        });
     } catch (error) {
         throw new Error(error?.message || "Failed to mark orders as delivered");
     }

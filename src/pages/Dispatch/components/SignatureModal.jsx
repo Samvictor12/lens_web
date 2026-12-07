@@ -7,7 +7,8 @@ import {
     DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { PenLine, RotateCcw, CheckCircle } from "lucide-react";
+import { PenLine, RotateCcw, CheckCircle, Clock } from "lucide-react";
+import { formatDispatchDateTime } from "../Dispatch.constants";
 
 /**
  * Signature capture modal using HTML5 canvas.
@@ -16,7 +17,7 @@ import { PenLine, RotateCcw, CheckCircle } from "lucide-react";
  * Props:
  *   open          — boolean
  *   onClose       — () => void
- *   onConfirm     — (signatureBase64: string) => void
+ *   onConfirm     — (signatureBase64: string, meta?: { signedAt: string }) => void
  *   customerName  — string (shown in header)
  *   orderCount    — number (shown in header)
  *   isSaving      — boolean (disable confirm while uploading)
@@ -36,6 +37,8 @@ export default function SignatureModal({
     const canvasRef = useRef(null);
     const [isDrawing, setIsDrawing] = useState(false);
     const [hasSigned, setHasSigned] = useState(false);
+    const [signedAt, setSignedAt] = useState(null);
+    const hasSignedRef = useRef(false);
     const lastPos = useRef(null);
 
     // Reset canvas when modal opens
@@ -77,11 +80,16 @@ export default function SignatureModal({
         ctx.lineJoin = "round";
         ctx.stroke();
         lastPos.current = pos;
+        hasSignedRef.current = true;
         setHasSigned(true);
+        setSignedAt((prev) => prev || new Date().toISOString());
     };
 
     const stopDrawing = (e) => {
         e?.preventDefault();
+        if (isDrawing && hasSignedRef.current) {
+            setSignedAt(new Date().toISOString());
+        }
         setIsDrawing(false);
         lastPos.current = null;
     };
@@ -91,14 +99,16 @@ export default function SignatureModal({
         if (!canvas) return;
         const ctx = canvas.getContext("2d");
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+        hasSignedRef.current = false;
         setHasSigned(false);
+        setSignedAt(null);
     };
 
     const handleConfirm = () => {
         const canvas = canvasRef.current;
         if (!canvas) return;
         const signature = canvas.toDataURL("image/png");
-        onConfirm(signature);
+        onConfirm(signature, { signedAt: signedAt || new Date().toISOString() });
     };
 
     return (
@@ -144,17 +154,25 @@ export default function SignatureModal({
                         )}
                     </div>
 
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="self-start gap-1.5 text-muted-foreground"
-                        onClick={clearCanvas}
-                        disabled={isBusy}
-                    >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Clear Signature
-                    </Button>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="gap-1.5 text-muted-foreground"
+                            onClick={clearCanvas}
+                            disabled={isBusy}
+                        >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Clear Signature
+                        </Button>
+                        {hasSigned && signedAt && (
+                            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                                <Clock className="h-3.5 w-3.5" />
+                                Signed: {formatDispatchDateTime(signedAt)}
+                            </span>
+                        )}
+                    </div>
                 </div>
 
                 <DialogFooter className="gap-2 sm:gap-0">

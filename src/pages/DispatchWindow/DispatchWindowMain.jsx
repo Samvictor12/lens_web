@@ -633,13 +633,16 @@ export default function DispatchWindowMain() {
     setSignatureOpen(true);
   };
 
-  const handleSignatureConfirm = async (signature) => {
+  const handleSignatureConfirm = async (signature, meta) => {
     if (!pendingDeliverIds.length) return;
     try {
       setIsActing(true);
       await Promise.all(
         pendingDeliverIds.map((id) =>
-          updateDispatchStatus(id, "DELIVERED", signature, { mine: true })
+          updateDispatchStatus(id, "DELIVERED", signature, {
+            mine: true,
+            signedAt: meta?.signedAt,
+          })
         )
       );
       toast({

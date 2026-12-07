@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 
 import { DISPATCH_STATUS_CONFIG as STATUS_CONFIG } from "../dispatchStatusConfig";
+import { formatDispatchDate, formatDispatchDateTime } from "../Dispatch.constants";
 
 function DispatchRowActions({
   dispatch,
@@ -253,16 +254,19 @@ export const useDispatchColumns = ({
       header: "Expected",
       sortable: false,
       cell: (row) => {
-        if (!row.expectedDeliveryDate) return <span className="text-xs text-muted-foreground">—</span>;
-        return (
-          <span className="text-xs">
-            {new Date(row.expectedDeliveryDate).toLocaleDateString("en-IN", {
-              day: "numeric",
-              month: "short",
-              year: "2-digit",
-            })}
-          </span>
-        );
+        const expected = formatDispatchDate(row.expectedDeliveryDate, { shortYear: true });
+        if (!expected) return <span className="text-xs text-muted-foreground">—</span>;
+        return <span className="text-xs whitespace-nowrap">{expected}</span>;
+      },
+    },
+    {
+      accessorKey: "actualDeliveryDate",
+      header: "Delivered",
+      sortable: false,
+      cell: (row) => {
+        const delivered = formatDispatchDateTime(row.actualDeliveryDate, { shortYear: true });
+        if (!delivered) return <span className="text-xs text-muted-foreground">—</span>;
+        return <span className="text-xs whitespace-nowrap">{delivered}</span>;
       },
     },
     {
