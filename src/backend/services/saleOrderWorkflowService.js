@@ -13,6 +13,7 @@ import { assertFreeLensApprovedForFulfillment } from '../utils/freeLensApproval.
 import { buildSaleOrderTextSearchOr } from '../utils/saleOrderSearch.js';
 import { resolveAutoInwardLocationAndBin } from '../utils/autoInwardBin.js';
 import { resolveBilledPoUnitPrice, sourceLedgerFields } from './inventoryUnitCostLedger.js';
+import { generateNextPurchaseOrderNumber } from '../utils/orderNumberGenerator.js';
 
 const inventoryService = new InventoryService();
 const saleOrderService = new SaleOrderService();
@@ -501,14 +502,7 @@ export class SaleOrderWorkflowService {
         throw new APIError(e.message || 'Invalid eye selection', 400, e.code || 'INVALID_EYE_SELECTION');
       }
 
-      const year = new Date().getFullYear();
-      const prefix = `PO-${year}-`;
-      const last = await tx.purchaseOrder.findFirst({
-        where: { poNumber: { startsWith: prefix } },
-        orderBy: { poNumber: 'desc' },
-      });
-      const next = last ? parseInt(last.poNumber.split('-')[2], 10) + 1 : 1;
-      const poNumber = `${prefix}${String(next).padStart(3, '0')}`;
+      const poNumber = await generateNextPurchaseOrderNumber(tx);
 
       const qty = requiredPoQty(so, poEyes);
       const po = await tx.purchaseOrder.create({

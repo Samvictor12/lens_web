@@ -28,6 +28,7 @@ import {
   clearedFreeLensApprovalFields,
 } from '../utils/freeLensApproval.js';
 import { buildSaleOrderTextSearchOr } from '../utils/saleOrderSearch.js';
+import { generateNextSaleOrderNumber } from '../utils/orderNumberGenerator.js';
 const inventoryService = new InventoryService();
 
 /** Generic string/number normalize (no null→0). Kept for non-optical specs (Axis/Dia). */
@@ -135,33 +136,11 @@ const categoryUsesAdd = (categoryName) => {
 export class SaleOrderService {
 
   /**
-   * Generate unique order number
-   * @returns {Promise<string>} Generated order number (e.g., SO-2025-001)
+   * Generate unique order number (e.g., SO-2026-12-0115, resetting to 0001 monthly).
+   * @returns {Promise<string>} Generated order number
    */
   async generateOrderNumber() {
-    const year = new Date().getFullYear();
-    const prefix = `SO-${year}-`;
-
-    // Get the latest order number for this year
-    const lastOrder = await prisma.saleOrder.findFirst({
-      where: {
-        orderNo: {
-          startsWith: prefix
-        }
-      },
-      orderBy: {
-        orderNo: 'desc'
-      }
-    });
-
-    if (!lastOrder) {
-      return `${prefix}001`;
-    }
-
-    // Extract the number part and increment
-    const lastNumber = parseInt(lastOrder.orderNo.split('-')[2]);
-    const newNumber = (lastNumber + 1).toString().padStart(3, '0');
-    return `${prefix}${newNumber}`;
+    return generateNextSaleOrderNumber(prisma);
   }
 
   /**

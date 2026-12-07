@@ -2114,9 +2114,12 @@ export default function SaleOrderForm() {
     const canRaisePo = canRaisePoBase && isFreeLensFulfillmentAllowed(formData);
 
     const currentUser = getCurrentUser();
+    const currentRoleName = String(currentUser?.roleName || currentUser?.role?.name || "").trim().toLowerCase();
+    const currentRoleId = currentUser?.role_id ?? currentUser?.roleId ?? currentUser?.role?.id;
     const isAdminUser =
-        String(currentUser?.roleName || currentUser?.role?.name || "").toLowerCase() === "admin" ||
-        String(currentUser?.role_id || currentUser?.roleId || "") === "1";
+        currentRoleName === "admin" ||
+        currentRoleName === "system" ||
+        String(currentRoleId ?? "") === "1";
 
     const canApproveFreeLens =
         mode === "view" &&

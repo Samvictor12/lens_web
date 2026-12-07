@@ -9,6 +9,7 @@ import {
   buildInwardedByReceiptKey,
   parseReceiptItemKey,
 } from "../utils/poInwardInventory.js";
+import { generateNextPurchaseOrderNumber } from "../utils/orderNumberGenerator.js";
 
 /** Required receive qty: 1 per eye for SO-linked POs, else PO quantity */
 function requiredReceiveQty(po) {
@@ -60,29 +61,12 @@ function receiptReceiveInstant(receipt) {
 
 class PurchaseOrderService {
   /**
-   * Generate next PO number
+   * Generate next PO number (e.g., PO-2026-12-0071, resetting to 0001 monthly).
    * @returns {Promise<string>} Next PO number
    */
   async generatePONumber() {
     try {
-      // Match SO/INV style: PO-YYYY-NNN (avoids colliding with legacy Bulk numbers like PO-2027)
-      const year = new Date().getFullYear();
-      const prefix = `PO-${year}-`;
-
-      const lastPO = await prisma.purchaseOrder.findFirst({
-        where: {
-          poNumber: { startsWith: prefix },
-        },
-        orderBy: { poNumber: "desc" },
-      });
-
-      if (!lastPO) {
-        return `${prefix}001`;
-      }
-
-      const parts = lastPO.poNumber.split("-");
-      const lastNumber = parseInt(parts[parts.length - 1], 10) || 0;
-      return `${prefix}${String(lastNumber + 1).padStart(3, "0")}`;
+      return await generateNextPurchaseOrderNumber(prisma);
     } catch (error) {
       console.error("Error generating PO number:", error);
       throw new APIError(

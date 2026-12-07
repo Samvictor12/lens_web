@@ -30,8 +30,10 @@ export const authenticateToken = async (req, res, next) => {
         is_login: true,
         active_status: true,
         delete_status: true,
+        role_id: true,
         role: {
           select: {
+            id: true,
             name: true,
             permissions: {
               select: { action: true, subject: true }
