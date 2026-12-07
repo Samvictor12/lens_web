@@ -31,6 +31,93 @@ import {
     priceMappingAdjustmentTypeOptions,
 } from '@/lib/priceMappingDiscount';
 
+function isRealDiscountPrice(value) {
+    const price = Number(value);
+    return Number.isFinite(price) && price > 0;
+}
+
+/** Coating display value from a resolved mapping. Null when there is nothing to show. */
+function mappingDisplayAdjustment(mapping) {
+    if (!mapping) return null;
+    const adjustmentType = mapping.adjustmentType || 'PERCENTAGE';
+    const typedValue = Number(mapping.adjustmentValue);
+    const rateValue = Number(mapping.discountRate);
+    // A saved percent can sit in discountRate while adjustmentValue is still 0.
+    const rawValue = adjustmentType === 'PERCENTAGE' && !(typedValue > 0) && rateValue > 0
+        ? rateValue
+        : (Number.isFinite(typedValue) ? typedValue : 0);
+
+    if (adjustmentType === 'AMOUNT') {
+        const shown = rawValue > 0 ? rawValue : Number(mapping.discountPrice);
+        if (!isRealDiscountPrice(shown)) return null;
+        return { adjustmentType: 'AMOUNT', adjustmentValue: shown };
+    }
+
+    if (rawValue > 0) {
+        return { adjustmentType: 'PERCENTAGE', adjustmentValue: rawValue };
+    }
+
+    return null;
+}
+
+/**
+ * Product-group or variant editor.
+ * Every mapped coating sharing one adjustment fills that adjustment.
+ * One adjustment shared by more than one coating, plus other coatings at their own
+ * prices, still fills the shared value. The coating rows keep their own prices.
+ * No single shared adjustment leaves the editor blank.
+ */
+function sharedRowAdjustment(priceRows) {
+    const groups = new Map();
+    for (const row of priceRows || []) {
+        const adjustment = mappingDisplayAdjustment(row.priceMappings?.[0]);
+        if (!adjustment) continue;
+        const key = `${adjustment.adjustmentType}:${Number(adjustment.adjustmentValue)}`;
+        const existing = groups.get(key);
+        if (existing) {
+            existing.count += 1;
+        } else {
+            groups.set(key, {
+                adjustmentType: adjustment.adjustmentType,
+                adjustmentValue: adjustment.adjustmentValue,
+                count: 1,
+            });
+        }
+    }
+
+    if (groups.size === 0) return null;
+    if (groups.size === 1) {
+        const only = groups.values().next().value;
+        return { adjustmentType: only.adjustmentType, adjustmentValue: only.adjustmentValue };
+    }
+
+    const repeated = [...groups.values()].filter((group) => group.count > 1);
+    if (repeated.length !== 1) return null;
+    return {
+        adjustmentType: repeated[0].adjustmentType,
+        adjustmentValue: repeated[0].adjustmentValue,
+    };
+}
+
+function deriveGroupAdjustments(brands) {
+    const brandAdjustments = {};
+    const productAdjustments = {};
+
+    (brands || []).forEach((brand) => {
+        const brandRows = [];
+        (brand.lensProductMasters || []).forEach((product) => {
+            const rows = product.lensPriceMasters || [];
+            brandRows.push(...rows);
+            const productShared = sharedRowAdjustment(rows);
+            if (productShared) productAdjustments[product.id] = productShared;
+        });
+        const brandShared = sharedRowAdjustment(brandRows);
+        if (brandShared) brandAdjustments[brand.id] = brandShared;
+    });
+
+    return { brandAdjustments, productAdjustments };
+}
+
 export default function DiscountManagement() {
     const { customerId: urlCustomerId } = useParams();
     const navigate = useNavigate();
@@ -129,39 +216,13 @@ export default function DiscountManagement() {
                 setBrandsData(brands);
                 setCustomerHasPriceMapping(response.data.hasPriceMapping || false);
 
-                // If customer has custom pricing, populate discount states from existing data
-                if (response.data.hasPriceMapping) {
-                    const newDiscountChanges = {};
-
-                    brands.forEach(brand => {
-                        brand.lensProductMasters?.forEach(product => {
-                            product.lensPriceMasters?.forEach(priceData => {
-                                if (priceData.priceMappings && priceData.priceMappings.length > 0) {
-                                    const mapping = priceData.priceMappings[0];
-                                    const adjustmentType = mapping.adjustmentType || 'PERCENTAGE';
-                                    const adjustmentValue = mapping.adjustmentValue ?? mapping.discountRate ?? 0;
-
-                                    if (adjustmentValue > 0) {
-                                        newDiscountChanges[`coating_${priceData.id}`] = {
-                                            type: 'coating',
-                                            brandId: brand.id,
-                                            productId: product.id,
-                                            coatingId: priceData.coating.id,
-                                            priceId: priceData.id,
-                                            adjustmentType,
-                                            adjustmentValue,
-                                            discount: mapping.discountRate || adjustmentValue,
-                                        };
-                                    }
-                                }
-                            });
-                        });
-                    });
-
-                    setDiscountChanges(newDiscountChanges);
-
-                    // Note: We don't set hasUnsavedChanges to true since these are already saved discounts
-                }
+                // Refill group editors from stored rows. Coating prices stay on the
+                // mapping until the user edits, so this load is not an unsaved change.
+                const derived = deriveGroupAdjustments(brands);
+                setBrandAdjustments(derived.brandAdjustments);
+                setProductAdjustments(derived.productAdjustments);
+                setDiscountChanges({});
+                setHasUnsavedChanges(false);
             }
         } catch (error) {
             console.error('Error fetching discount data:', error);
@@ -402,9 +463,10 @@ export default function DiscountManagement() {
 
     // Reset changes
     const resetChanges = () => {
+        const derived = deriveGroupAdjustments(brandsData);
         setDiscountChanges({});
-        setBrandAdjustments({});
-        setProductAdjustments({});
+        setBrandAdjustments(derived.brandAdjustments);
+        setProductAdjustments(derived.productAdjustments);
         setHasUnsavedChanges(false);
         toast({
             title: 'Changes Reset',
@@ -412,14 +474,17 @@ export default function DiscountManagement() {
         });
     };
 
-    const getCurrentAdjustment = (key) => {
-        const change = discountChanges[key];
-        if (!change) {
-            return { adjustmentType: 'PERCENTAGE', adjustmentValue: '' };
+    const getCoatingAdjustment = (priceData) => {
+        const change = discountChanges[`coating_${priceData.id}`];
+        if (change) {
+            return {
+                adjustmentType: change.adjustmentType || 'PERCENTAGE',
+                adjustmentValue: change.adjustmentValue ?? change.discount ?? '',
+            };
         }
-        return {
-            adjustmentType: change.adjustmentType || 'PERCENTAGE',
-            adjustmentValue: change.adjustmentValue ?? change.discount ?? '',
+        return mappingDisplayAdjustment(priceData.priceMappings?.[0]) || {
+            adjustmentType: 'PERCENTAGE',
+            adjustmentValue: '',
         };
     };
 
@@ -433,8 +498,7 @@ export default function DiscountManagement() {
 
     // Render coating row
     const renderCoating = (brand, product, coating, priceData) => {
-        const key = `coating_${priceData.id}`;
-        const { adjustmentType, adjustmentValue } = getCurrentAdjustment(key);
+        const { adjustmentType, adjustmentValue } = getCoatingAdjustment(priceData);
         const originalPrice = getStandardListPrice(priceData);
         const customerPrice = customerCoatingPrice(originalPrice, adjustmentType, adjustmentValue);
         const hasAdjustment = (parseFloat(adjustmentValue) || 0) > 0;
@@ -557,8 +621,7 @@ export default function DiscountManagement() {
                         </div>
                     </div>
 
-                    {!customerHasPriceMapping && (
-                        <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2">
                             <Label className="text-xs text-muted-foreground mr-2">
                                 Apply to all coatings:
                             </Label>
@@ -597,7 +660,6 @@ export default function DiscountManagement() {
                                 <span className="text-xs text-muted-foreground">{adjustmentSymbol(productAdj.adjustmentType)}</span>
                             </div>
                         </div>
-                    )}
                 </div>
 
                 {/* Coatings */}
@@ -660,7 +722,6 @@ export default function DiscountManagement() {
                             </div>
                         </div>
 
-                        {!customerHasPriceMapping && (
                             <div className="flex items-center gap-2">
                                 <Label className="text-sm text-muted-foreground mr-2">
                                     Apply to all products:
@@ -700,7 +761,6 @@ export default function DiscountManagement() {
                                     <span className="text-sm text-muted-foreground">{adjustmentSymbol(brandAdj.adjustmentType)}</span>
                                 </div>
                             </div>
-                        )}
                     </div>
 
                     {/* Products */}

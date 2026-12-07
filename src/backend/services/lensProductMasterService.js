@@ -1094,6 +1094,43 @@ class LensProductMasterService {
   }
 
   /**
+   * This customer's PriceMapping for a lens price.
+   * A row stored on the active lens price id is kept as-is.
+   * If that id has none, the newest mapping for the same customer, lens, and coating
+   * is used, including a soft-deleted or duplicate LensPriceMaster.
+   */
+  async findCustomerPriceMapping(customerId, lensPrice) {
+    const select = {
+      id: true,
+      adjustmentType: true,
+      adjustmentValue: true,
+      discountRate: true,
+      discountPrice: true,
+    };
+
+    const direct = await prisma.priceMapping.findFirst({
+      where: {
+        customer_id: customerId,
+        lensPrice_id: lensPrice.id,
+      },
+      select,
+    });
+    if (direct) return direct;
+
+    return prisma.priceMapping.findFirst({
+      where: {
+        customer_id: customerId,
+        lensPrice: {
+          lens_id: lensPrice.lens_id,
+          coating_id: lensPrice.coating_id,
+        },
+      },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      select,
+    });
+  }
+
+  /**
    * Calculate cost for a product based on customer and price master
    * @param {Object} params - Calculation parameters
    * @param {number} params.customer_id - Customer ID
@@ -1184,20 +1221,12 @@ class LensProductMasterService {
         }
       }
 
-      // Check for price mapping
-      const priceMapping = await prisma.priceMapping.findFirst({
-        where: {
-          customer_id: parseInt(customer_id),
-          lensPrice_id: parseInt(lensPrice_id),
-        },
-        select: {
-          id: true,
-          adjustmentType: true,
-          adjustmentValue: true,
-          discountRate: true,
-          discountPrice: true,
-        },
-      });
+      // Direct mapping on the requested lens price. Same lens+coating fallback
+      // only when that id has no row. A direct hit keeps its stored discountPrice.
+      const priceMapping = await this.findCustomerPriceMapping(
+        parseInt(customer_id),
+        lensPrice
+      );
 
       // Calculate costs
       const basePrice = lensPrice.price;
@@ -1371,12 +1400,57 @@ class LensProductMasterService {
         },
       });
 
+      // Newest mapping per lens+coating, including soft-deleted or duplicate lens prices.
+      // Used only when the active lens price id has no mapping of its own.
+      const storedMappings = await prisma.priceMapping.findMany({
+        where: { customer_id: customerId },
+        select: {
+          id: true,
+          adjustmentType: true,
+          adjustmentValue: true,
+          discountRate: true,
+          discountPrice: true,
+          lensPrice: {
+            select: {
+              lens_id: true,
+              coating_id: true,
+            },
+          },
+        },
+        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      });
+      const newestByLensCoating = new Map();
+      for (const stored of storedMappings) {
+        const lensId = stored.lensPrice?.lens_id;
+        const coatingId = stored.lensPrice?.coating_id;
+        if (lensId == null || coatingId == null) continue;
+        const key = `${lensId}:${coatingId}`;
+        if (!newestByLensCoating.has(key)) {
+          newestByLensCoating.set(key, stored);
+        }
+      }
+
       // Annotate standard list price with persisted customer discount price
       brands.forEach((brand) => {
         brand.lensProductMasters.forEach((product) => {
           product.lensPriceMasters.forEach((priceRecord) => {
             priceRecord.standardPrice = priceRecord.price;
-            const mapping = priceRecord.priceMappings?.[0];
+            let mapping = priceRecord.priceMappings?.[0];
+            if (!mapping) {
+              const fallback = newestByLensCoating.get(
+                `${priceRecord.lens_id}:${priceRecord.coating_id}`
+              );
+              if (fallback) {
+                mapping = {
+                  id: fallback.id,
+                  adjustmentType: fallback.adjustmentType,
+                  adjustmentValue: fallback.adjustmentValue,
+                  discountRate: fallback.discountRate,
+                  discountPrice: fallback.discountPrice,
+                };
+                priceRecord.priceMappings = [mapping];
+              }
+            }
             if (mapping) {
               priceRecord.customerPrice = mapping.discountPrice;
               priceRecord.isCustomerPrice = true;
