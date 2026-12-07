@@ -67,7 +67,7 @@ export function assertFreeLensApprovedForFulfillment(order) {
 }
 
 export function isAdminUser(user) {
-  const roleName = user?.role?.name || user?.roleName || '';
-  const roleId = user?.role_id || user?.roleId;
-  return String(roleName).toLowerCase() === 'admin' || String(roleId) === '1';
+  const roleName = String(user?.role?.name || user?.roleName || '').trim().toLowerCase();
+  const roleId = user?.role_id ?? user?.roleId ?? user?.role?.id;
+  return roleName === 'admin' || roleName === 'system' || String(roleId) === '1';
 }
