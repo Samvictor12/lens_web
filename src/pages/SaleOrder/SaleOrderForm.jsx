@@ -87,6 +87,12 @@ import { cn } from "@/lib/utils";
 
 const EMPTY_CREDIT = { outstanding_credit: 0, credit_limit: 0, reserved_amount: 0 };
 
+// Open dropdowns automatically on Tab/focus while letting Tab advance to the next field without selecting.
+const TAB_OPEN_SELECT_PROPS = {
+    openMenuOnFocus: true,
+    tabSelectsValue: false,
+};
+
 function formatCreditInr(n) {
     return `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
@@ -3185,6 +3191,7 @@ export default function SaleOrderForm() {
                         )}
 
                         <FormSelect
+                            {...TAB_OPEN_SELECT_PROPS}
                             singleLine={true}
                             label="Customer"
                             name="customerId"
@@ -3232,6 +3239,7 @@ export default function SaleOrderForm() {
                             disabled={!isEditing}
                         />
                         <FormSelect
+                            {...TAB_OPEN_SELECT_PROPS}
                             singleLine={true} label="Status"
                             name="status"
                             options={orderStatusOptions.map((opt) => ({
@@ -3581,12 +3589,13 @@ export default function SaleOrderForm() {
                                         Type <span className="text-red-500 ml-0.5">*</span>
                                     </Label>
                                     <FormSelect
+                                        {...TAB_OPEN_SELECT_PROPS}
                                         name="Type_id"
                                         options={lensTypes}
                                         value={formData.Type_id}
                                         onChange={(value) => handleSelectChange("Type_id", value)}
                                         placeholder="Select type"
-                                        isSearchable={false}
+                                        isSearchable={true}
                                         disabled={draftOrderFieldsDisabled}
                                         required
                                         error={errors.Type_id}
@@ -3622,13 +3631,14 @@ export default function SaleOrderForm() {
                             {/* Row 1 */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormSelect
+                                    {...TAB_OPEN_SELECT_PROPS}
                                     singleLine={true} label="Category"
                                     name="category_id"
                                     options={categories}
                                     value={formData.category_id}
                                     onChange={(value) => handleSelectChange("category_id", value)}
                                     placeholder="Select "
-                                    isSearchable={false}
+                                    isSearchable={true}
                                     disabled={draftOrderFieldsDisabled}
                                     required
                                     error={errors.category_id}
@@ -3636,6 +3646,7 @@ export default function SaleOrderForm() {
                                     containerClassName="min-w-0"
                                 />
                                 <FormSelect
+                                    {...TAB_OPEN_SELECT_PROPS}
                                     singleLine={true} label="Lens Name"
                                     name="lens_id"
                                     options={lensProducts}
@@ -3658,13 +3669,14 @@ export default function SaleOrderForm() {
                             {/* Row 2 */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormSelect
+                                    {...TAB_OPEN_SELECT_PROPS}
                                     singleLine={true} label="Fitting Type"
                                     name="fitting_id"
                                     options={fittings}
                                     value={formData.fitting_id}
                                     onChange={(value) => handleSelectChange("fitting_id", value)}
                                     placeholder="Select fitting"
-                                    isSearchable={false}
+                                    isSearchable={true}
                                     disabled={draftOrderFieldsDisabled}
                                     required={!formData.freeFitting}
                                     error={errors.fitting_id}
@@ -3672,6 +3684,7 @@ export default function SaleOrderForm() {
                                     containerClassName="min-w-0"
                                 />
                                 <FormSelect
+                                    {...TAB_OPEN_SELECT_PROPS}
                                     singleLine={true} label="Material"
                                     name="material_id"
                                     options={materials}
@@ -3686,13 +3699,14 @@ export default function SaleOrderForm() {
                                     containerClassName="min-w-0"
                                 />
                                 <FormSelect
+                                    {...TAB_OPEN_SELECT_PROPS}
                                     singleLine={true} label="Tinting Name"
                                     name="tinting_id"
                                     options={tintings}
                                     value={formData.tinting_id}
                                     onChange={(value) => handleSelectChange("tinting_id", value)}
                                     placeholder="Select tinting"
-                                    isSearchable={false}
+                                    isSearchable={true}
                                     disabled={draftOrderFieldsDisabled}
                                     // required
                                     error={errors.tinting_id}
@@ -3702,6 +3716,7 @@ export default function SaleOrderForm() {
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormSelect
+                                    {...TAB_OPEN_SELECT_PROPS}
                                     singleLine={true}
                                     label="Coating Name"
                                     name="coating_id"
@@ -3831,6 +3846,7 @@ export default function SaleOrderForm() {
                                             />
                                         )}
                                         <FormSelect
+                                            {...TAB_OPEN_SELECT_PROPS}
                                             singleLine={true}
                                             label="Dia"
                                             name="rightDia"
@@ -3910,6 +3926,7 @@ export default function SaleOrderForm() {
                                             />
                                         )}
                                         <FormSelect
+                                            {...TAB_OPEN_SELECT_PROPS}
                                             singleLine={true}
                                             label="Dia"
                                             name="leftDia"

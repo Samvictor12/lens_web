@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 
 import { DISPATCH_STATUS_CONFIG as STATUS_CONFIG } from "../dispatchStatusConfig";
+import { formatDispatchDate, formatDispatchDateTime } from "../Dispatch.constants";
 
 /**
  * Card for a DispatchCopy record in the Dispatch List tab.
@@ -21,12 +22,8 @@ export default function DispatchRecordCard({ dispatch, onStatusUpdated, onSignat
 
     const cfg = STATUS_CONFIG[dispatch.status] ?? { label: dispatch.status, className: "border-border bg-muted text-muted-foreground" };
 
-    const expectedDate = dispatch.expectedDeliveryDate
-        ? new Date(dispatch.expectedDeliveryDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" })
-        : null;
-    const actualDate = dispatch.actualDeliveryDate
-        ? new Date(dispatch.actualDeliveryDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" })
-        : null;
+    const expectedDate = formatDispatchDate(dispatch.expectedDeliveryDate, { shortYear: true });
+    const actualDateTime = formatDispatchDateTime(dispatch.actualDeliveryDate, { shortYear: true });
 
     const orderCount = dispatch.saleOrders?.length ?? 0;
     const customerAddress = [dispatch.customer?.address, dispatch.customer?.city, dispatch.customer?.state]
@@ -78,10 +75,10 @@ export default function DispatchRecordCard({ dispatch, onStatusUpdated, onSignat
                         {orderCount} order{orderCount !== 1 ? "s" : ""}
                     </Badge>
                 </div>
-                {expectedDate && (
+                {(actualDateTime || expectedDate) && (
                     <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
                         <Clock className="h-3 w-3" />
-                        {actualDate ? `Delivered: ${actualDate}` : `Expected: ${expectedDate}`}
+                        {actualDateTime ? `Delivered: ${actualDateTime}` : `Expected: ${expectedDate}`}
                     </span>
                 )}
             </div>

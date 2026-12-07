@@ -22,14 +22,40 @@ function lineQty(o) {
   return eyes > 0 ? eyes : 1;
 }
 
-function formatDate(value) {
-  if (!value) return "—";
+/**
+ * Format a dispatch date without time (e.g., "7 Dec 2026" or "7 Dec 26").
+ * @param {string|Date|null|undefined} value
+ * @param {{ shortYear?: boolean }} [options]
+ * @returns {string|null}
+ */
+export function formatDispatchDate(value, { shortYear = false } = {}) {
+  if (!value) return null;
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return null;
   return d.toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
-    year: "numeric",
+    year: shortYear ? "2-digit" : "numeric",
+  });
+}
+
+/**
+ * Format a dispatch timestamp with date and 12-hour time (e.g., "7 Dec 2026, 11:07 am").
+ * @param {string|Date|null|undefined} value
+ * @param {{ shortYear?: boolean }} [options]
+ * @returns {string|null}
+ */
+export function formatDispatchDateTime(value, { shortYear = false } = {}) {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: shortYear ? "2-digit" : "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
   });
 }
 
@@ -53,11 +79,9 @@ export function buildDispatchHtml(dispatch, companyOverride) {
   );
   const buyerPhone = escapeHtml(dash(customer.phone));
 
-  const expectedDate = formatDate(dispatch?.expectedDeliveryDate);
-  const createdDate = formatDate(dispatch?.createdAt);
-  const actualDate = dispatch?.actualDeliveryDate
-    ? formatDate(dispatch.actualDeliveryDate)
-    : null;
+  const expectedDate = formatDispatchDate(dispatch?.expectedDeliveryDate) || "—";
+  const createdDate = formatDispatchDate(dispatch?.createdAt) || "—";
+  const actualDateTime = formatDispatchDateTime(dispatch?.actualDeliveryDate);
   const printNow = new Date().toLocaleString("en-IN");
   const statusLabel = escapeHtml(dash(dispatch?.status));
 
@@ -68,7 +92,7 @@ export function buildDispatchHtml(dispatch, companyOverride) {
   const receivedSignHtml = customerSignature
     ? `<img src="${customerSignature}" alt="Customer Signature" class="sign-img"/>`
     : "";
-  const isDelivered = dispatch?.status === "DELIVERED" || Boolean(actualDate);
+  const isDelivered = dispatch?.status === "DELIVERED" || Boolean(actualDateTime);
   const deliveryPersonName = isDelivered ? (deliveryPerson.name || dispatch?.driverName || "") : "";
 
   const orderRows = orders
@@ -122,7 +146,7 @@ export function buildDispatchHtml(dispatch, companyOverride) {
               <div><span class="lbl">DC No</span><strong>${escapeHtml(dash(dispatch?.dcNumber))}</strong></div>
               <div><span class="lbl">Created</span><strong>${createdDate}</strong></div>
               <div><span class="lbl">Expected</span><strong>${expectedDate}</strong></div>
-              ${actualDate ? `<div><span class="lbl">Delivered</span><strong>${actualDate}</strong></div>` : ""}
+              ${actualDateTime ? `<div><span class="lbl">Delivered</span><strong>${escapeHtml(actualDateTime)}</strong></div>` : ""}
               <div><span class="lbl">Status</span><strong>${statusLabel}</strong></div>
             </div>
           </div>
@@ -172,7 +196,7 @@ export function buildDispatchHtml(dispatch, companyOverride) {
               </div>
               <div class="sign-caption">
                 Received By
-                ${actualDate ? ` &middot; ${actualDate}` : ""}
+                ${actualDateTime ? ` &middot; ${escapeHtml(actualDateTime)}` : ""}
               </div>
             </div>
           </div>
@@ -226,6 +250,7 @@ export function buildDispatchHtml(dispatch, companyOverride) {
       color: #0f766e; margin-bottom: 6px;
     }
     .inv-meta { display: grid; gap: 3px; text-align: right; }
+    .inv-meta > div { white-space: nowrap; }
     .inv-meta .lbl {
       display: inline-block; min-width: 64px; text-align: left;
       font-size: 8px; text-transform: uppercase; letter-spacing: .04em;

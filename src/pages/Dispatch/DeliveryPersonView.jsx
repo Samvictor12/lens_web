@@ -69,11 +69,15 @@ export default function DeliveryPersonView({ orders = [], onRefresh }) {
         setSignatureOpen(true);
     };
 
-    const handleSignatureConfirm = async (signature) => {
+    const handleSignatureConfirm = async (signature, meta) => {
         if (!pendingDelivery) return;
         try {
             setIsDelivering(true);
-            await bulkMarkDelivered({ orderIds: pendingDelivery.orders.map((o) => o.id), signature });
+            await bulkMarkDelivered({
+                orderIds: pendingDelivery.orders.map((o) => o.id),
+                signature,
+                signedAt: meta?.signedAt,
+            });
             toast({ title: "Delivered!", description: `${pendingDelivery.orders.length} order(s) marked as Delivered.`, success: true });
             setSignatureOpen(false);
             setPendingDelivery(null);

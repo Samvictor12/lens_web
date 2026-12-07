@@ -11,7 +11,7 @@ import { updateDispatch, getDispatchById, updateDispatchStatus } from "@/service
 import { getDeliveryPersonsDropdown } from "@/services/user";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/contexts/CompanyContext";
-import { printDispatch } from "../Dispatch.constants";
+import { formatDispatchDateTime, printDispatch } from "../Dispatch.constants";
 import DispatchPreviewDialog from "./DispatchPreviewDialog";
 import {
     buildDispatchPrintPlan,
@@ -85,10 +85,10 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
         return () => {
             cancelled = true;
         };
-    }, [open, dispatch?.id]);
+    }, [isModalOpen, dispatch?.id]);
 
     useEffect(() => {
-        if (open && record) {
+        if (isModalOpen && record) {
             setExpectedDate(record.expectedDeliveryDate ? new Date(record.expectedDeliveryDate).toISOString().split("T")[0] : "");
             setDeliveryPersonId(record.deliveryPersonId || "");
             setVehicleNumber(record.vehicleNumber || "");
@@ -97,10 +97,10 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
             setNotes(record.notes || "");
             setIsEditing(false);
         }
-    }, [open, record]);
+    }, [isModalOpen, record]);
 
     useEffect(() => {
-        if (open) {
+        if (isModalOpen) {
             getDeliveryPersonsDropdown()
                 .then((res) => {
                     const list = res?.data || [];
@@ -499,24 +499,27 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
                         </div>
 
                         {/* Delivery Info (read-only, if delivered) */}
-                        {record.status === "DELIVERED" && record.actualDeliveryDate && (
+                        {record.status === "DELIVERED" && (record.actualDeliveryDate || record.deliverySignature) && (
                             <div className="rounded-lg border p-3 bg-green-50/50">
                                 <h3 className="text-sm font-semibold mb-2 text-green-800 flex items-center gap-1.5">
                                     <Clock className="h-4 w-4" />
                                     Delivered
                                 </h3>
-                                <div className="text-xs text-muted-foreground">
-                                    {new Date(record.actualDeliveryDate).toLocaleString("en-IN", {
-                                        day: "numeric",
-                                        month: "short",
-                                        year: "numeric",
-                                        hour: "2-digit",
-                                        minute: "2-digit",
-                                    })}
-                                </div>
+                                {record.actualDeliveryDate && (
+                                    <div className="text-xs text-muted-foreground">
+                                        {formatDispatchDateTime(record.actualDeliveryDate)}
+                                    </div>
+                                )}
                                 {record.deliverySignature && (
                                     <div className="mt-2.5 flex flex-col gap-1.5">
-                                        <span className="text-xs font-medium text-green-800">Customer Signature:</span>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-xs font-medium text-green-800">Customer Signature:</span>
+                                            {record.actualDeliveryDate && (
+                                                <span className="text-[11px] text-muted-foreground">
+                                                    Signed {formatDispatchDateTime(record.actualDeliveryDate)}
+                                                </span>
+                                            )}
+                                        </div>
                                         <div className="border border-green-200 rounded-md bg-white p-2 inline-block w-fit max-w-[240px]">
                                             <img
                                                 src={record.deliverySignature}
