@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ClipboardList, Play, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ClipboardList, Play, RefreshCw, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +8,7 @@ import { FormSelect } from "@/components/ui/form-select";
 import { useToast } from "@/hooks/use-toast";
 import {
   acceptCycleCountVariance,
+  cancelCycleCountSession,
   createCycleCountSession,
   getCycleCountSession,
   getCycleCountTrayBook,
@@ -16,7 +17,14 @@ import {
   postCycleCountSession,
   recordCycleCount,
   recountCycleCountLine,
+  updateCycleCountSessionLocation,
 } from "@/services/inventory";
+import {
+  buildBinOptionsForRack,
+  buildRackOptionsFromScope,
+  canModifyCycleCountScope,
+  naturalNameCompare,
+} from "@/backend/services/inventoryCycleCount.helpers.js";
 
 const OPEN = new Set(["PLANNED", "IN_PROGRESS", "PENDING_REVIEW"]);
 
@@ -38,11 +46,16 @@ export default function InventoryCycleCountSection({ godownType, onRefresh }) {
   const [locations, setLocations] = useState([]);
   const [startLocationId, setStartLocationId] = useState("");
   const [recountThreshold, setRecountThreshold] = useState("0");
+  const [selectedRackId, setSelectedRackId] = useState("");
   const [trayId, setTrayId] = useState("");
   const [book, setBook] = useState([]);
+  const [loadingBook, setLoadingBook] = useState(false);
   const [counts, setCounts] = useState({});
+  const [editingScope, setEditingScope] = useState(false);
+  const [pendingScopeLocationId, setPendingScopeLocationId] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const prevSessionIdRef = useRef(null);
 
   const loadSessions = useCallback(async () => {
     const res = await listCycleCountSessions({ godownType, limit: 20 });
@@ -87,19 +100,56 @@ export default function InventoryCycleCountSection({ godownType, onRefresh }) {
     };
   }, [godownType, loadSession, loadSessions, toast]);
 
-  const trayOptions = useMemo(() => {
-    const scope = session?.scopeTrays || [];
-    return scope.map((t) => ({
-      value: String(t.id),
-      label: `${t.name}${t.location?.name ? ` · ${t.location.name}` : ""}`,
-    }));
-  }, [session]);
+  const rackOptions = useMemo(
+    () => buildRackOptionsFromScope(session?.scopeTrays),
+    [session]
+  );
+
+  const binOptions = useMemo(
+    () => buildBinOptionsForRack(session?.scopeTrays, selectedRackId),
+    [session, selectedRackId]
+  );
+
+  useEffect(() => {
+    const currentSessionId = session?.id ?? null;
+    const sessionChanged = prevSessionIdRef.current !== currentSessionId;
+    prevSessionIdRef.current = currentSessionId;
+
+    if (sessionChanged) {
+      setEditingScope(false);
+      setPendingScopeLocationId(session?.location_id ? String(session.location_id) : "");
+      setTrayId("");
+      setBook([]);
+      setCounts({});
+      setSelectedRackId(rackOptions.length === 1 ? rackOptions[0].value : "");
+      return;
+    }
+
+    if (!session) return;
+
+    if (rackOptions.length === 1 && selectedRackId !== rackOptions[0].value) {
+      setSelectedRackId(rackOptions[0].value);
+      setTrayId("");
+      setBook([]);
+      setCounts({});
+    } else if (
+      selectedRackId &&
+      !rackOptions.some((r) => r.value === String(selectedRackId))
+    ) {
+      setSelectedRackId("");
+      setTrayId("");
+      setBook([]);
+      setCounts({});
+    }
+  }, [session, rackOptions, selectedRackId]);
 
   const loadBook = async (id) => {
     if (!session?.id || !id) {
       setBook([]);
+      setCounts({});
       return;
     }
+    setLoadingBook(true);
     try {
       const res = await getCycleCountTrayBook(session.id, { trayId: id, godownType });
       if (res.success) {
@@ -113,17 +163,30 @@ export default function InventoryCycleCountSection({ godownType, onRefresh }) {
         setCounts(next);
       }
     } catch (err) {
+      setBook([]);
+      setCounts({});
       toast({
         title: "Error",
-        description: err.message || "Failed to load tray book",
+        description: err.message || "Failed to load bin book",
         variant: "destructive",
       });
+    } finally {
+      setLoadingBook(false);
     }
   };
 
+  const handleRackChange = (value) => {
+    const nextRack = value ? String(value) : "";
+    setSelectedRackId(nextRack);
+    setTrayId("");
+    setBook([]);
+    setCounts({});
+  };
+
   const handleTrayChange = (value) => {
-    setTrayId(value);
-    loadBook(value);
+    const nextTray = value ? String(value) : "";
+    setTrayId(nextTray);
+    loadBook(nextTray);
   };
 
   const handleStart = async () => {
@@ -231,10 +294,81 @@ export default function InventoryCycleCountSection({ godownType, onRefresh }) {
     }
   };
 
+  const handleScopeUpdate = async () => {
+    if (!session?.id) return;
+    setSaving(true);
+    try {
+      const res = await updateCycleCountSessionLocation(
+        session.id,
+        { locationId: pendingScopeLocationId ? Number(pendingScopeLocationId) : null },
+        { godownType }
+      );
+      if (res.success) {
+        toast({ title: "Rack scope updated" });
+        setSession(res.data);
+        setSelectedRackId("");
+        setTrayId("");
+        setBook([]);
+        setCounts({});
+        setEditingScope(false);
+        await loadSessions();
+        onRefresh?.();
+      }
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: err.message || "Could not update Rack scope",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancelSession = async () => {
+    if (!session?.id) return;
+    if (!window.confirm(`Cancel cycle count ${session.sessionNo}?`)) return;
+    setSaving(true);
+    try {
+      const res = await cancelCycleCountSession(session.id, { godownType });
+      if (res.success) {
+        toast({ title: "Cycle count cancelled" });
+        setSession(null);
+        setSelectedRackId("");
+        setTrayId("");
+        setBook([]);
+        setCounts({});
+        setEditingScope(false);
+        await loadSessions();
+        onRefresh?.();
+      }
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: err.message || "Cancel failed",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const kpis = session?.kpis || {};
   const closed = session?.status === "POSTED" || session?.status === "CANCELLED";
+  const canModifyScope = canModifyCycleCountScope(session);
   const hasOpen = sessions.some((s) => OPEN.has(s.status));
-  const locationOptions = locations.map((l) => ({ value: String(l.id), label: l.name }));
+  const locationOptions = useMemo(
+    () =>
+      locations
+        .slice()
+        .sort((a, b) => naturalNameCompare(a.name, b.name))
+        .map((l) => ({ value: String(l.id), label: l.name })),
+    [locations]
+  );
+  const sessionScopeOptions = useMemo(
+    () => [{ value: "", label: "All Racks" }, ...locationOptions],
+    [locationOptions]
+  );
 
   return (
     <Card id="cycle-count">
@@ -251,11 +385,12 @@ export default function InventoryCycleCountSection({ godownType, onRefresh }) {
         {!hasOpen && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <FormSelect
-              label="Rack / location (optional)"
+              label="Rack (optional)"
               value={startLocationId}
-              onChange={setStartLocationId}
+              onChange={(val) => setStartLocationId(val ? String(val) : "")}
               options={locationOptions}
-              placeholder="All godown trays"
+              placeholder="All Racks"
+              isSearchable={true}
             />
             <FormInput
               label="Recount threshold"
@@ -276,33 +411,130 @@ export default function InventoryCycleCountSection({ godownType, onRefresh }) {
 
         {session && (
           <>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-semibold">{session.sessionNo}</span>
-              {outcomeBadge(session.status)}
-              <span className="text-muted-foreground">
-                Completion {kpis.completionPct ?? 0}% · Accuracy{" "}
-                {kpis.accuracyPct == null ? "—" : `${kpis.accuracyPct}%`} · Match {kpis.matched ?? 0} ·
-                Variance {kpis.variance ?? 0} · Pending {kpis.pendingRecount ?? 0}
-              </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                onClick={() => loadSession(session.id)}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-              </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">{session.sessionNo}</span>
+                {outcomeBadge(session.status)}
+                <Badge variant="outline" className="text-xs font-normal">
+                  Scope: {session.location?.name || "All Racks"}
+                </Badge>
+                <span className="text-muted-foreground">
+                  Completion {kpis.completionPct ?? 0}% · Accuracy{" "}
+                  {kpis.accuracyPct == null ? "—" : `${kpis.accuracyPct}%`} · Match {kpis.matched ?? 0} ·
+                  Variance {kpis.variance ?? 0} · Pending {kpis.pendingRecount ?? 0}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  onClick={() => loadSession(session.id)}
+                  title="Refresh session"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+              {canModifyScope && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() => {
+                      setPendingScopeLocationId(
+                        session.location_id ? String(session.location_id) : ""
+                      );
+                      setEditingScope((prev) => !prev);
+                    }}
+                  >
+                    {editingScope ? "Close Scope" : "Change Rack Scope"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    className="text-destructive hover:text-destructive"
+                    disabled={saving}
+                    onClick={handleCancelSession}
+                  >
+                    <X className="h-3.5 w-3.5 mr-1" />
+                    Cancel Session
+                  </Button>
+                </div>
+              )}
             </div>
+
+            {canModifyScope && editingScope && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-md border bg-muted/30 p-3">
+                <FormSelect
+                  label="Session Rack Scope"
+                  value={pendingScopeLocationId}
+                  onChange={(val) => setPendingScopeLocationId(val ? String(val) : "")}
+                  options={sessionScopeOptions}
+                  isSearchable={true}
+                  isClearable={false}
+                />
+                <div className="flex items-end gap-2 sm:col-span-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={saving}
+                    onClick={handleScopeUpdate}
+                  >
+                    Apply Scope
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() => setEditingScope(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormSelect
-                label="Tray"
+                label="Rack"
+                value={selectedRackId}
+                onChange={handleRackChange}
+                options={rackOptions}
+                placeholder={
+                  rackOptions.length ? "Select rack" : "No racks with active bins"
+                }
+                isSearchable={true}
+                isClearable={rackOptions.length > 1}
+                disabled={rackOptions.length === 0}
+              />
+              <FormSelect
+                label="Bin"
                 value={trayId}
                 onChange={handleTrayChange}
-                options={trayOptions}
-                placeholder="Select tray to count"
+                options={binOptions}
+                placeholder={
+                  !selectedRackId
+                    ? "Select rack first"
+                    : binOptions.length
+                      ? "Select bin to count"
+                      : "No bins in this rack"
+                }
+                isSearchable={true}
+                disabled={!selectedRackId || binOptions.length === 0}
               />
             </div>
+
+            {loadingBook && (
+              <p className="text-xs text-muted-foreground py-2">Loading bin stock...</p>
+            )}
+
+            {!loadingBook && trayId && book.length === 0 && (
+              <p className="text-xs text-muted-foreground py-2">
+                No available stock found in this bin.
+              </p>
+            )}
 
             {book.length > 0 && (
               <div className="overflow-x-auto border rounded-md">

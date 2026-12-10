@@ -75,6 +75,40 @@ const assertAxisForCylPowers = (order) => {
   }
 };
 
+/** Compute un-invoiced reserved credit total for a SaleOrder. */
+export const computeSaleOrderReservedTotal = (order) => {
+  const lensPrice = Number(order?.lensPrice) || 0;
+  const discountPct = Number(order?.discount) || 0;
+  const lensDiscount = lensPrice * (discountPct / 100);
+  const additionalTotal = Array.isArray(order?.additionalPrice)
+    ? order.additionalPrice.reduce((sum, item) => sum + (parseFloat(item?.value) || 0), 0)
+    : 0;
+  return Math.max(
+    0,
+    lensPrice -
+      lensDiscount +
+      (Number(order?.rightEyeExtra) || 0) +
+      (Number(order?.leftEyeExtra) || 0) +
+      (Number(order?.fittingPrice) || 0) +
+      (Number(order?.tintingPrice) || 0) +
+      additionalTotal
+  );
+};
+
+/** Reject order creation or customer transfer when exposure meets or exceeds limit. */
+export const assertCustomerCreditLimit = (custCredit, prospectiveTotal) => {
+  if (custCredit?.credit_limit && custCredit.credit_limit > 0) {
+    const currentExposure = (custCredit.reserved_amount || 0) + (custCredit.outstanding_credit || 0);
+    if (currentExposure + prospectiveTotal >= custCredit.credit_limit) {
+      throw new APIError(
+        `Credit limit exceeded. Limit: \u20b9${custCredit.credit_limit}, Current exposure: \u20b9${currentExposure.toFixed(2)}, New SO amount: \u20b9${prospectiveTotal.toFixed(2)}`,
+        400,
+        'CREDIT_LIMIT_EXCEEDED'
+      );
+    }
+  }
+};
+
 const opticalSpecVariants = (value) => {
   const normalized = normalizeOpticalSpecValue(value);
   const variants = new Set([normalized]);
@@ -388,33 +422,12 @@ export class SaleOrderService {
 
       // ── Credit limit pre-check ────────────────────────────────────────────────
       {
-        const lensP = orderData.lensPrice || 0;
-        const lensD = lensP * ((orderData.discount || 0) / 100);
-        const prospectiveTotal =
-          lensP - lensD +
-          (orderData.rightEyeExtra || 0) +
-          (orderData.leftEyeExtra || 0) +
-          (orderData.fittingPrice || 0) +
-          (orderData.tintingPrice || 0) +
-          (Array.isArray(orderData.additionalPrice)
-            ? orderData.additionalPrice.reduce((s, x) => s + (parseFloat(x.value) || 0), 0)
-            : 0);
-
+        const prospectiveTotal = computeSaleOrderReservedTotal(orderData);
         const custCredit = await prisma.customer.findUnique({
           where: { id: orderData.customerId },
           select: { credit_limit: true, reserved_amount: true, outstanding_credit: true },
         });
-
-        if (custCredit?.credit_limit && custCredit.credit_limit > 0) {
-          const currentExposure = (custCredit.reserved_amount || 0) + (custCredit.outstanding_credit || 0);
-          if (currentExposure + prospectiveTotal >= custCredit.credit_limit) {
-            throw new APIError(
-              `Credit limit exceeded. Limit: \u20b9${custCredit.credit_limit}, Current exposure: \u20b9${currentExposure.toFixed(2)}, New SO amount: \u20b9${prospectiveTotal.toFixed(2)}`,
-              400,
-              'CREDIT_LIMIT_EXCEEDED'
-            );
-          }
-        }
+        assertCustomerCreditLimit(custCredit, prospectiveTotal);
       }
       // ─────────────────────────────────────────────────────────────────────────
 
@@ -550,17 +563,7 @@ export class SaleOrderService {
         });
 
         // Compute SO final total (lens discount only)
-        const lensPrice = orderData.lensPrice || 0;
-        const lensDiscount = lensPrice * ((orderData.discount || 0) / 100);
-        const soFinalTotal =
-          lensPrice - lensDiscount +
-          (orderData.rightEyeExtra || 0) +
-          (orderData.leftEyeExtra || 0) +
-          (orderData.fittingPrice || 0) +
-          (orderData.tintingPrice || 0) +
-          (Array.isArray(orderData.additionalPrice)
-            ? orderData.additionalPrice.reduce((s, x) => s + (parseFloat(x.value) || 0), 0)
-            : 0);
+        const soFinalTotal = computeSaleOrderReservedTotal(orderData);
 
         // Increment customer reserved_amount by SO total
         await tx.customer.update({
@@ -997,13 +1000,46 @@ export class SaleOrderService {
         );
       }
 
+      const isCustomerChanging =
+        updateData.customerId !== undefined &&
+        Number(updateData.customerId) !== Number(existing.customerId);
+
+      if (isCustomerChanging && !isAdminUser(req?.user)) {
+        throw new APIError(
+          'Only Admin can change the customer on an existing sale order',
+          403,
+          'FORBIDDEN_CUSTOMER_CHANGE'
+        );
+      }
+
+      const oldOrderTotal = computeSaleOrderReservedTotal(existing);
+      const nextOrderFinancials = {
+        lensPrice: updateData.lensPrice !== undefined ? updateData.lensPrice : existing.lensPrice,
+        discount: updateData.discount !== undefined ? updateData.discount : existing.discount,
+        rightEyeExtra: updateData.rightEyeExtra !== undefined ? updateData.rightEyeExtra : existing.rightEyeExtra,
+        leftEyeExtra: updateData.leftEyeExtra !== undefined ? updateData.leftEyeExtra : existing.leftEyeExtra,
+        fittingPrice: updateData.fittingPrice !== undefined ? updateData.fittingPrice : existing.fittingPrice,
+        tintingPrice: updateData.tintingPrice !== undefined ? updateData.tintingPrice : existing.tintingPrice,
+        additionalPrice: updateData.additionalPrice !== undefined ? updateData.additionalPrice : existing.additionalPrice,
+      };
+      const newOrderTotal = computeSaleOrderReservedTotal(nextOrderFinancials);
+
       // Validate customer if changed
       if (updateData.customerId) {
         const customer = await prisma.customer.findUnique({
-          where: { id: updateData.customerId, delete_status: false }
+          where: { id: updateData.customerId, delete_status: false },
+          select: {
+            id: true,
+            credit_limit: true,
+            reserved_amount: true,
+            outstanding_credit: true,
+          },
         });
         if (!customer) {
           throw new APIError('Customer not found', 404, 'CUSTOMER_NOT_FOUND');
+        }
+        if (isCustomerChanging && !existing.invoiceId) {
+          assertCustomerCreditLimit(customer, newOrderTotal);
         }
       }
 
@@ -1037,10 +1073,16 @@ export class SaleOrderService {
         }
       }
 
-      if (updateData.customerRefNo !== undefined) {
+      const effectiveCustomerId = updateData.customerId ?? existing.customerId;
+      const effectiveCustomerRefNo =
+        updateData.customerRefNo !== undefined
+          ? updateData.customerRefNo
+          : existing.customerRefNo;
+
+      if (updateData.customerRefNo !== undefined || isCustomerChanging) {
         await this.assertUniqueCustomerRef(
-          updateData.customerRefNo,
-          updateData.customerId ?? existing.customerId,
+          effectiveCustomerRefNo,
+          effectiveCustomerId,
           id
         );
       }
@@ -1093,42 +1135,88 @@ export class SaleOrderService {
         dataToUpdate.actualDate = new Date(updateData.actualDate);
       }
 
-      const updated = await prisma.saleOrder.update({
-        where: { id },
-        data: dataToUpdate,
-        include: {
-          customer: true,
-          lensProduct: true,
-          category: true,
-          lensType: true,
-          material: true,
-          coating: true,
-          fitting: true,
-          dia: true,
-          tinting: true,
-          assignedPerson: {
-            select: {
-              id: true,
-              name: true,
-              email: true
-            }
-          },
-          updatedByUser: {
-            select: {
-              id: true,
-              name: true
-            }
-          },
-          offer: {
-            select: {
-              id: true,
-              offerName: true,
-              offerType: true,
-              discountValue: true,
-              discountPercentage: true
+      const updated = await prisma.$transaction(async (tx) => {
+        if (isCustomerChanging && !existing.invoiceId) {
+          const [oldCustomer, newCustomer] = await Promise.all([
+            tx.customer.findUnique({
+              where: { id: existing.customerId },
+              select: { id: true, reserved_amount: true },
+            }),
+            tx.customer.findUnique({
+              where: { id: updateData.customerId, delete_status: false },
+              select: {
+                id: true,
+                credit_limit: true,
+                reserved_amount: true,
+                outstanding_credit: true,
+              },
+            }),
+          ]);
+
+          if (!newCustomer) {
+            throw new APIError('Customer not found', 404, 'CUSTOMER_NOT_FOUND');
+          }
+
+          assertCustomerCreditLimit(newCustomer, newOrderTotal);
+
+          if (oldCustomer) {
+            const decrementAmount = Math.min(
+              Math.max(0, oldCustomer.reserved_amount || 0),
+              oldOrderTotal
+            );
+            if (decrementAmount > 0) {
+              await tx.customer.update({
+                where: { id: existing.customerId },
+                data: { reserved_amount: { decrement: decrementAmount } },
+              });
             }
           }
+
+          if (newOrderTotal > 0) {
+            await tx.customer.update({
+              where: { id: updateData.customerId },
+              data: { reserved_amount: { increment: newOrderTotal } },
+            });
+          }
         }
+
+        return tx.saleOrder.update({
+          where: { id },
+          data: dataToUpdate,
+          include: {
+            customer: true,
+            lensProduct: true,
+            category: true,
+            lensType: true,
+            material: true,
+            coating: true,
+            fitting: true,
+            dia: true,
+            tinting: true,
+            assignedPerson: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            },
+            updatedByUser: {
+              select: {
+                id: true,
+                name: true
+              }
+            },
+            offer: {
+              select: {
+                id: true,
+                offerName: true,
+                offerType: true,
+                discountValue: true,
+                discountPercentage: true
+              }
+            }
+          }
+        });
       });
 
       // ✅ LOG THE UPDATE OPERATION
@@ -2154,17 +2242,7 @@ export class SaleOrderService {
 
       // Decrement customer reserved_amount if the SO was not yet invoiced
       if (!existing.invoiceId) {
-        const lP = existing.lensPrice || 0;
-        const lD = lP * ((existing.discount || 0) / 100);
-        const soTotal =
-          lP - lD +
-          (existing.rightEyeExtra || 0) +
-          (existing.leftEyeExtra || 0) +
-          (existing.fittingPrice || 0) +
-          (existing.tintingPrice || 0) +
-          (Array.isArray(existing.additionalPrice)
-            ? existing.additionalPrice.reduce((s, x) => s + (parseFloat(x.value) || 0), 0)
-            : 0);
+        const soTotal = computeSaleOrderReservedTotal(existing);
         await prisma.customer.update({
           where: { id: existing.customerId },
           data: { reserved_amount: { decrement: Math.max(0, soTotal) } },

@@ -75,7 +75,128 @@ function normalizePowerValue(val) {
   if (val == null || String(val).trim() === "") return "0.00";
   const n = Number(val);
   if (!Number.isFinite(n)) return "0.00";
-  return n.toFixed(2);
+  return (n === 0 ? 0 : n).toFixed(2);
+}
+
+/**
+ * Expand a single optical power filter input (e.g. "-1.00", "-1", "+1", "0")
+ * into all equivalent stored string formats for SQL pushdown.
+ */
+export function opticalPowerFilterVariants(rawValue) {
+  const trimmed = String(rawValue ?? "").trim();
+  if (!trimmed) return null;
+
+  const num = Number(trimmed);
+  if (!Number.isFinite(num)) {
+    return {
+      trimmed,
+      isNumeric: false,
+      isZero: false,
+      canonical: null,
+      variants: [trimmed],
+    };
+  }
+
+  const canonicalNum = num === 0 ? 0 : num;
+  const canonical = canonicalNum.toFixed(2);
+  const variants = new Set([
+    trimmed,
+    String(canonicalNum),
+    canonicalNum.toFixed(1),
+    canonical,
+  ]);
+
+  if (canonicalNum > 0) {
+    variants.add(`+${canonicalNum}`);
+    variants.add(`+${canonicalNum.toFixed(1)}`);
+    variants.add(`+${canonical}`);
+  } else if (canonicalNum === 0) {
+    variants.add("+0");
+    variants.add("+0.0");
+    variants.add("+0.00");
+    variants.add("-0");
+    variants.add("-0.0");
+    variants.add("-0.00");
+  }
+
+  return {
+    trimmed,
+    isNumeric: true,
+    isZero: canonicalNum === 0,
+    canonical,
+    variants: [...variants].filter((v) => v !== ""),
+  };
+}
+
+/**
+ * Eye-aware Prisma filter for an optical power field pair (rightX / leftX),
+ * mirroring coalescePower semantics across numeric formatting variants ("-1" ≡ "-1.00", 0 ≡ null/"").
+ */
+function buildSinglePowerFilterClause(rightField, leftField, rawValue) {
+  const parsed = opticalPowerFilterVariants(rawValue);
+  if (!parsed) return null;
+
+  const { variants, isZero } = parsed;
+  const nonEmptyMatch = (field) => ({ [field]: { in: variants } });
+  const emptySlot = (field) => ({ OR: [{ [field]: null }, { [field]: "" }] });
+  const fallbackMatch = (field) =>
+    isZero ? { OR: [nonEmptyMatch(field), emptySlot(field)] } : nonEmptyMatch(field);
+
+  const matchForPrimaryAndFallback = (primaryField, fallbackField) => ({
+    OR: [
+      nonEmptyMatch(primaryField),
+      { AND: [emptySlot(primaryField), fallbackMatch(fallbackField)] },
+    ],
+  });
+
+  return {
+    OR: [
+      {
+        AND: [
+          { leftEye: true },
+          { rightEye: false },
+          matchForPrimaryAndFallback(leftField, rightField),
+        ],
+      },
+      {
+        AND: [
+          { NOT: { AND: [{ leftEye: true }, { rightEye: false }] } },
+          matchForPrimaryAndFallback(rightField, leftField),
+        ],
+      },
+    ],
+  };
+}
+
+/** Build shared Prisma AND clauses for Stock Summary sph / cyl / add filters. */
+export function buildStockPowerFilterClauses({ sph, cyl, add } = {}) {
+  const clauses = [];
+  const specs = [
+    ["rightSpherical", "leftSpherical", sph],
+    ["rightCylindrical", "leftCylindrical", cyl],
+    ["rightAdd", "leftAdd", add],
+  ];
+  for (const [rightField, leftField, rawValue] of specs) {
+    const clause = buildSinglePowerFilterClause(rightField, leftField, rawValue);
+    if (clause) clauses.push(clause);
+  }
+  return clauses;
+}
+
+/** Verify coalesced item powers match any active numeric sph/cyl/add filters. */
+export function matchesStockPowerFilter(power, { sph, cyl, add } = {}) {
+  const checks = [
+    [power?.sph, sph],
+    [power?.cyl, cyl],
+    [power?.add, add],
+  ];
+  for (const [actualCanonical, rawFilter] of checks) {
+    const parsed = opticalPowerFilterVariants(rawFilter);
+    if (parsed?.isNumeric && actualCanonical !== parsed.canonical) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** True when SPH/CYL/ADD holds a usable (non-blank) value. */
@@ -1481,7 +1602,13 @@ export class InventoryService {
           { transactionNo: { contains: search, mode: "insensitive" } },
           { reason: { contains: search, mode: "insensitive" } },
           { notes: { contains: search, mode: "insensitive" } },
-          { batchNo: { contains: search, mode: "insensitive" } }
+          { batchNo: { contains: search, mode: "insensitive" } },
+          { saleOrder: { is: { orderNo: { contains: search, mode: "insensitive" } } } },
+          { purchaseOrder: { is: { poNumber: { contains: search, mode: "insensitive" } } } },
+          { purchaseOrder: { is: { saleOrder: { is: { orderNo: { contains: search, mode: "insensitive" } } } } } },
+          { inventoryItem: { is: { purchaseOrder: { is: { poNumber: { contains: search, mode: "insensitive" } } } } } },
+          { inventoryItem: { is: { purchaseOrder: { is: { saleOrder: { is: { orderNo: { contains: search, mode: "insensitive" } } } } } } } },
+          { parentTransaction: { is: { purchaseOrder: { is: { poNumber: { contains: search, mode: "insensitive" } } } } } },
         ];
       }
 
@@ -1525,15 +1652,40 @@ export class InventoryService {
                 id: true,
                 batchNo: true,
                 serialNo: true,
-                lensProduct: { select: { lens_name: true, product_code: true } }
+                lensProduct: { select: { lens_name: true, product_code: true } },
+                purchaseOrder: {
+                  select: {
+                    id: true,
+                    poNumber: true,
+                    saleOrder: { select: { id: true, orderNo: true } }
+                  }
+                }
               }
             },
             fromLocation: { select: { id: true, name: true } },
             toLocation: { select: { id: true, name: true } },
             fromTray: { select: { id: true, name: true } },
             toTray: { select: { id: true, name: true } },
-            purchaseOrder: { select: { id: true, poNumber: true } },
+            purchaseOrder: {
+              select: {
+                id: true,
+                poNumber: true,
+                saleOrder: { select: { id: true, orderNo: true } }
+              }
+            },
             saleOrder: { select: { id: true, orderNo: true } },
+            parentTransaction: {
+              select: {
+                id: true,
+                purchaseOrder: {
+                  select: {
+                    id: true,
+                    poNumber: true,
+                    saleOrder: { select: { id: true, orderNo: true } }
+                  }
+                }
+              }
+            },
             vendor: { select: { id: true, name: true } },
             createdByUser: { select: { id: true, name: true } }
           }
@@ -2525,30 +2677,7 @@ export class InventoryService {
         if (location_id) andClauses.push({ location_id });
         if (tray_id) andClauses.push({ tray_id });
         if (category_id) andClauses.push({ category_id });
-        if (sph) {
-          andClauses.push({
-            OR: [
-              { rightSpherical: String(sph) },
-              { leftSpherical: String(sph) },
-            ],
-          });
-        }
-        if (cyl) {
-          andClauses.push({
-            OR: [
-              { rightCylindrical: String(cyl) },
-              { leftCylindrical: String(cyl) },
-            ],
-          });
-        }
-        if (add) {
-          andClauses.push({
-            OR: [
-              { rightAdd: String(add) },
-              { leftAdd: String(add) },
-            ],
-          });
-        }
+        andClauses.push(...buildStockPowerFilterClauses({ sph, cyl, add }));
         if (search) {
           andClauses.push({
             OR: [
@@ -2556,6 +2685,7 @@ export class InventoryService {
               { lensProduct: { product_code: { contains: search, mode: "insensitive" } } },
               { category: { name: { contains: search, mode: "insensitive" } } },
               { location: { name: { contains: search, mode: "insensitive" } } },
+              { tray: { name: { contains: search, mode: "insensitive" } } },
             ],
           });
         }
@@ -2638,6 +2768,7 @@ export class InventoryService {
       const buckets = {};
       for (const item of items) {
         const power = coalescePower(item);
+        if (!matchesStockPowerFilter(power, { sph, cyl, add })) continue;
         const eye = stockEyeSide(item, item.category?.name);
         const key = [
           item.lens_id,
@@ -3852,30 +3983,7 @@ export class InventoryService {
       if (coating_id) andClauses.push({ coating_id: parseInt(coating_id, 10) });
       if (location_id) andClauses.push({ location_id: parseInt(location_id, 10) });
 
-      if (sph) {
-        andClauses.push({
-          OR: [
-            { rightSpherical: String(sph) },
-            { leftSpherical: String(sph) }
-          ]
-        });
-      }
-      if (cyl) {
-        andClauses.push({
-          OR: [
-            { rightCylindrical: String(cyl) },
-            { leftCylindrical: String(cyl) }
-          ]
-        });
-      }
-      if (add) {
-        andClauses.push({
-          OR: [
-            { rightAdd: String(add) },
-            { leftAdd: String(add) }
-          ]
-        });
-      }
+      andClauses.push(...buildStockPowerFilterClauses({ sph, cyl, add }));
 
       if (search) {
         andClauses.push({
@@ -3946,6 +4054,9 @@ export class InventoryService {
         }
 
         const { sph: sphVal, cyl: cylVal, add: addVal } = coalescePower(item);
+        if (!matchesStockPowerFilter({ sph: sphVal, cyl: cylVal, add: addVal }, { sph, cyl, add })) {
+          continue;
+        }
         const eye = stockEyeSide(item, item.category?.name);
 
         // Identity: lens + coating + normalized power + eye (Progressive only; lensType is display-only).

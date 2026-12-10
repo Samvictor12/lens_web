@@ -8,9 +8,38 @@ import { useToast } from "@/hooks/use-toast";
 import { inventoryService } from "@/services/inventory";
 import { transactionTypeDisplayOptions, formatCurrency, formatDate } from "./Inventory.constants";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { isMobileOrTablet, handleAppLinkClick } from "@/utils/openAppWindow";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
+
+function resolveTransactionDocs(item) {
+  const po =
+    item?.purchaseOrder ||
+    item?.inventoryItem?.purchaseOrder ||
+    item?.parentTransaction?.purchaseOrder ||
+    null;
+  const so = item?.saleOrder || po?.saleOrder || null;
+  return { so, po };
+}
+
+function TransactionDocBadge({ prefix, number, path, toneClass, navigate }) {
+  return (
+    <a
+      href={path}
+      target={isMobileOrTablet() ? "_self" : "_blank"}
+      rel="opener"
+      onClick={(e) => {
+        e.stopPropagation();
+        handleAppLinkClick(e, path, navigate);
+      }}
+      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${toneClass}`}
+    >
+      <span className="opacity-70">{prefix}:</span>
+      <span>{number}</span>
+    </a>
+  );
+}
 
 /**
  * Self-contained Transactions tab — manages its own loading, pagination and search.
@@ -19,6 +48,7 @@ import { useState, useEffect, useMemo } from "react";
 export default function InventoryTransactionsTab({ refreshKey = 0, godownType }) {
   const { toast } = useToast();
   const location = useLocation();
+  const navigate = useNavigate();
   
   const [transactions, setTransactions] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -95,6 +125,38 @@ export default function InventoryTransactionsTab({ refreshKey = 0, godownType })
       },
     },
     {
+      accessorKey: "referenceDocs",
+      header: "SO / PO Ref",
+      cell: (item) => {
+        const { so, po } = resolveTransactionDocs(item);
+        if (!so?.orderNo && !po?.poNumber) {
+          return <span className="text-xs text-muted-foreground">-</span>;
+        }
+        return (
+          <div className="flex flex-wrap items-center gap-1">
+            {so?.id && so?.orderNo && (
+              <TransactionDocBadge
+                prefix="SO"
+                number={so.orderNo}
+                path={`/sales/orders/view/${so.id}`}
+                toneClass="bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
+                navigate={navigate}
+              />
+            )}
+            {po?.id && po?.poNumber && (
+              <TransactionDocBadge
+                prefix="PO"
+                number={po.poNumber}
+                path={`/masters/purchase-orders/view/${po.id}`}
+                toneClass="bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                navigate={navigate}
+              />
+            )}
+          </div>
+        );
+      },
+    },
+    {
       accessorKey: "lensProduct",
       header: "Lens Product",
       cell: (item) => <span className="text-xs">{item.lensProduct?.lens_name || "-"}</span>,
@@ -140,7 +202,7 @@ export default function InventoryTransactionsTab({ refreshKey = 0, godownType })
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
-              placeholder="Search transactions..."
+              placeholder="Search tx no, SO no, PO no, reason..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);

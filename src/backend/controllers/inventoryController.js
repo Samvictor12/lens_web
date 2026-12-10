@@ -8,6 +8,8 @@ import {
   recountLine,
   acceptVariance,
   postCycleCountSession,
+  updateCycleCountSessionLocation,
+  cancelCycleCountSession,
 } from '../services/inventoryCycleCount.service.js';
 import {
   validateCreateInventoryItem,
@@ -769,6 +771,34 @@ export class InventoryController {
         godownType: req.query.godownType || req.body.godownType,
       });
       res.json({ success: true, data: session, message: "Cycle count posted" });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateCycleCountSessionLocation(req, res, next) {
+    try {
+      const rawLocId = req.body.locationId;
+      const session = await updateCycleCountSessionLocation({
+        sessionId: req.params.id,
+        locationId: rawLocId ? parseInt(rawLocId, 10) : null,
+        userId: req.user.id,
+        godownType: req.query.godownType || req.body.godownType,
+      });
+      res.json({ success: true, data: session, message: "Cycle count scope updated" });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async cancelCycleCountSession(req, res, next) {
+    try {
+      const session = await cancelCycleCountSession({
+        sessionId: req.params.id,
+        userId: req.user.id,
+        godownType: req.query.godownType || req.body.godownType,
+      });
+      res.json({ success: true, data: session, message: "Cycle count cancelled" });
     } catch (error) {
       next(error);
     }

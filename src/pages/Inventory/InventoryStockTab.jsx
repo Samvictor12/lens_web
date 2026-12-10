@@ -82,20 +82,25 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
     fetchDropdowns();
   }, [godownType]);
 
+  const buildBaseFilterParams = () => {
+    const params = { godownType };
+    if (searchQuery.trim()) params.search = searchQuery.trim();
+    if (selectedLensId) params.lens_id = selectedLensId;
+    if (selectedCoatingId) params.coating_id = selectedCoatingId;
+    if (selectedLocationId) params.location_id = selectedLocationId;
+    if (sphFilter.trim()) params.sph = sphFilter.trim();
+    if (cylFilter.trim()) params.cyl = cylFilter.trim();
+    if (addFilter.trim()) params.add = addFilter.trim();
+    return params;
+  };
+
   // Fetch pivot stock summary
   const loadPivotStock = async () => {
     try {
       setIsLoading(true);
-      const params = { godownType };
-      if (searchQuery) params.search = searchQuery;
-      if (selectedLensId) params.lens_id = selectedLensId;
-      if (selectedCoatingId) params.coating_id = selectedCoatingId;
-      if (selectedLocationId) params.location_id = selectedLocationId;
-      if (sphFilter) params.sph = sphFilter;
-      if (cylFilter) params.cyl = cylFilter;
-      if (addFilter) params.add = addFilter;
-
-      const response = await inventoryService.getInventoryStockPivot(params);
+      const response = await inventoryService.getInventoryStockPivot(
+        buildBaseFilterParams()
+      );
       if (response.success) {
         setPivotData(response.data || { products: [], locations: [] });
       }
@@ -116,18 +121,11 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
     try {
       setIsLoading(true);
       const params = {
+        ...buildBaseFilterParams(),
         page: pageIndex + 1,
         limit: pageSize,
         groupBy: groupBy === "none" ? null : groupBy,
-        godownType,
       };
-      if (searchQuery) params.search = searchQuery;
-      if (selectedLensId) params.lens_id = selectedLensId;
-      if (selectedCoatingId) params.coating_id = selectedCoatingId;
-      if (selectedLocationId) params.location_id = selectedLocationId;
-      if (sphFilter) params.sph = sphFilter;
-      if (cylFilter) params.cyl = cylFilter;
-      if (addFilter) params.add = addFilter;
 
       const response = await inventoryService.getInventoryStockGrouped(params);
       if (response.success) {
