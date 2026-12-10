@@ -56,4 +56,5 @@
 | KB-049 | Sale order offer without fitting | PRD-4.28, DD-2.3, FD-2.7, req-045 |
 | KB-050 | Sale order fitting required for Calculate price | PRD-4.29, DD-2.3, FD-2.7, req-046 |
 | KB-051 | Customer price mapping % vs ₹ | PRD-4.30, req-047 |
+| KB-052 | Discount Management AMOUNT price and inactive lens price | PRD-4.30, req-048 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |
