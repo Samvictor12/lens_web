@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   getInventoryDashboardEnhanced: vi.fn(),
   vendorGetStats: vi.fn(),
   txnGroupBy: vi.fn(),
+  txnFindMany: vi.fn(),
   ledgerFindMany: vi.fn(),
   customerAllocGroupBy: vi.fn(),
   vendorInvoiceFindMany: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock('../../config/prisma.js', () => ({
   default: {
     invoice: { aggregate: mocks.invoiceAggregate, findMany: mocks.invoiceFindMany },
     vendorInvoice: { aggregate: mocks.vendorInvoiceAggregate, findMany: mocks.vendorInvoiceFindMany },
-    transactionEntry: { aggregate: mocks.txnAggregate, groupBy: mocks.txnGroupBy, findMany: vi.fn() },
+    transactionEntry: { aggregate: mocks.txnAggregate, groupBy: mocks.txnGroupBy, findMany: mocks.txnFindMany },
     customerPaymentVoucher: { aggregate: mocks.paymentAggregate, findMany: mocks.paymentFindMany },
     customerPaymentVoucherItem: { groupBy: mocks.customerAllocGroupBy },
     vendorPaymentVoucherItem: { groupBy: mocks.vendorAllocGroupBy },
@@ -125,9 +126,10 @@ describe('getDashboard (TC-3)', () => {
     mocks.expenseFindMany.mockResolvedValue([]);
     mocks.indirectAllocGroupBy.mockResolvedValue([]);
     mocks.txnGroupBy.mockResolvedValue([]);
+    mocks.txnFindMany.mockResolvedValue([]);
     mocks.getCashBankLedgers.mockResolvedValue([
-      { id: 1, currentBalance: decimal(400) },
-      { id: 2, currentBalance: decimal(50.5) },
+      { id: 1, ledgerType: 'ASSET', openingBalance: decimal(400), currentBalance: decimal(400) },
+      { id: 2, ledgerType: 'ASSET', openingBalance: decimal(50.5), currentBalance: decimal(50.5) },
     ]);
     mocks.getInventoryDashboardEnhanced.mockResolvedValue({ totalValue: 180, totalStockUnits: 6 });
   });
@@ -206,6 +208,7 @@ describe('getDashboard inclusive from/to window', () => {
     mocks.expenseFindMany.mockResolvedValue([]);
     mocks.indirectAllocGroupBy.mockResolvedValue([]);
     mocks.txnGroupBy.mockResolvedValue([]);
+    mocks.txnFindMany.mockResolvedValue([]);
     mocks.getCashBankLedgers.mockResolvedValue([]);
     mocks.getInventoryDashboardEnhanced.mockResolvedValue({ totalValue: 180, totalStockUnits: 6 });
   });
@@ -334,12 +337,38 @@ describe('getDashboard inclusive from/to window', () => {
 
   it('cash, receivables, and payables are balances as of to and ignore later movements (TC-5)', async () => {
     const asOfEnd = new Date(2026, 8, 15, 23, 59, 59, 999);
-    mocks.getCashBankLedgers.mockResolvedValue([{ id: 1, currentBalance: 500 }]);
-    mocks.txnGroupBy.mockImplementation(async ({ where }) => {
+    mocks.getCashBankLedgers.mockResolvedValue([
+      { id: 1, ledgerType: 'ASSET', openingBalance: 500, currentBalance: 500 },
+    ]);
+    mocks.txnFindMany.mockImplementation(async ({ where }) => {
+      if (where?.transaction?.transactionType === 'OPENING_BALANCE') return [];
       expect(where.transaction.isPosted).toBe(true);
-      expect(where.transaction.transactionDate.gt.getTime()).toBe(asOfEnd.getTime());
-      if (where.entryType === 'DEBIT') return [{ ledgerId: 1, _sum: { amount: 80 } }];
-      return [{ ledgerId: 1, _sum: { amount: 5 } }];
+      expect(where.transaction.transactionDate.lte.getTime()).toBe(asOfEnd.getTime());
+      expect(where.transaction.transactionDate.gte.getTime()).toBe(new Date(2026, 3, 1, 0, 0, 0, 0).getTime());
+      return [
+        {
+          id: 1,
+          ledgerId: 1,
+          entryType: 'CREDIT',
+          amount: 75,
+          transaction: {
+            transactionDate: new Date(2026, 7, 1, 12, 0, 0),
+            transactionType: 'PAYMENT',
+            isPosted: true,
+          },
+        },
+        {
+          id: 2,
+          ledgerId: 1,
+          entryType: 'DEBIT',
+          amount: 80,
+          transaction: {
+            transactionDate: new Date(2026, 9, 1, 12, 0, 0),
+            transactionType: 'RECEIPT',
+            isPosted: true,
+          },
+        },
+      ];
     });
     mocks.invoiceFindMany.mockResolvedValue([
       { id: 10, totalAmount: 1000, paidAmount: 1000 },

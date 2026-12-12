@@ -1,8 +1,13 @@
 import prisma from '../config/prisma.js';
 import { APIError } from '../middleware/errorHandler.js';
 
-function sumLedgerBalances(ledgers) {
-  return ledgers.reduce((s, l) => s + parseFloat(l.currentBalance || 0), 0);
+function ledgerBalance(ledger, balances) {
+  if (balances && balances.has(ledger.id)) return Number(balances.get(ledger.id)) || 0;
+  return parseFloat(ledger.currentBalance || 0);
+}
+
+function sumLedgerBalances(ledgers, balances) {
+  return ledgers.reduce((s, l) => s + ledgerBalance(l, balances), 0);
 }
 
 export class AccountGroupService {
@@ -70,7 +75,7 @@ export class AccountGroupService {
     return group;
   }
 
-  async getSummary({ groupId, asOf }) {
+  async getSummary({ groupId, asOf, balances }) {
     const gid = groupId ? parseInt(groupId) : null;
     if (!gid) throw new APIError('groupId is required', 400, 'VALIDATION_ERROR');
 
@@ -93,13 +98,12 @@ export class AccountGroupService {
 
     const childSummaries = [];
     for (const cg of group.childGroups || []) {
-      const sub = await this.getSummary({ groupId: cg.id, asOf });
+      const sub = await this.getSummary({ groupId: cg.id, asOf, balances });
       childSummaries.push(sub);
     }
 
-    const directTotal = sumLedgerBalances(ledgers.filter((l) => l.accountGroupId === gid));
+    const directTotal = sumLedgerBalances(ledgers.filter((l) => l.accountGroupId === gid), balances);
     const childTotal = childSummaries.reduce((s, c) => s + parseFloat(c.totalBalance || 0), 0);
-    const nestedLedgerTotal = sumLedgerBalances(ledgers.filter((l) => l.accountGroupId !== gid));
 
     return {
       group: {
@@ -115,7 +119,7 @@ export class AccountGroupService {
         id: l.id,
         ledgerCode: l.ledgerCode,
         ledgerName: l.ledgerName,
-        balance: parseFloat(l.currentBalance).toFixed(2),
+        balance: ledgerBalance(l, balances).toFixed(2),
       })),
       childGroups: childSummaries,
       totalBalance: (directTotal + childTotal).toFixed(2),

@@ -76,7 +76,7 @@ export default function BankReconciliationMain() {
       setTransactions(txns);
       setSummary({
         openingBalance: statement.openingBalance ?? 0,
-        closingBalance: statement.currentBalance ?? 0,
+        closingBalance: statement.closingBalance ?? statement.currentBalance ?? 0,
         totalEntries: txns.length,
       });
     } catch {

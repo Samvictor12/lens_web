@@ -1,5 +1,18 @@
 import prisma from '../config/prisma.js';
 import { APIError } from '../middleware/errorHandler.js';
+import { localDayBounds, parseIsoDateOnly } from '../utils/calendarDate.js';
+import {
+  ensureLedgerYearBalances,
+  storedYearOpening,
+  fyRangeKeys,
+  fyOfDayKey,
+  localDayKey,
+  signedAmount,
+  flattenEntry,
+  openingEntriesOmitted,
+  entryCountsInMovement,
+  roundMoney,
+} from './ledgerYearBalance.js';
 
 export class BankReconciliationService {
 
@@ -11,17 +24,20 @@ export class BankReconciliationService {
     if (!ledger) throw new APIError('Ledger not found', 404, 'LEDGER_NOT_FOUND');
     if (ledger.ledgerType !== 'ASSET') throw new APIError('Bank reconciliation only applies to ASSET ledgers', 400, 'INVALID_LEDGER_TYPE');
 
-    const entryWhere = {
-      ledgerId: lid,
-      ...(isReconciled !== undefined && { transaction: { isReconciled: isReconciled === 'true' } }),
-      ...((from || to) && {
-        transaction: {
-          transactionDate: {
-            ...(from && { gte: new Date(from) }),
-            ...(to && { lte: new Date(new Date(to).setHours(23, 59, 59, 999)) }),
-          },
+    const fromDate = from ? parseIsoDateOnly(from) : null;
+    const toDate = to ? parseIsoDateOnly(to) : null;
+    const transaction = {
+      ...(isReconciled !== undefined && { isReconciled: isReconciled === 'true' }),
+      ...((fromDate || toDate) && {
+        transactionDate: {
+          ...(fromDate && { gte: localDayBounds(fromDate).start }),
+          ...(toDate && { lte: localDayBounds(toDate).end }),
         },
       }),
+    };
+    const entryWhere = {
+      ledgerId: lid,
+      ...(Object.keys(transaction).length && { transaction }),
     };
 
     const entries = await prisma.transactionEntry.findMany({
@@ -38,12 +54,55 @@ export class BankReconciliationService {
       orderBy: { transaction: { transactionDate: 'asc' } },
     });
 
-    // Running balance from opening
-    let running = parseFloat(ledger.openingBalance);
+    await ensureLedgerYearBalances(prisma);
+    const yearOpening = fromDate ? await storedYearOpening(prisma, ledger, fromDate) : roundMoney(ledger.openingBalance);
+    const priorEntries = fromDate
+      ? await prisma.transactionEntry.findMany({
+          where: {
+            ledgerId: lid,
+            transaction: {
+              isPosted: true,
+              transactionDate: {
+                gte: fyRangeKeys(fyOfDayKey(localDayKey(fromDate))).start,
+                lt: localDayBounds(fromDate).start,
+              },
+            },
+          },
+          select: {
+            entryType: true,
+            amount: true,
+            transaction: { select: { transactionType: true, transactionDate: true } },
+          },
+        })
+      : [];
+    const openingRows = await prisma.transactionEntry.findMany({
+      where: {
+        ledgerId: lid,
+        transaction: { isPosted: true, transactionType: 'OPENING_BALANCE' },
+      },
+      select: {
+        entryType: true,
+        amount: true,
+        transaction: { select: { transactionType: true, transactionDate: true } },
+      },
+    });
+    const openingFlat = (Array.isArray(openingRows) ? openingRows : []).map((row) => flattenEntry({ ...row, ledgerId: lid }));
+    const priorFlat = (Array.isArray(priorEntries) ? priorEntries : []).map((row) => flattenEntry({ ...row, ledgerId: lid }));
+    const omitOpening = openingEntriesOmitted(ledger, openingFlat.length ? openingFlat : priorFlat);
+    let opening = yearOpening;
+    if (fromDate) {
+      for (const entry of priorFlat) {
+        if (!entryCountsInMovement(entry, omitOpening)) continue;
+        opening = roundMoney(opening + signedAmount(ledger.ledgerType, entry.entryType, entry.amount));
+      }
+    }
+
+    let running = opening;
     const rows = entries.map(e => {
       const amt = parseFloat(e.amount);
-      if (e.entryType === 'DEBIT') running += amt;
-      else running -= amt;
+      if (entryCountsInMovement({ transactionType: e.transaction.transactionType }, omitOpening)) {
+        running = roundMoney(running + signedAmount(ledger.ledgerType, e.entryType, amt));
+      }
       return {
         transactionId: e.transaction.id,
         transactionNumber: e.transaction.transactionNumber,
@@ -59,16 +118,23 @@ export class BankReconciliationService {
       };
     });
 
-    const reconciledBalance = entries
-      .filter(e => e.transaction.isReconciled)
-      .reduce((s, e) => e.entryType === 'DEBIT' ? s + parseFloat(e.amount) : s - parseFloat(e.amount), parseFloat(ledger.openingBalance));
+    let reconciledRunning = opening;
+    for (const entry of entries) {
+      if (!entry.transaction.isReconciled) continue;
+      if (!entryCountsInMovement({ transactionType: entry.transaction.transactionType }, omitOpening)) continue;
+      reconciledRunning = roundMoney(
+        reconciledRunning + signedAmount(ledger.ledgerType, entry.entryType, entry.amount),
+      );
+    }
 
+    const closing = roundMoney(running);
     return {
       ledger: { id: ledger.id, ledgerCode: ledger.ledgerCode, ledgerName: ledger.ledgerName },
-      openingBalance: parseFloat(ledger.openingBalance).toFixed(2),
-      currentBalance: parseFloat(ledger.currentBalance).toFixed(2),
-      reconciledBalance: reconciledBalance.toFixed(2),
-      unreconciledBalance: (parseFloat(ledger.currentBalance) - reconciledBalance).toFixed(2),
+      openingBalance: roundMoney(opening).toFixed(2),
+      closingBalance: closing.toFixed(2),
+      currentBalance: closing.toFixed(2),
+      reconciledBalance: roundMoney(reconciledRunning).toFixed(2),
+      unreconciledBalance: roundMoney(closing - reconciledRunning).toFixed(2),
       transactions: rows,
     };
   }

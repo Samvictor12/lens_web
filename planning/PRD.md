@@ -32,7 +32,8 @@ requirements:
   - {id: PRD-4.27, title: "Sale order calculate price gates and edit lock", status: shipped, module: sales, line: 491, end: 507, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-044"}
   - {id: PRD-4.28, title: "Sale order offer price without fitting", status: shipped, module: sales, line: 509, end: 523, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-045"}
   - {id: PRD-4.29, title: "Sale order fitting required for Calculate price", status: shipped, module: sales, line: 525, end: 541, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-046"}
-  - {id: PRD-4.30, title: "Customer price mapping percent and rupee", status: shipped, module: sales, line: 544, end: 559, tsd: [], dd: [], sd: [SD-1.1], fd: [], note: "req-047"}
+  - {id: PRD-4.30, title: "Customer price mapping percent and rupee", status: shipped, module: sales, line: 544, end: 561, tsd: [], dd: [], sd: [SD-1.1], fd: [], note: "req-047"}
+  - {id: PRD-4.31, title: "Financial-year opening and closing cutoff", status: shipped, module: accounting, line: 563, end: 579, tsd: [TSD-1.1], dd: [DD-2.1, DD-2.2], sd: [SD-1.1], fd: [FD-2.1, FD-2.3, FD-2.4, FD-2.6], note: "req-048"}
 ---
 
 # Project Requirements Document
@@ -558,6 +559,24 @@ Customer price mapping supports %- or ₹-based adjustments from standard list p
 ### Display (req-048, 2026-12-07)
 
 Discount Management shows a stored ₹ custom price from `discountPrice` when `adjustmentValue` is 0, including a mapping on a non-active lens price for the same lens and coating. Product and variant group editors stay visible and show a shared allocation. Percent group allocation is unchanged.
+
+## PRD-4.31 Financial-year opening and closing cutoff
+
+**Status:** shipped (`req-048`, 2026-12-12).
+
+Ledger reports cut opening and closing at the financial year that contains the selected start date. Every posted transaction stays. `Ledger.openingBalance` stays the original master opening. Each ledger has one `LedgerYearBalance` row per financial year.
+
+Opening for a selected start is that year's stored opening plus posted entries from 1 April through the day before the start. Closing is that opening plus entries from the start through the end. Asset, liability, and equity carry the 31 March closing into the next 1 April. Income and expense open the next year at zero, and that year's profit is added once to the next opening of Retained Earnings (`AC-5002`). A range that crosses 31 March does not add the middle years' stored closings.
+
+Profit and loss stays the sum of entries in the selected dates. With no dates, it uses the current financial year. Invoice outstanding, vendor-bill outstanding, stock, GST, the day book, and the operations dashboard summary are unchanged.
+
+### Acceptance
+
+- A mid-year ledger opening is that year's stored opening plus entries from 1 April through the day before the start. Entries on the start date are in the period.
+- After year end, balance-sheet ledgers open at the previous closing. Income and expense open at zero. Profit is added once to the next `AC-5002` opening.
+- A range across more than one financial year does not add stored closings for the years in the middle.
+- Trial balance, balance sheet, cash and bank, dated summary balances, and bank reconciliation use the same cutoff.
+- An opening stored on the ledger and also posted as `OPENING_BALANCE` is counted once.
 
 ## Shipped index (legacy)
 

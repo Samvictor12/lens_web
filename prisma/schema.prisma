@@ -1734,6 +1734,7 @@ model Ledger {
 
   // Relationships
   transactionEntries TransactionEntry[]
+  yearBalances       LedgerYearBalance[]
   expenseCategories  ExpenseCategory[]        @relation("expCategoryLedger")
   expenses           Expense[]                @relation("expenseBankLedger")
   incomeCategories   IncomeCategory[]         @relation("incomeCategoryLedger")
@@ -1861,6 +1862,22 @@ model TransactionEntry {
   @@index([transactionId])
   @@index([ledgerId])
   @@index([entryType])
+}
+
+// One stored opening and closing per ledger per Indian financial year (1 April–31 March).
+// Ledger.openingBalance stays the original master opening and is not overwritten at year end.
+model LedgerYearBalance {
+  id       Int       @id @default(autoincrement())
+  ledgerId Int
+  ledger   Ledger    @relation(fields: [ledgerId], references: [id], onDelete: Cascade)
+  fyStart  DateTime
+  opening  Decimal   @default(0) @db.Decimal(15, 2)
+  closing  Decimal   @default(0) @db.Decimal(15, 2)
+  closedAt DateTime?
+
+  @@unique([ledgerId, fyStart])
+  @@index([fyStart])
+  @@index([ledgerId])
 }
 
 // ============================================================

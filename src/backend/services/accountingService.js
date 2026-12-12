@@ -1,5 +1,6 @@
 import prisma from '../config/prisma.js';
 import { APIError } from '../middleware/errorHandler.js';
+import { syncAfterPosting } from './ledgerYearBalance.js';
 
 // ── Number generators ────────────────────────────────────────────────────────
 
@@ -181,6 +182,8 @@ export async function postTransaction(tx, { transactionType, referenceType, refe
       }
     }
   }
+
+  await syncAfterPosting(tx, txn.transactionDate);
 
   return txn;
 }
