@@ -2123,31 +2123,49 @@ export class InventoryService {
 
   /**
    * Helper: Generate transaction number
+   * Format: IT-{localYear}-{MM}-{suffix}. Suffix is the next integer after the
+   * highest numeric suffix already stored for that prefix (1 when none exist),
+   * zero-padded to at least 3 digits. 1000 and above are written in full.
    * @param {object} [dbClient=prisma] - Prisma client or transaction handle to use.
+   *   The max read runs on this client so uncommitted rows in the caller's
+   *   transaction are visible. A transaction-scoped advisory lock is taken on
+   *   the same client before that read so concurrent creators cannot persist
+   *   the same transactionNo. The lock lasts until the caller commits or rolls back.
    */
   async generateTransactionNumber(dbClient = prisma) {
     try {
-      const year = new Date().getFullYear();
-      const month = String(new Date().getMonth() + 1).padStart(2, "0");
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, "0");
+      const prefix = `IT-${year}-${month}-`;
+      const pattern = `^${prefix}([0-9]+)$`;
 
-      // Find the latest transaction number for current year-month
-      const latestTransaction = await dbClient.inventoryTransaction.findFirst({
-        where: {
-          transactionNo: {
-            startsWith: `IT-${year}-${month}-`,
-          },
-        },
-        orderBy: { transactionNo: "desc" },
-        select: { transactionNo: true },
-      });
+      // pg_advisory_xact_lock returns void, which Prisma cannot deserialize from
+      // $queryRaw. $executeRaw still runs it on this transaction's connection.
+      // Re-entrant for the same transaction, so a unit loop can take the next suffix.
+      await dbClient.$executeRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtext('lens.inventory.transactionNo'),
+          hashtext(${prefix})
+        )
+      `;
 
-      let sequence = 1;
-      if (latestTransaction) {
-        const parts = latestTransaction.transactionNo.split("-");
-        sequence = parseInt(parts[3]) + 1;
+      const rows = await dbClient.$queryRaw`
+        SELECT MAX(
+          CAST((regexp_match("transactionNo", ${pattern}))[1] AS INTEGER)
+        ) AS "maxSuffix"
+        FROM "InventoryTransaction"
+        WHERE "transactionNo" LIKE ${`${prefix}%`}
+          AND "transactionNo" ~ ${pattern}
+      `;
+
+      const maxSuffix = rows?.[0]?.maxSuffix;
+      const sequence = (maxSuffix == null ? 0 : Number(maxSuffix)) + 1;
+      if (!Number.isFinite(sequence) || sequence < 1) {
+        throw new Error("Invalid inventory transaction sequence");
       }
 
-      return `IT-${year}-${month}-${String(sequence).padStart(3, "0")}`;
+      return `${prefix}${String(sequence).padStart(3, "0")}`;
     } catch (error) {
       console.error("Error generating transaction number:", error);
       throw new APIError(

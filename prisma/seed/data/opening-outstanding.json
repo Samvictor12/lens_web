@@ -1,7 +1,7 @@
 {
-  "_readme": "Copy to opening-outstanding.json. taxableAmount = GST-inclusive total; gstAmount is tax inside that total (not added again).",
+  "_readme": "November 2026 sales from NOV SALES.xlsx. Each line is one GST invoice still outstanding at the December cutover. taxableAmount is the GST-inclusive total; gstAmount is the tax inside that total. dueDate is the voucher date plus the customer credit days.",
   "version": 1,
-  "cutoverDate": "2026-11-01",
+  "cutoverDate": "2026-12-01",
   "options": {
     "dryRun": false,
     "skipGlPosting": false,
@@ -10,54 +10,1071 @@
   },
   "customers": [
     {
-      "customerName": "Praveen Opticals",
+      "customerName": "D Lakshita",
       "lines": [
         {
           "bucket": "0_30",
-          "taxableAmount": 140,
-          "gstAmount": 0,
-          "billDate": "2026-10-01",
-          "dueDate": "2026-10-30",
-          "referenceInvoiceNumbers": [],
-          "migrationKey": "Praveen Opticals|30|2026-11-01"
-        },
-        {
-          "bucket": "31_60",
-          "taxableAmount": 630,
-          "gstAmount": 0,
-          "billDate": "2026-09-01",
-          "dueDate": "2026-09-30",
-          "referenceInvoiceNumbers": [],
-          "migrationKey": "Praveen Opticals|60|2026-11-01"
-        },
-        {
-          "bucket": "90+",
-          "taxableAmount": 16450,
-          "gstAmount": 0,
-          "billDate": "2026-07-01",
-          "dueDate": "2026-07-30",
+          "taxableAmount": 99.76,
+          "gstAmount": 4.75,
+          "billDate": "2026-11-26",
+          "dueDate": "2026-12-26",
           "referenceInvoiceNumbers": [
-            "7850",
-            "7915",
-            "7978"
+            "9382"
           ],
-          "migrationKey": "Praveen Opticals|90+|2026-11-01"
+          "migrationKey": "D Lakshita|9382|2026-12-01"
         }
       ]
     },
     {
-      "customerName": "Vizyon Eye carer",
+      "customerName": "LENZORA ELITE",
       "lines": [
         {
           "bucket": "0_30",
-          "taxableAmount": 5515.64,
-          "gstAmount": 0,
-          "billDate": "2026-10-01",
-          "dueDate": "2026-10-30",
+          "taxableAmount": 897.76,
+          "gstAmount": 42.75,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
           "referenceInvoiceNumbers": [
-            "9349"
+            "9396"
           ],
-          "migrationKey": "Vizyon Eye carer|30|2026-11-01"
+          "migrationKey": "LENZORA ELITE|9396|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "One time Customer - Ranjith",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 7029.76,
+          "gstAmount": 334.75,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9403"
+          ],
+          "migrationKey": "One time Customer - Ranjith|9403|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Praveen Opticals",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 1845.0,
+          "gstAmount": 87.86,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9387"
+          ],
+          "migrationKey": "Praveen Opticals|9387|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "American Eye Optics",
+      "customerCode": "VIT-002",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 76388.56,
+          "gstAmount": 3637.55,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9390"
+          ],
+          "migrationKey": "VIT-002|9390|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "APDP ASSOCIATES",
+      "customerCode": "VIT-003",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 36787.8,
+          "gstAmount": 1751.8,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9391"
+          ],
+          "migrationKey": "VIT-003|9391|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "D.R.R Opticals",
+      "customerCode": "VIT-004",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 37390.5,
+          "gstAmount": 1780.5,
+          "billDate": "2026-11-14",
+          "dueDate": "2026-12-24",
+          "referenceInvoiceNumbers": [
+            "9388"
+          ],
+          "migrationKey": "VIT-004|9388|2026-12-01"
+        },
+        {
+          "bucket": "0_30",
+          "taxableAmount": 61079.81,
+          "gstAmount": 2908.56,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-01-09",
+          "referenceInvoiceNumbers": [
+            "9389"
+          ],
+          "migrationKey": "VIT-004|9389|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Deepam Eye Hospital",
+      "customerCode": "VIT-005",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 36165.42,
+          "gstAmount": 1722.16,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-01-29",
+          "referenceInvoiceNumbers": [
+            "9385"
+          ],
+          "migrationKey": "VIT-005|9385|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Deepam Eye Hospital(ThiruVallur)",
+      "customerCode": "VIT-006",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 18921.0,
+          "gstAmount": 901.0,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-01-29",
+          "referenceInvoiceNumbers": [
+            "9386"
+          ],
+          "migrationKey": "VIT-006|9386|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Dr.Arvind Vision Care",
+      "customerCode": "VIT-007",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 8932.36,
+          "gstAmount": 425.35,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-01-29",
+          "referenceInvoiceNumbers": [
+            "9392"
+          ],
+          "migrationKey": "VIT-007|9392|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Eye Sight",
+      "customerCode": "VIT-009",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 406.88,
+          "gstAmount": 19.38,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9393"
+          ],
+          "migrationKey": "VIT-009|9393|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Eye Spot",
+      "customerCode": "VIT-010",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 2150.0,
+          "gstAmount": 102.38,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9394"
+          ],
+          "migrationKey": "VIT-010|9394|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "FAA OPTICALS",
+      "customerCode": "VIT-011",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 2281.5,
+          "gstAmount": 108.64,
+          "billDate": "2026-11-28",
+          "dueDate": "2026-12-28",
+          "referenceInvoiceNumbers": [
+            "9383"
+          ],
+          "migrationKey": "VIT-011|9383|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "JS Optical",
+      "customerCode": "VIT-013",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 1727.24,
+          "gstAmount": 82.25,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9395"
+          ],
+          "migrationKey": "VIT-013|9395|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "M.V.V Opticals",
+      "customerCode": "VIT-016",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 280.0,
+          "gstAmount": 13.33,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9397"
+          ],
+          "migrationKey": "VIT-016|9397|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "MARS OPTICAL HOUSE (PORUR)",
+      "customerCode": "VIT-017",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 21133.36,
+          "gstAmount": 1006.35,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9398"
+          ],
+          "migrationKey": "VIT-017|9398|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "MARS OPTICAL HOUSE (Saligramam)",
+      "customerCode": "VIT-018",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 3643.63,
+          "gstAmount": 173.51,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9399"
+          ],
+          "migrationKey": "VIT-018|9399|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "NethraOpticals",
+      "customerCode": "VIT-019",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 15656.56,
+          "gstAmount": 745.55,
+          "billDate": "2026-11-07",
+          "dueDate": "2027-01-06",
+          "referenceInvoiceNumbers": [
+            "9377"
+          ],
+          "migrationKey": "VIT-019|9377|2026-12-01"
+        },
+        {
+          "bucket": "0_30",
+          "taxableAmount": 8555.4,
+          "gstAmount": 407.4,
+          "billDate": "2026-11-15",
+          "dueDate": "2027-01-14",
+          "referenceInvoiceNumbers": [
+            "9378"
+          ],
+          "migrationKey": "VIT-019|9378|2026-12-01"
+        },
+        {
+          "bucket": "0_30",
+          "taxableAmount": 11121.6,
+          "gstAmount": 529.6,
+          "billDate": "2026-11-21",
+          "dueDate": "2027-01-20",
+          "referenceInvoiceNumbers": [
+            "9400"
+          ],
+          "migrationKey": "VIT-019|9400|2026-12-01"
+        },
+        {
+          "bucket": "0_30",
+          "taxableAmount": 10374.0,
+          "gstAmount": 494.0,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-01-29",
+          "referenceInvoiceNumbers": [
+            "9401"
+          ],
+          "migrationKey": "VIT-019|9401|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PORUR OPTICAL",
+      "customerCode": "VIT-020",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 3444.0,
+          "gstAmount": 164.0,
+          "billDate": "2026-11-13",
+          "dueDate": "2026-12-13",
+          "referenceInvoiceNumbers": [
+            "9375"
+          ],
+          "migrationKey": "VIT-020|9375|2026-12-01"
+        },
+        {
+          "bucket": "0_30",
+          "taxableAmount": 1323.0,
+          "gstAmount": 63.0,
+          "billDate": "2026-11-18",
+          "dueDate": "2026-12-18",
+          "referenceInvoiceNumbers": [
+            "9379"
+          ],
+          "migrationKey": "VIT-020|9379|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTIC PVT LTD (ANNA.NAGAR)",
+      "customerCode": "VIT-022",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 1609.12,
+          "gstAmount": 76.62,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9416"
+          ],
+          "migrationKey": "VIT-022|9416|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTIC PVT LTD (ASHOK NAGAR)",
+      "customerCode": "VIT-023",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 2944.99,
+          "gstAmount": 140.24,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9417"
+          ],
+          "migrationKey": "VIT-023|9417|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTIC PVT LTD (Gummidipoondi)",
+      "customerCode": "VIT-024",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 3455.81,
+          "gstAmount": 164.56,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9418"
+          ],
+          "migrationKey": "VIT-024|9418|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTIC PVT LTD (Perambur)",
+      "customerCode": "VIT-027",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 1361.07,
+          "gstAmount": 64.81,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9419"
+          ],
+          "migrationKey": "VIT-027|9419|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTIC PVT LTD (REDHILLS)",
+      "customerCode": "VIT-028",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 8097.21,
+          "gstAmount": 385.58,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9420"
+          ],
+          "migrationKey": "VIT-028|9420|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTIC PVT LTD (SANTHOME)",
+      "customerCode": "VIT-029",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 17762.59,
+          "gstAmount": 845.84,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9421"
+          ],
+          "migrationKey": "VIT-029|9421|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTIC PVT LTD (T.NAGAR)",
+      "customerCode": "VIT-030",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 1587.6,
+          "gstAmount": 75.6,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9422"
+          ],
+          "migrationKey": "VIT-030|9422|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (Anakaputhur)",
+      "customerCode": "VIT-033",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 6060.6,
+          "gstAmount": 288.6,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9423"
+          ],
+          "migrationKey": "VIT-033|9423|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (Arakonam)",
+      "customerCode": "VIT-034",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 16364.91,
+          "gstAmount": 779.28,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9424"
+          ],
+          "migrationKey": "VIT-034|9424|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (CHROMPET)",
+      "customerCode": "VIT-036",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 3190.57,
+          "gstAmount": 151.93,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9425"
+          ],
+          "migrationKey": "VIT-036|9425|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (GUDUVANCHERY 1 )",
+      "customerCode": "VIT-037",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 8686.12,
+          "gstAmount": 413.62,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9426"
+          ],
+          "migrationKey": "VIT-037|9426|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (PALLAVRAM 1)",
+      "customerCode": "VIT-040",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 7908.08,
+          "gstAmount": 376.58,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9427"
+          ],
+          "migrationKey": "VIT-040|9427|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (PALLAVRAM 2)",
+      "customerCode": "VIT-041",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 347.29,
+          "gstAmount": 16.54,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9428"
+          ],
+          "migrationKey": "VIT-041|9428|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (Poonamallee-1)",
+      "customerCode": "VIT-043",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 8859.63,
+          "gstAmount": 421.89,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9429"
+          ],
+          "migrationKey": "VIT-043|9429|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (SP KOVIL)",
+      "customerCode": "VIT-044",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 4012.31,
+          "gstAmount": 191.06,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9430"
+          ],
+          "migrationKey": "VIT-044|9430|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (TAMBARAM)",
+      "customerCode": "VIT-045",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 34069.09,
+          "gstAmount": 1622.34,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9431"
+          ],
+          "migrationKey": "VIT-045|9431|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (THIRUVALLUR)",
+      "customerCode": "VIT-046",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 7798.61,
+          "gstAmount": 371.36,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9432"
+          ],
+          "migrationKey": "VIT-046|9432|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD (URAPPAKKAM)",
+      "customerCode": "VIT-047",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 4315.5,
+          "gstAmount": 205.5,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9433"
+          ],
+          "migrationKey": "VIT-047|9433|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD(KANCHIPURAM)",
+      "customerCode": "VIT-049",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 1451.1,
+          "gstAmount": 69.1,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9434"
+          ],
+          "migrationKey": "VIT-049|9434|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD(Kundrathur)",
+      "customerCode": "VIT-050",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 4604.51,
+          "gstAmount": 219.26,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9435"
+          ],
+          "migrationKey": "VIT-050|9435|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD(PORUR)",
+      "customerCode": "VIT-051",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 526.58,
+          "gstAmount": 25.08,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9436"
+          ],
+          "migrationKey": "VIT-051|9436|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD(THIRUNINDARAVUR)",
+      "customerCode": "VIT-052",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 9186.59,
+          "gstAmount": 437.46,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9437"
+          ],
+          "migrationKey": "VIT-052|9437|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD-VILLUPURAM 01",
+      "customerCode": "VIT-053",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 3547.69,
+          "gstAmount": 168.94,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9438"
+          ],
+          "migrationKey": "VIT-053|9438|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "PURPLE OPTICS PVT LTD-VILLUPURAM 02",
+      "customerCode": "VIT-054",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 2170.88,
+          "gstAmount": 103.38,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9439"
+          ],
+          "migrationKey": "VIT-054|9439|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Ragavendra Opticals",
+      "customerCode": "VIT-056",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 1470.0,
+          "gstAmount": 70.0,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9402"
+          ],
+          "migrationKey": "VIT-056|9402|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "SARAH OPTICALS",
+      "customerCode": "VIT-057",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 25586.5,
+          "gstAmount": 1218.4,
+          "billDate": "2026-11-19",
+          "dueDate": "2027-01-18",
+          "referenceInvoiceNumbers": [
+            "9380"
+          ],
+          "migrationKey": "VIT-057|9380|2026-12-01"
+        },
+        {
+          "bucket": "0_30",
+          "taxableAmount": 9552.63,
+          "gstAmount": 454.89,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-01-29",
+          "referenceInvoiceNumbers": [
+            "9404"
+          ],
+          "migrationKey": "VIT-057|9404|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "SHALOM CLINIC",
+      "customerCode": "VIT-058",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 1764.0,
+          "gstAmount": 84.0,
+          "billDate": "2026-11-13",
+          "dueDate": "2026-12-13",
+          "referenceInvoiceNumbers": [
+            "9374"
+          ],
+          "migrationKey": "VIT-058|9374|2026-12-01"
+        },
+        {
+          "bucket": "0_30",
+          "taxableAmount": 861.0,
+          "gstAmount": 41.0,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9384"
+          ],
+          "migrationKey": "VIT-058|9384|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Smart Opticals",
+      "customerCode": "VIT-060",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 3765.82,
+          "gstAmount": 179.32,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-01-29",
+          "referenceInvoiceNumbers": [
+            "9405"
+          ],
+          "migrationKey": "VIT-060|9405|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "SPECS MARKET",
+      "customerCode": "VIT-062",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 10313.1,
+          "gstAmount": 491.1,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9407"
+          ],
+          "migrationKey": "VIT-062|9407|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "SPECSFIT",
+      "customerCode": "VIT-063",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 2441.24,
+          "gstAmount": 116.25,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9408"
+          ],
+          "migrationKey": "VIT-063|9408|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Specskart.in",
+      "customerCode": "VIT-064",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 2197.91,
+          "gstAmount": 104.66,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9409"
+          ],
+          "migrationKey": "VIT-064|9409|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Sri Balaji Opticals AVADI",
+      "customerCode": "VIT-065",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 7913.0,
+          "gstAmount": 376.81,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9410"
+          ],
+          "migrationKey": "VIT-065|9410|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Sri Jain Optics & Daughters",
+      "customerCode": "VIT-066",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 939.76,
+          "gstAmount": 44.75,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9415"
+          ],
+          "migrationKey": "VIT-066|9415|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "SUGANTHI OPTICALS",
+      "customerCode": "VIT-067",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 13546.58,
+          "gstAmount": 645.08,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9411"
+          ],
+          "migrationKey": "VIT-067|9411|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Vision Xperts Eye Hospital",
+      "customerCode": "VIT-070",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 22728.3,
+          "gstAmount": 1082.3,
+          "billDate": "2026-11-16",
+          "dueDate": "2027-02-14",
+          "referenceInvoiceNumbers": [
+            "9376"
+          ],
+          "migrationKey": "VIT-070|9376|2026-12-01"
+        },
+        {
+          "bucket": "0_30",
+          "taxableAmount": 30298.8,
+          "gstAmount": 1442.8,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-02-28",
+          "referenceInvoiceNumbers": [
+            "9412"
+          ],
+          "migrationKey": "VIT-070|9412|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "WE CARE OPTICALS",
+      "customerCode": "VIT-073",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 6769.88,
+          "gstAmount": 322.38,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9414"
+          ],
+          "migrationKey": "VIT-073|9414|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "Zaheer",
+      "customerCode": "VIT-074",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 7308.0,
+          "gstAmount": 348.0,
+          "billDate": "2026-11-25",
+          "dueDate": "2026-12-25",
+          "referenceInvoiceNumbers": [
+            "9381"
+          ],
+          "migrationKey": "VIT-074|9381|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "SPECS KARE",
+      "customerCode": "VIT-076",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 5535.08,
+          "gstAmount": 263.58,
+          "billDate": "2026-11-30",
+          "dueDate": "2027-01-29",
+          "referenceInvoiceNumbers": [
+            "9406"
+          ],
+          "migrationKey": "VIT-076|9406|2026-12-01"
+        }
+      ]
+    },
+    {
+      "customerName": "VIZYON EYE CARE CENTER",
+      "lines": [
+        {
+          "bucket": "0_30",
+          "taxableAmount": 1110.38,
+          "gstAmount": 52.88,
+          "billDate": "2026-11-30",
+          "dueDate": "2026-12-30",
+          "referenceInvoiceNumbers": [
+            "9413"
+          ],
+          "migrationKey": "VIZYON EYE CARE CENTER|9413|2026-12-01"
         }
       ]
     }
