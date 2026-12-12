@@ -638,4 +638,12 @@ router.post('/cycle-counts/:id/post', (req, res, next) => {
   inventoryController.postCycleCountSession(req, res, next);
 });
 
+router.patch('/cycle-counts/:id/location', (req, res, next) => {
+  inventoryController.updateCycleCountSessionLocation(req, res, next);
+});
+
+router.post('/cycle-counts/:id/cancel', (req, res, next) => {
+  inventoryController.cancelCycleCountSession(req, res, next);
+});
+
 export default router;

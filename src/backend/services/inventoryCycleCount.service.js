@@ -1,7 +1,12 @@
 import prisma from "../config/prisma.js";
 import { APIError } from "../middleware/errorHandler.js";
 import { calendarMonthWindow, coalescePower, inventoryItemGodownWhere } from "./inventory.service.js";
-import { classifyCycleCountOutcome, summarizeCycleCountKpis } from "./inventoryCycleCount.helpers.js";
+import {
+  canModifyCycleCountScope,
+  classifyCycleCountOutcome,
+  naturalNameCompare,
+  summarizeCycleCountKpis,
+} from "./inventoryCycleCount.helpers.js";
 
 const OPEN_STATUSES = ["PLANNED", "IN_PROGRESS", "PENDING_REVIEW"];
 
@@ -38,7 +43,7 @@ async function generateSessionNo(db = prisma) {
 }
 
 async function traysInScope(godownType, locationId) {
-  return prisma.trayMaster.findMany({
+  const trays = await prisma.trayMaster.findMany({
     where: {
       deleteStatus: false,
       activeStatus: true,
@@ -51,8 +56,8 @@ async function traysInScope(godownType, locationId) {
       },
     },
     select: { id: true, name: true, location_id: true, location: { select: { id: true, name: true } } },
-    orderBy: { name: "asc" },
   });
+  return trays.sort((a, b) => naturalNameCompare(a.name, b.name));
 }
 
 function sessionKpis(session, scopeTrayCount) {
@@ -363,6 +368,72 @@ export async function postCycleCountSession({ sessionId, userId, godownType }) {
   return prisma.inventoryCycleCountSession.update({
     where: { id: session.id },
     data: { status: "POSTED", postedAt: new Date(), postedBy: userId, updatedBy: userId },
+    include: { lines: { include: lineInclude() }, location: { select: { id: true, name: true } } },
+  });
+}
+
+/** Update the location/Rack scope of an uncounted PLANNED cycle count session. */
+export async function updateCycleCountSessionLocation({
+  sessionId,
+  locationId,
+  userId,
+  godownType,
+}) {
+  const session = await prisma.inventoryCycleCountSession.findUnique({
+    where: { id: Number(sessionId) },
+    include: { lines: true },
+  });
+  if (!session || (godownType && session.godownType !== godownType)) {
+    throw new APIError("Cycle count session not found", 404, "NOT_FOUND");
+  }
+  if (!canModifyCycleCountScope(session)) {
+    throw new APIError(
+      "Cannot change Rack scope once counts have been saved or session is closed",
+      400,
+      "CYCLE_COUNT_HAS_COUNTS"
+    );
+  }
+  let resolvedLocationId = null;
+  if (locationId != null && locationId !== "") {
+    const parsedId = Number(locationId);
+    const loc = await prisma.locationMaster.findFirst({
+      where: { id: parsedId, deleteStatus: false, activeStatus: true, godownType: session.godownType },
+    });
+    if (!loc) {
+      throw new APIError("Location not found in this godown", 400, "INVALID_LOCATION");
+    }
+    resolvedLocationId = parsedId;
+  }
+  await prisma.inventoryCycleCountSession.update({
+    where: { id: session.id },
+    data: { location_id: resolvedLocationId, updatedBy: userId },
+  });
+  return getCycleCountSession(session.id, session.godownType);
+}
+
+/** Cancel an uncounted PLANNED cycle count session. */
+export async function cancelCycleCountSession({ sessionId, userId, godownType }) {
+  const session = await prisma.inventoryCycleCountSession.findUnique({
+    where: { id: Number(sessionId) },
+    include: { lines: true },
+  });
+  if (!session || (godownType && session.godownType !== godownType)) {
+    throw new APIError("Cycle count session not found", 404, "NOT_FOUND");
+  }
+  if (session.status === "CANCELLED") return session;
+  if (session.status === "POSTED") {
+    throw new APIError("Posted cycle count cannot be cancelled", 400, "SESSION_CLOSED");
+  }
+  if (!canModifyCycleCountScope(session)) {
+    throw new APIError(
+      "Cannot cancel cycle count after counts have been saved",
+      400,
+      "CYCLE_COUNT_HAS_COUNTS"
+    );
+  }
+  return prisma.inventoryCycleCountSession.update({
+    where: { id: session.id },
+    data: { status: "CANCELLED", updatedBy: userId },
     include: { lines: { include: lineInclude() }, location: { select: { id: true, name: true } } },
   });
 }

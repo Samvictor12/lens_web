@@ -3,6 +3,10 @@ import {
   classifyCycleCountOutcome,
   summarizeCycleCountKpis,
   validateAuditTrayTransfer,
+  naturalNameCompare,
+  canModifyCycleCountScope,
+  buildRackOptionsFromScope,
+  buildBinOptionsForRack,
 } from '../../services/inventoryCycleCount.helpers.js';
 
 describe('inventory cycle count helpers', () => {
@@ -68,5 +72,48 @@ describe('inventory cycle count helpers', () => {
 
     const ok = validateAuditTrayTransfer({ fromTrayId: 5, toTrayId: 9, quantity: 2 });
     expect(ok.ok).toBe(true);
+  });
+
+  it('builds naturally sorted Rack options and filters Bin options per Rack', () => {
+    const scopeTrays = [
+      { id: 10, name: 'Bin 10', location_id: 1, location: { id: 1, name: 'RACK 1' } },
+      { id: 2, name: 'Bin 2', location_id: 1, location: { id: 1, name: 'RACK 1' } },
+      { id: 1, name: 'Bin 1', location_id: 1, location: { id: 1, name: 'RACK 1' } },
+      { id: 42, name: 'Bin 42', location_id: 3, location: { id: 3, name: 'RACK 2' } },
+      { id: 36, name: 'Bin 36', location_id: 3, location: { id: 3, name: 'RACK 2' } },
+      { id: 100, name: 'Bin 100', location_id: 10, location: { id: 10, name: 'RACK 10' } },
+    ];
+
+    expect(['Bin 10', 'Bin 2', 'Bin 1'].sort(naturalNameCompare)).toEqual([
+      'Bin 1',
+      'Bin 2',
+      'Bin 10',
+    ]);
+
+    expect(buildRackOptionsFromScope(scopeTrays)).toEqual([
+      { value: '1', label: 'RACK 1' },
+      { value: '3', label: 'RACK 2' },
+      { value: '10', label: 'RACK 10' },
+    ]);
+
+    expect(buildBinOptionsForRack(scopeTrays, '')).toEqual([]);
+    expect(buildBinOptionsForRack(scopeTrays, '1')).toEqual([
+      { value: '1', label: 'Bin 1' },
+      { value: '2', label: 'Bin 2' },
+      { value: '10', label: 'Bin 10' },
+    ]);
+    expect(buildBinOptionsForRack(scopeTrays, '3')).toEqual([
+      { value: '36', label: 'Bin 36' },
+      { value: '42', label: 'Bin 42' },
+    ]);
+  });
+
+  it('allows scope modification/cancellation only while PLANNED with no saved counts', () => {
+    expect(canModifyCycleCountScope({ status: 'PLANNED', lines: [] })).toBe(true);
+    expect(canModifyCycleCountScope({ status: 'PLANNED', lines: [{ outcome: 'UNCOUNTED' }] })).toBe(true);
+    expect(canModifyCycleCountScope({ status: 'PLANNED', lines: [{ outcome: 'MATCH' }] })).toBe(false);
+    expect(canModifyCycleCountScope({ status: 'IN_PROGRESS', lines: [{ outcome: 'MATCH' }] })).toBe(false);
+    expect(canModifyCycleCountScope({ status: 'POSTED', lines: [] })).toBe(false);
+    expect(canModifyCycleCountScope(null)).toBe(false);
   });
 });

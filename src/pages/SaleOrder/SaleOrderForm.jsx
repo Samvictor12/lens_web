@@ -76,6 +76,9 @@ import {
     FREE_LENS_APPROVAL,
     freeLensApprovalBadgeStyles,
     isFreeLensFulfillmentAllowed,
+    isAdminUserRole,
+    canEditSaleOrderCustomer,
+    buildSavedPriceBreakdown,
 } from "./SaleOrder.constants";
 import { STATUS_LABELS, procurementBadgeStyles } from "@/constants/saleOrderStatus";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
@@ -130,7 +133,10 @@ export default function SaleOrderForm() {
     const navigate = useNavigate();
     const { mode, id } = useParams();
     const { toast } = useToast();
+    const currentUser = getCurrentUser();
+    const isAdminUser = isAdminUserRole(currentUser);
     const [isEditing, setIsEditing] = useState(mode === "add" || mode === "edit");
+    const [wasEditingBeforeCreditBlock, setWasEditingBeforeCreditBlock] = useState(false);
     const [errors, setErrors] = useState({});
     const [formData, setFormData] = useState(defaultSaleOrder);
     const [originalData, setOriginalData] = useState(defaultSaleOrder);
@@ -151,21 +157,29 @@ export default function SaleOrderForm() {
     // Non-DRAFT orders are always read-only (Edit only allowed for Draft).
     useEffect(() => {
         if (isCreditBlocked) {
-            setIsEditing(false);
+            setIsEditing((prev) => {
+                if (prev && formData.status === "DRAFT") {
+                    setWasEditingBeforeCreditBlock(true);
+                }
+                return false;
+            });
             return;
         }
         if (mode === "add") {
+            setWasEditingBeforeCreditBlock(false);
             setIsEditing(true);
             return;
         }
         if (formData.status && formData.status !== "DRAFT") {
+            setWasEditingBeforeCreditBlock(false);
             setIsEditing(false);
             return;
         }
-        if (mode === "edit" && formData.status === "DRAFT") {
+        if ((mode === "edit" || wasEditingBeforeCreditBlock) && formData.status === "DRAFT") {
+            setWasEditingBeforeCreditBlock(false);
             setIsEditing(true);
         }
-    }, [isCreditBlocked, mode, formData.status]);
+    }, [isCreditBlocked, mode, formData.status, wasEditingBeforeCreditBlock]);
 
     // Add mode: stamp current local date+time into orderDate when form opens
     useEffect(() => {
@@ -687,45 +701,7 @@ export default function SaleOrderForm() {
                     }
 
                     // Reconstruct price breakdown from saved data
-                    if (order.lensPrice || order.fittingPrice || order.tintingPrice) {
-                        const reconstructedBreakdown = {
-                            lensPrice: order.lensPrice || 0,
-                            rightEyeExtra: order.rightEyeExtra || 0,
-                            leftEyeExtra: order.leftEyeExtra || 0,
-                            fittingPrice: order.fittingPrice || 0,
-                            tintingPrice: order.tintingPrice || 0,
-                            coatingPrice: order.lensPrice || 0, // Coating price stored in lensPrice
-                            extraCharges: {
-                                rightSphere: 0,
-                                leftSphere: 0,
-                                rightCylinder: 0,
-                                leftCylinder: 0,
-                                total: (order.rightEyeExtra || 0) + (order.leftEyeExtra || 0)
-                            },
-                            baseLensPrice: (order.lensPrice || 0) + (order.rightEyeExtra || 0) + (order.leftEyeExtra || 0) + (order.fittingPrice || 0) + (order.tintingPrice || 0),
-                            additionalPriceTotal: order.additionalPrice?.reduce((acc, curr) => acc + (parseFloat(curr.value) || 0), 0) || 0,
-                            subtotal: 0,
-                            freeLensDeduction: order.freeLens ? (order.lensPrice || 0) : 0,
-                            freeFittingDeduction: order.freeFitting ? (order.fittingPrice || 0) : 0,
-                            discountPercentage: order.discount || 0,
-                            discountAmount: 0,
-                            finalTotal: 0
-                        };
-
-                        // Calculate subtotal
-                        reconstructedBreakdown.subtotal = reconstructedBreakdown.baseLensPrice + reconstructedBreakdown.additionalPriceTotal;
-
-                        // Calculate discount
-                        // Calculate discount on lens price only
-                        const lensBaseForDiscount = order.freeLens ? 0 : (order.lensPrice || 0);
-                        reconstructedBreakdown.discountAmount = (lensBaseForDiscount * reconstructedBreakdown.discountPercentage) / 100;
-
-                        // Calculate final total
-                        const subtotalAfterFreeItems = reconstructedBreakdown.subtotal - reconstructedBreakdown.freeLensDeduction - reconstructedBreakdown.freeFittingDeduction;
-                        reconstructedBreakdown.finalTotal = subtotalAfterFreeItems - reconstructedBreakdown.discountAmount;
-
-                        setPriceBreakdown(reconstructedBreakdown);
-                    }
+                    setPriceBreakdown(buildSavedPriceBreakdown(order));
                 } else {
                     toast({
                         title: "Error",
@@ -1238,6 +1214,29 @@ export default function SaleOrderForm() {
     };
 
     const handleSelectChange = (name, value) => {
+        // When customer changes, clear price breakdown / customer-specific pricing and reset ref check
+        if (name === "customerId") {
+            setPriceBreakdown(null);
+            setCustomerRefStatus(null);
+            setFormData((prev) => ({
+                ...prev,
+                customerId: value,
+                lensPrice: 0,
+                rightEyeExtra: 0,
+                leftEyeExtra: 0,
+                fittingPrice: 0,
+                tintingPrice: 0,
+                discount: 0,
+            }));
+            setErrors((prev) => {
+                if (!prev.customerId && !prev.customerRefNo) return prev;
+                const next = { ...prev };
+                delete next.customerId;
+                delete next.customerRefNo;
+                return next;
+            });
+            return;
+        }
         // Free Lens toggle: immediately reflect pending approval in UI (saved as PENDING on create/update)
         if (name === "freeLens") {
             const checked = Boolean(value);
@@ -1894,9 +1893,13 @@ export default function SaleOrderForm() {
     };
 
     const toggleEdit = () => {
-        if (isEditing) {
+        if (isEditing || wasEditingBeforeCreditBlock) {
+            setWasEditingBeforeCreditBlock(false);
             setFormData(originalData);
             setErrors({});
+            setCustomerRefStatus(null);
+            checkCustomerCreditLimit(originalData.customerId);
+            setPriceBreakdown(buildSavedPriceBreakdown(originalData));
             setIsEditing(false);
             document.title = `${formData.orderNo} - View Sale Order`;
             return;
@@ -1912,7 +1915,11 @@ export default function SaleOrderForm() {
             return;
         }
 
-        setIsEditing(true);
+        if (isCreditBlocked && isAdminUser) {
+            setWasEditingBeforeCreditBlock(true);
+        } else {
+            setIsEditing(true);
+        }
         document.title = `${formData.orderNo} - Edit Sale Order`;
     };
 
@@ -2112,14 +2119,6 @@ export default function SaleOrderForm() {
         !hasActiveLinkedPo(formData);
 
     const canRaisePo = canRaisePoBase && isFreeLensFulfillmentAllowed(formData);
-
-    const currentUser = getCurrentUser();
-    const currentRoleName = String(currentUser?.roleName || currentUser?.role?.name || "").trim().toLowerCase();
-    const currentRoleId = currentUser?.role_id ?? currentUser?.roleId ?? currentUser?.role?.id;
-    const isAdminUser =
-        currentRoleName === "admin" ||
-        currentRoleName === "system" ||
-        String(currentRoleId ?? "") === "1";
 
     const canApproveFreeLens =
         mode === "view" &&
@@ -3022,12 +3021,16 @@ export default function SaleOrderForm() {
                         <Button
                             size="xs"
                             className="h-8 gap-1.5"
-                            variant={isEditing ? "outline" : "default"}
+                            variant={isEditing || wasEditingBeforeCreditBlock ? "outline" : "default"}
                             onClick={toggleEdit}
-                            disabled={isCreditBlocked || isSaving}
-                            title={isCreditBlocked ? "Read-only: customer has reached their credit limit" : undefined}
+                            disabled={(isCreditBlocked && !isAdminUser && !wasEditingBeforeCreditBlock) || isSaving}
+                            title={
+                                isCreditBlocked && !isAdminUser
+                                    ? "Read-only: customer has reached their credit limit"
+                                    : undefined
+                            }
                         >
-                            {isEditing ? (
+                            {isEditing || wasEditingBeforeCreditBlock ? (
                                 <>
                                     <X className="h-3.5 w-3.5" />
                                     Cancel Edit
@@ -3201,12 +3204,18 @@ export default function SaleOrderForm() {
                             options={customers}
                             value={formData.customerId}
                             onChange={(value) => {
-                                handleSelectChange("customerId", value)
+                                handleSelectChange("customerId", value);
                                 checkCustomerCreditLimit(value);
                             }}
                             placeholder="Select customer"
                             isSearchable={true}
-                            disabled={mode !== "add"}
+                            disabled={!canEditSaleOrderCustomer({
+                                mode,
+                                status: formData.status,
+                                isAdmin: isAdminUser,
+                                isEditing,
+                                wasEditingBeforeCreditBlock,
+                            })}
                             required
                             error={errors.customerId}
                         />

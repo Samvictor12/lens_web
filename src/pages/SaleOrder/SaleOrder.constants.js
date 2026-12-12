@@ -284,3 +284,71 @@ export function buildDefaultDeliverySchedule(orderDate, leadDays) {
   date.setDate(date.getDate() + Number(leadDays));
   return toDateInputValue(date);
 }
+
+/** Match backend isAdminUser: Admin/System role name or role_id 1. */
+export function isAdminUserRole(user) {
+  const roleName = String(user?.roleName || user?.role?.name || "")
+    .trim()
+    .toLowerCase();
+  const roleId = user?.role_id ?? user?.roleId ?? user?.role?.id;
+  return roleName === "admin" || roleName === "system" || String(roleId ?? "") === "1";
+}
+
+/** Allow Customer editing in Add mode, or for Admins on Draft edit forms. */
+export function canEditSaleOrderCustomer({
+  mode,
+  status,
+  isAdmin,
+  isEditing,
+  wasEditingBeforeCreditBlock = false,
+}) {
+  if (mode === "add") return true;
+  if (!isAdmin || status !== "DRAFT") return false;
+  return Boolean(isEditing || mode === "edit" || wasEditingBeforeCreditBlock);
+}
+
+/** Reconstruct saved price breakdown from a persisted SaleOrder record. */
+export function buildSavedPriceBreakdown(order) {
+  if (!order || !(order.lensPrice || order.fittingPrice || order.tintingPrice)) {
+    return null;
+  }
+  const lensPrice = order.lensPrice || 0;
+  const rightEyeExtra = order.rightEyeExtra || 0;
+  const leftEyeExtra = order.leftEyeExtra || 0;
+  const fittingPrice = order.fittingPrice || 0;
+  const tintingPrice = order.tintingPrice || 0;
+  const baseLensPrice = lensPrice + rightEyeExtra + leftEyeExtra + fittingPrice + tintingPrice;
+  const additionalPriceTotal =
+    order.additionalPrice?.reduce((acc, curr) => acc + (parseFloat(curr.value) || 0), 0) || 0;
+  const freeLensDeduction = order.freeLens ? lensPrice : 0;
+  const freeFittingDeduction = order.freeFitting ? fittingPrice : 0;
+  const discountPercentage = order.discount || 0;
+  const subtotal = baseLensPrice + additionalPriceTotal;
+  const lensBaseForDiscount = order.freeLens ? 0 : lensPrice;
+  const discountAmount = (lensBaseForDiscount * discountPercentage) / 100;
+  const subtotalAfterFreeItems = subtotal - freeLensDeduction - freeFittingDeduction;
+
+  return {
+    lensPrice,
+    rightEyeExtra,
+    leftEyeExtra,
+    fittingPrice,
+    tintingPrice,
+    coatingPrice: lensPrice,
+    extraCharges: {
+      rightSphere: 0,
+      leftSphere: 0,
+      rightCylinder: 0,
+      leftCylinder: 0,
+      total: rightEyeExtra + leftEyeExtra,
+    },
+    baseLensPrice,
+    additionalPriceTotal,
+    subtotal,
+    freeLensDeduction,
+    freeFittingDeduction,
+    discountPercentage,
+    discountAmount,
+    finalTotal: subtotalAfterFreeItems - discountAmount,
+  };
+}

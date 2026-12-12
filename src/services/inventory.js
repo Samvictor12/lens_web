@@ -253,6 +253,21 @@ export const postCycleCountSession = async (id, params = {}) => {
   return response;
 };
 
+export const updateCycleCountSessionLocation = async (id, payload, params = {}) => {
+  const response = await apiClient("patch", `${INVENTORY_BASE_URL}/cycle-counts/${id}/location`, {
+    data: payload,
+    params,
+  });
+  return response;
+};
+
+export const cancelCycleCountSession = async (id, params = {}) => {
+  const response = await apiClient("post", `${INVENTORY_BASE_URL}/cycle-counts/${id}/cancel`, {
+    params,
+  });
+  return response;
+};
+
 export const inventoryService = {
   getInventoryItems,
   getInventoryInwardQueue,
@@ -288,4 +303,6 @@ export const inventoryService = {
   recountCycleCountLine,
   acceptCycleCountVariance,
   postCycleCountSession,
+  updateCycleCountSessionLocation,
+  cancelCycleCountSession,
 };
