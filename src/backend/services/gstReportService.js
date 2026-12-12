@@ -42,7 +42,7 @@ function splitGst(total, companyState) {
  * Report (output GST collected vs input GST credit, net payable).
  */
 export class GstReportService {
-  async getGstInvoiceRegister({ from, to } = {}) {
+  async getGstInvoiceRegister({ from, to, customerId, productId } = {}) {
     const now = new Date();
     const defaultFrom = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
     const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
@@ -54,6 +54,8 @@ export class GstReportService {
     const fromStr = from || defaultFrom;
     const toStr = to || defaultTo;
     const filter = dateRange(fromStr, toStr);
+    const customer = customerId == null || String(customerId).trim() === '' ? null : Number(customerId);
+    const product = productId == null || String(productId).trim() === '' ? null : Number(productId);
 
     const company = await prisma.companySettings.findFirst();
     const ctx = defaultsFromCompanySettings(company);
@@ -62,6 +64,10 @@ export class GstReportService {
       where: {
         deleteStatus: false,
         status: { notIn: ['DRAFT', 'CANCELLED'] },
+        ...(Number.isInteger(customer) && customer > 0 ? { customerId: customer } : {}),
+        ...(Number.isInteger(product) && product > 0
+          ? { saleOrders: { some: { lens_id: product } } }
+          : {}),
         OR: [
           { billDate: filter },
           { AND: [{ billDate: null }, { createdAt: filter }] },

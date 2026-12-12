@@ -59,7 +59,7 @@ function money(n) {
   return Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export default function GstInvoiceRegisterReport({ fromDate, toDate, locked = false }) {
+export default function GstInvoiceRegisterReport({ fromDate, toDate, customerId, productId, locked = false }) {
   const { toast } = useToast();
   const [from, setFrom] = useState(locked ? (fromDate || "") : firstDayOfMonth());
   const [to, setTo] = useState(locked ? (toDate || "") : lastDayOfMonth());
@@ -69,7 +69,12 @@ export default function GstInvoiceRegisterReport({ fromDate, toDate, locked = fa
   const load = async (fromValue = from, toValue = to) => {
     setLoading(true);
     try {
-      const res = await getGstInvoiceRegister({ from: fromValue || undefined, to: toValue || undefined });
+      const res = await getGstInvoiceRegister({
+        from: fromValue || undefined,
+        to: toValue || undefined,
+        ...(customerId ? { customerId } : {}),
+        ...(productId ? { productId } : {}),
+      });
       setData(res.data);
     } catch {
       toast({ variant: "destructive", title: "Failed to load GST register" });
@@ -92,7 +97,7 @@ export default function GstInvoiceRegisterReport({ fromDate, toDate, locked = fa
     load(start, end);
     // Standalone register loads the current month once. Locked follows the dashboard range.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locked, fromDate, toDate]);
+  }, [locked, fromDate, toDate, customerId, productId]);
 
   const headers = data?.headers?.length ? data.headers : GST_REGISTER_HEADERS;
   const excelRows = (data?.rows || []).map((r) => gstRegisterRowToExcelArray(r));

@@ -21,6 +21,9 @@ export class FinancialReportController {
   async getCashBankBook(req, res, next) {
     try { res.json({ success: true, data: await service.getCashBankBook(req.query) }); } catch (e) { next(e); }
   }
+  async getCashBankAccountsAsOf(req, res, next) {
+    try { res.json({ success: true, data: await service.getCashBankAccountsAsOf(req.query) }); } catch (e) { next(e); }
+  }
   async getGroupSummary(req, res, next) {
     try { res.json({ success: true, data: await service.getGroupSummary(req.query) }); } catch (e) { next(e); }
   }

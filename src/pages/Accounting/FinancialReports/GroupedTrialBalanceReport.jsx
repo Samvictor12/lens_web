@@ -10,7 +10,7 @@ import { ReportExportButtons, downloadExcel } from "./reportExport";
 import { ReportDownloadButton, downloadReportPng } from "./reportPng";
 import TrialBalanceReport from "./TrialBalanceReport";
 
-export default function GroupedTrialBalanceReport({ defaultAsOf, compact = false }) {
+export default function GroupedTrialBalanceReport({ defaultAsOf, defaultFrom, defaultTo, compact = false }) {
   const { toast } = useToast();
   const [asOf, setAsOf] = useState(defaultAsOf || todayInputDate());
   const [data, setData] = useState(null);
@@ -19,10 +19,14 @@ export default function GroupedTrialBalanceReport({ defaultAsOf, compact = false
   const [expanded, setExpanded] = useState({});
   const bodyRef = useRef(null);
 
-  const load = async (asOfDate = asOf) => {
+  const load = async (asOfDate = asOf, fromDate = defaultFrom) => {
     setLoading(true);
     try {
-      const res = await getTrialBalanceGrouped({ asOf: asOfDate || undefined });
+      const res = await getTrialBalanceGrouped({
+        asOf: asOfDate || undefined,
+        from: fromDate || undefined,
+        to: asOfDate || undefined,
+      });
       setData(res.data);
     } catch {
       toast({ variant: "destructive", title: "Failed to load grouped trial balance" });
@@ -39,12 +43,12 @@ export default function GroupedTrialBalanceReport({ defaultAsOf, compact = false
 
   useEffect(() => {
     if (!compact) return;
-    const next = defaultAsOf || todayInputDate();
+    const next = defaultTo || defaultAsOf || todayInputDate();
     setAsOf(next);
     setFlatView(false);
-    load(next);
+    load(next, defaultFrom);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compact, defaultAsOf]);
+  }, [compact, defaultAsOf, defaultFrom, defaultTo]);
 
   const handleExcel = () => {
     if (!data) return;

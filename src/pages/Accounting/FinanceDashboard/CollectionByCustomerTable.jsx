@@ -49,15 +49,15 @@ export default function CollectionByCustomerTable({ rows, loading, asOf }) {
         {loading ? (
           <div className="h-56 flex items-center justify-center text-sm text-muted-foreground">Loading…</div>
         ) : (
-          <div className="overflow-x-auto max-h-72">
-            <table className="w-full text-sm">
-              <thead>
+          <div className="max-h-72 overflow-auto">
+            <table className="w-full text-sm border-separate border-spacing-0">
+              <thead className="sticky top-0 z-10">
                 <tr className="bg-muted text-xs">
-                  <th className="p-2 text-left">Customer</th>
-                  <th className="p-2 text-right">Credit days</th>
-                  <th className="p-2 text-right">Target</th>
-                  <th className="p-2 text-right">Actual</th>
-                  <th className="p-2 text-right">Balance to collect</th>
+                  <th className="p-2 text-left bg-muted">Customer</th>
+                  <th className="p-2 text-right bg-muted">Credit days</th>
+                  <th className="p-2 text-right bg-muted">Target</th>
+                  <th className="p-2 text-right bg-muted">Actual</th>
+                  <th className="p-2 text-right bg-muted">Balance to collect</th>
                 </tr>
               </thead>
               <tbody>
@@ -88,13 +88,13 @@ export default function CollectionByCustomerTable({ rows, loading, asOf }) {
                 )}
               </tbody>
               {list.length > 0 && (
-                <tfoot>
+                <tfoot className="sticky bottom-0 z-10">
                   <tr className="bg-muted font-semibold text-sm">
-                    <td className="p-2">Total</td>
-                    <td className="p-2" />
-                    <td className="p-2 text-right">{fmtMoney(totals.target)}</td>
-                    <td className="p-2 text-right">{fmtMoney(totals.actual)}</td>
-                    <td className="p-2 text-right">{fmtMoney(totals.balance)}</td>
+                    <td className="p-2 bg-muted">Total</td>
+                    <td className="p-2 bg-muted" />
+                    <td className="p-2 text-right bg-muted">{fmtMoney(totals.target)}</td>
+                    <td className="p-2 text-right bg-muted">{fmtMoney(totals.actual)}</td>
+                    <td className="p-2 text-right bg-muted">{fmtMoney(totals.balance)}</td>
                   </tr>
                 </tfoot>
               )}

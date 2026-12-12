@@ -10,6 +10,7 @@ import {
   Legend,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FinancialYearSelect } from "@/pages/dashboardDateRange";
 import { downloadReportPng, ReportDownloadButton } from "../FinancialReports/reportPng";
 
 function fmtMoney(n) {
@@ -28,19 +29,20 @@ export default function FyTrendChart({ fyTrend = [], financialYear, loading, asO
 
   return (
     <Card ref={ref} className="shadow-none h-full min-w-0 overflow-hidden rounded-2xl border-slate-200/80 bg-white">
-      <CardHeader className="pb-1 pt-3 px-4">
-        <CardTitle className="text-sm font-bold text-slate-900 flex items-center justify-between gap-2">
+      <CardHeader className="w-full items-center justify-between gap-2 pb-1 pt-3 px-4">
+        <CardTitle className="text-sm font-bold text-slate-900 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <span>
             Sales, gross profit, and net profit
             {financialYear?.label && (
               <span className="ml-2 text-xs font-normal text-slate-500">{financialYear.label}</span>
             )}
           </span>
-          <ReportDownloadButton
-            label="Download chart"
-            onClick={() => downloadReportPng(ref.current, { filename: "fy-profit", asOf })}
-          />
+          <FinancialYearSelect />
         </CardTitle>
+        <ReportDownloadButton
+          label="Download chart"
+          onClick={() => downloadReportPng(ref.current, { filename: "fy-profit", asOf })}
+        />
       </CardHeader>
       <CardContent className="px-2 pb-3">
         {loading ? (

@@ -59,4 +59,5 @@
 | KB-052 | Discount Management AMOUNT price and inactive lens price | PRD-4.30, req-048 |
 | KB-053 | Inventory transaction numbers by numeric suffix | PRD-4.9, SD-1.1, req-049 |
 | KB-054 | Financial-year opening and closing cutoff | PRD-4.31, DD-2.1, SD-1.1, FD-2.4, req-048 |
+| KB-055 | Financial dashboard section filters | PRD-4.32, DD-2.1, FD-2.4, req-049 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |

@@ -13,7 +13,9 @@ import {
   parseIsoDateOnly,
   localDayBounds,
   currentFinancialYear,
-  resolveInclusiveRange,
+  currentCalendarMonth,
+  resolveDashboardMonthRange,
+  resolveFinancialYear,
   priorEqualWindow,
   monthsOverlappingRange,
 } from '../utils/calendarDate.js';
@@ -181,13 +183,93 @@ function ledgerStatementTxnDateFilter(from, to) {
   };
 }
 
-async function sumEntriesByLedgerType(types, entryType, txnDateFilter) {
+function readOptionalId(value) {
+  if (value == null || String(value).trim() === '') return null;
+  const n = Number(String(value).trim());
+  if (!Number.isInteger(n) || n <= 0) throw new APIError('Invalid id', 400, 'VALIDATION_ERROR');
+  return n;
+}
+
+function idIn(ids) {
+  return { in: ids.length ? ids : [-1] };
+}
+
+/** Posted transactions for the customer and/or product. Null when both are blank. */
+async function commercialDocumentScope(customerId, productId) {
+  if (!customerId && !productId) return null;
+  const invoiceWhere = { deleteStatus: false };
+  if (customerId) invoiceWhere.customerId = customerId;
+  if (productId) invoiceWhere.saleOrders = { some: { lens_id: productId } };
+
+  const saleWhere = {};
+  if (customerId) saleWhere.customerId = customerId;
+  if (productId) saleWhere.lens_id = productId;
+
+  const voucherWhere = { delete_status: false, cancelledStatus: false };
+  if (customerId) voucherWhere.customerId = customerId;
+  if (productId) {
+    voucherWhere.items = { some: { invoice: { saleOrders: { some: { lens_id: productId } } } } };
+  }
+
+  const noteWhere = {};
+  if (customerId) noteWhere.customerId = customerId;
+  if (productId) noteWhere.invoice = { saleOrders: { some: { lens_id: productId } } };
+
+  const [invoices, saleOrders, vouchers, creditNotes, debitNotes] = await Promise.all([
+    prisma.invoice.findMany({ where: invoiceWhere, select: { id: true } }),
+    prisma.saleOrder.findMany({ where: saleWhere, select: { id: true } }),
+    prisma.customerPaymentVoucher.findMany({ where: voucherWhere, select: { id: true } }),
+    prisma.creditNote.findMany({ where: noteWhere, select: { id: true } }),
+    prisma.debitNote.findMany({ where: noteWhere, select: { id: true } }),
+  ]);
+  const ids = (rows) => (rows || []).map((row) => row.id);
+  return {
+    OR: [
+      { referenceType: 'INVOICE', referenceId: idIn(ids(invoices)) },
+      { referenceType: 'SALE_ORDER', referenceId: idIn(ids(saleOrders)) },
+      { referenceType: 'RECEIPT', referenceId: idIn(ids(vouchers)) },
+      { referenceType: 'CREDIT_NOTE', referenceId: idIn(ids(creditNotes)) },
+      { referenceType: 'DEBIT_NOTE', referenceId: idIn(ids(debitNotes)) },
+    ],
+  };
+}
+
+function postedTransaction(txnDateFilter, scope) {
+  if (!txnDateFilter && !scope) return undefined;
+  return {
+    ...(txnDateFilter && { transactionDate: txnDateFilter }),
+    isPosted: true,
+    ...(scope || {}),
+  };
+}
+
+function receiptWhere(from, to, customerId, productId) {
+  return {
+    delete_status: false,
+    cancelledStatus: false,
+    paymentDate: { gte: from, lte: to },
+    ...(customerId ? { customerId } : {}),
+    ...(productId
+      ? { items: { some: { invoice: { saleOrders: { some: { lens_id: productId } } } } } }
+      : {}),
+  };
+}
+
+function commercialInvoiceWhere(customerId, productId) {
+  return {
+    ...(customerId ? { customerId } : {}),
+    ...(productId ? { saleOrders: { some: { lens_id: productId } } } : {}),
+  };
+}
+
+async function sumEntriesByLedgerType(types, entryType, txnDateFilter, scope) {
+  const transaction = postedTransaction(txnDateFilter, scope);
   return prisma.transactionEntry.groupBy({
     by: ['ledgerId'],
     where: {
       entryType,
       ledger: { ledgerType: { in: types }, delete_status: false },
-      ...(txnDateFilter && { transaction: { transactionDate: txnDateFilter, isPosted: true } }),
+      ...(transaction && { transaction }),
     },
     _sum: { amount: true },
   });
@@ -197,7 +279,10 @@ export class FinancialReportService {
 
   // ── P&L ─────────────────────────────────────────────────────
 
-  async getProfitLoss({ from, to } = {}) {
+  async getProfitLoss({ from, to, customerId, productId } = {}) {
+    const customer = readOptionalId(customerId);
+    const product = readOptionalId(productId);
+    const scope = await commercialDocumentScope(customer, product);
     const fromBlank = from == null || String(from).trim() === '';
     const toBlank = to == null || String(to).trim() === '';
     let rangeFrom = from;
@@ -236,18 +321,19 @@ export class FinancialReportService {
     const gstOutputLedger = await prisma.ledger.findFirst({ where: { ledgerCode: 'AC-2003' } });
 
     // Aggregate: INCOME ledgers = CREDIT entries
-    const incomeCredits = await sumEntriesByLedgerType(['INCOME'], 'CREDIT', filter);
-    const incomeDebits  = await sumEntriesByLedgerType(['INCOME'], 'DEBIT',  filter);
+    const incomeCredits = await sumEntriesByLedgerType(['INCOME'], 'CREDIT', filter, scope);
+    const incomeDebits  = await sumEntriesByLedgerType(['INCOME'], 'DEBIT',  filter, scope);
     // Aggregate: EXPENSE ledgers = DEBIT entries
-    const expenseDebits  = await sumEntriesByLedgerType(['EXPENSE'], 'DEBIT',  filter);
-    const expenseCredits = await sumEntriesByLedgerType(['EXPENSE'], 'CREDIT', filter);
+    const expenseDebits  = await sumEntriesByLedgerType(['EXPENSE'], 'DEBIT',  filter, scope);
+    const expenseCredits = await sumEntriesByLedgerType(['EXPENSE'], 'CREDIT', filter, scope);
+    const gstTxn = postedTransaction(filter, scope);
     // GST ledger entries
     const gstOutputCredits = gstOutputLedger ? await prisma.transactionEntry.aggregate({
-      where: { ledgerId: gstOutputLedger.id, entryType: 'CREDIT', ...(filter && { transaction: { transactionDate: filter, isPosted: true } }) },
+      where: { ledgerId: gstOutputLedger.id, entryType: 'CREDIT', ...(gstTxn && { transaction: gstTxn }) },
       _sum: { amount: true },
     }) : { _sum: { amount: 0 } };
     const gstInputDebits = gstInputLedger ? await prisma.transactionEntry.aggregate({
-      where: { ledgerId: gstInputLedger.id, entryType: 'DEBIT', ...(filter && { transaction: { transactionDate: filter, isPosted: true } }) },
+      where: { ledgerId: gstInputLedger.id, entryType: 'DEBIT', ...(gstTxn && { transaction: gstTxn }) },
       _sum: { amount: true },
     }) : { _sum: { amount: 0 } };
 
@@ -308,11 +394,12 @@ export class FinancialReportService {
 
   // ── Ledger Statement ─────────────────────────────────────────
 
-  async getLedgerStatement({ ledgerId, from, to, asOf }) {
+  async getLedgerStatement({ ledgerId, from, to, asOf, customerId, productId }) {
     if (!ledgerId) throw new APIError('ledgerId is required', 400, 'VALIDATION_ERROR');
     const lid = parseInt(ledgerId);
     const ledger = await prisma.ledger.findFirst({ where: { id: lid, delete_status: false } });
     if (!ledger) throw new APIError('Ledger not found', 404, 'NOT_FOUND');
+    const scope = await commercialDocumentScope(readOptionalId(customerId), readOptionalId(productId));
 
     const end = to || asOf || undefined;
     const { fromStart, txnDate } = ledgerStatementTxnDateFilter(from, end);
@@ -320,19 +407,22 @@ export class FinancialReportService {
 
     await ensureLedgerYearBalances(prisma);
     let yearOpening = parseFloat(ledger.openingBalance) || 0;
-    if (fromStart) yearOpening = await storedYearOpening(prisma, ledger, fromStart);
+    if (scope) yearOpening = 0;
+    else if (fromStart) yearOpening = await storedYearOpening(prisma, ledger, fromStart);
 
     const priorEntries = fromStart
       ? await prisma.transactionEntry.findMany({
           where: {
             ledgerId: lid,
-            transaction: {
-              isPosted: true,
-              transactionDate: {
-                gte: fyRangeKeys(fyOfDayKey(localDayKey(fromStart))).start,
-                lt: fromStart,
-              },
-            },
+            transaction: scope
+              ? { isPosted: true, transactionDate: { lt: fromStart }, ...scope }
+              : {
+                  isPosted: true,
+                  transactionDate: {
+                    gte: fyRangeKeys(fyOfDayKey(localDayKey(fromStart))).start,
+                    lt: fromStart,
+                  },
+                },
           },
           select: {
             entryType: true,
@@ -343,10 +433,11 @@ export class FinancialReportService {
         })
       : [];
 
+    const periodTxn = postedTransaction(txnDate, scope);
     const entries = await prisma.transactionEntry.findMany({
       where: {
         ledgerId: lid,
-        ...(txnDate && { transaction: { transactionDate: txnDate, isPosted: true } }),
+        ...(periodTxn && { transaction: periodTxn }),
       },
       include: {
         transaction: {
@@ -513,9 +604,10 @@ export class FinancialReportService {
 
   // ── Trial Balance ────────────────────────────────────────────
 
-  async getTrialBalance({ asOf }) {
-    const asOfDate = asOf
-      ? (parseIsoDateOnly(asOf) || parseInvoiceCalendarDate(asOf) || new Date())
+  async getTrialBalance({ asOf, to } = {}) {
+    const end = to || asOf;
+    const asOfDate = end
+      ? (parseIsoDateOnly(end) || parseInvoiceCalendarDate(end) || new Date())
       : new Date();
     await ensureLedgerYearBalances(prisma);
 
@@ -556,7 +648,7 @@ export class FinancialReportService {
     }
 
     return {
-      asOf: asOf || toIsoDate(asOfDate),
+      asOf: end || toIsoDate(asOfDate),
       isBalanced: Math.abs(totalDr - totalCr) < 0.01,
       totalDebit: roundMoney(totalDr).toFixed(2),
       totalCredit: roundMoney(totalCr).toFixed(2),
@@ -617,11 +709,12 @@ export class FinancialReportService {
 
   // ── Balance Sheet (grouped) ──────────────────────────────────
 
-  async getBalanceSheet({ asOf }) {
-    const asOfDate = asOf
-      ? (parseIsoDateOnly(asOf) || parseInvoiceCalendarDate(asOf) || new Date())
+  async getBalanceSheet({ asOf, to } = {}) {
+    const end = to || asOf;
+    const asOfDate = end
+      ? (parseIsoDateOnly(end) || parseInvoiceCalendarDate(end) || new Date())
       : new Date();
-    const asOfIso = asOf || toIsoDate(asOfDate);
+    const asOfIso = end || toIsoDate(asOfDate);
     await ensureLedgerYearBalances(prisma);
     const balanceLedgers = await prisma.ledger.findMany({
       where: { delete_status: false },
@@ -768,21 +861,52 @@ export class FinancialReportService {
 
   // ── Finance Dashboard ────────────────────────────────────────
 
-  /** Cash and bank ledgers as of `asOfEnd`, using the financial-year cutoff. */
-  async _cashBankTotalAsOf(asOfEnd) {
+  /**
+   * Each cash and bank ledger at `asOfEnd`.
+   * Balance comes from `_cutoffForLedgers` (the same map `_cashBankTotalAsOf` sums).
+   */
+  async _cashBankAccountsAsOf(asOfEnd) {
     const ledgers = await ledgerService.getCashBankLedgers();
     const rows = (ledgers || []).filter((ledger) => ledger.id != null);
-    if (!rows.length) return 0;
+    if (!rows.length) return [];
     const balances = await this._cutoffForLedgers(rows, asOfEnd);
-    return roundMoney(rows.reduce((sum, ledger) => sum + (balances.get(ledger.id) || 0), 0));
+    return rows.map((ledger) => ({
+      id: ledger.id,
+      ledgerCode: ledger.ledgerCode,
+      ledgerName: ledger.ledgerName,
+      bankDetails: ledger.bankDetails ?? null,
+      balance: roundMoney(balances.get(ledger.id) || 0),
+    }));
+  }
+
+  /** Cash and bank total as of `asOfEnd`, the sum of `_cashBankAccountsAsOf`. */
+  async _cashBankTotalAsOf(asOfEnd) {
+    const rows = await this._cashBankAccountsAsOf(asOfEnd);
+    return roundMoney(rows.reduce((sum, row) => sum + row.balance, 0));
+  }
+
+  /**
+   * Opened cash & bank book for dashboard `to` (or `asOf`).
+   * Each row uses the range-end cutoff, so the rows sum to `cashBankAsOfTo`.
+   */
+  async getCashBankAccountsAsOf({ to, asOf } = {}) {
+    const raw = to ?? asOf;
+    const parsed = raw instanceof Date && !Number.isNaN(raw.getTime())
+      ? raw
+      : (parseIsoDateOnly(raw) || parseInvoiceCalendarDate(raw) || new Date());
+    const asOfEnd = localDayBounds(parsed).end;
+    const accounts = await this._cashBankAccountsAsOf(asOfEnd);
+    const total = roundMoney(accounts.reduce((sum, row) => sum + row.balance, 0));
+    return { asOf: toIsoDate(parsed), total, accounts };
   }
 
   /** Customer bills dated on or before `asOfEnd`, minus receipts posted on or before that day. */
-  async _receivableOutstandingAsOf(asOfEnd) {
+  async _receivableOutstandingAsOf(asOfEnd, { customerId = null, productId = null } = {}) {
     const invoices = await prisma.invoice.findMany({
       where: {
         deleteStatus: false,
         status: { in: ['ISSUED', 'PARTIALLY_PAID', 'PAID'] },
+        ...commercialInvoiceWhere(customerId, productId),
         OR: [
           { billDate: { lte: asOfEnd } },
           { billDate: null, createdAt: { lte: asOfEnd } },
@@ -861,29 +985,44 @@ export class FinancialReportService {
     return invoiceOutstanding + expenseOutstanding;
   }
 
-  async getDashboard({ from, to } = {}) {
-    const range = resolveInclusiveRange({ from, to });
+  async getDashboard({ from, to, fy, customerId, productId } = {}) {
+    const range = resolveDashboardMonthRange({ from, to });
     if (range.error) throw new APIError(range.error, 400, 'VALIDATION_ERROR');
-    const asOfDate = range.toDate;
-    const asOfStr = range.to;
+    const year = resolveFinancialYear(fy);
+    if (year.error) throw new APIError(year.error, 400, 'VALIDATION_ERROR');
+    const customer = readOptionalId(customerId);
+    const product = readOptionalId(productId);
+    const scopeArgs = {
+      ...(customer ? { customerId: customer } : {}),
+      ...(product ? { productId: product } : {}),
+    };
+    const now = new Date();
+    const todayEnd = localDayBounds(now).end;
+    const calendarMonth = currentCalendarMonth(now);
+    const receiptFrom = localDayBounds(calendarMonth.start).start;
+    const receiptTo = localDayBounds(calendarMonth.end).end;
     const periodStart = localDayBounds(range.fromDate).start;
     const asOfEnd = localDayBounds(range.toDate).end;
     const priorWindow = priorEqualWindow(range.fromDate, range.toDate);
-    const fy = range.financialYear;
+    const fyPrior = priorEqualWindow(year.start, year.end);
+    const pnlWindow = (fromDate, toDate) => ({ from: fromDate, to: toDate, ...scopeArgs });
 
     const [
       daySalesAgg,
       dayPurchasesAgg,
       dayExpensesAgg,
       dayCollectionAgg,
-      dayPnl,
+      rangePnl,
+      fyPnl,
       receivableOutstanding,
       payablesPending,
       cashBankTotal,
+      cashBankAsOfTo,
       inventoryDash,
       fyTrendMonths,
       priorCollectionAgg,
-      priorPnl,
+      rangePriorPnl,
+      fyPriorPnl,
     ] = await Promise.all([
       prisma.invoice.aggregate({
         where: {
@@ -910,48 +1049,45 @@ export class FinancialReportService {
         _sum: { amount: true },
       }),
       prisma.customerPaymentVoucher.aggregate({
-        where: {
-          delete_status: false,
-          cancelledStatus: false,
-          paymentDate: { gte: periodStart, lte: asOfEnd },
-        },
+        where: receiptWhere(periodStart, asOfEnd, customer, product),
         _sum: { totalAmount: true },
       }),
-      this.getProfitLoss({ from: range.from, to: asOfStr }),
-      this._receivableOutstandingAsOf(asOfEnd),
-      this._payablesPendingAsOf(asOfEnd),
+      this.getProfitLoss(pnlWindow(range.from, range.to)),
+      this.getProfitLoss(pnlWindow(year.from, year.to)),
+      this._receivableOutstandingAsOf(todayEnd, scopeArgs),
+      this._payablesPendingAsOf(todayEnd),
+      this._cashBankTotalAsOf(todayEnd),
       this._cashBankTotalAsOf(asOfEnd),
       inventoryService.getInventoryDashboardEnhanced({}),
-      Promise.resolve(monthsOverlappingRange(range.fromDate, range.toDate)),
+      Promise.resolve(monthsOverlappingRange(year.start, year.end)),
       prisma.customerPaymentVoucher.aggregate({
-        where: {
-          delete_status: false,
-          cancelledStatus: false,
-          paymentDate: { gte: priorWindow.start, lte: priorWindow.end },
-        },
+        where: receiptWhere(priorWindow.start, priorWindow.end, customer, product),
         _sum: { totalAmount: true },
       }),
-      this.getProfitLoss({ from: priorWindow.from, to: priorWindow.to }),
+      this.getProfitLoss(pnlWindow(priorWindow.from, priorWindow.to)),
+      this.getProfitLoss(pnlWindow(fyPrior.from, fyPrior.to)),
     ]);
 
-    const currentMonth = readPnlMonth(dayPnl);
-    const priorMonth = readPnlMonth(priorPnl);
+    const fyMonth = readPnlMonth(fyPnl);
+    const fyPriorMonth = readPnlMonth(fyPriorPnl);
+    const rangeMonth = readPnlMonth(rangePnl);
+    const rangePriorMonth = readPnlMonth(rangePriorPnl);
     const monthCards = {
-      sales: { amount: currentMonth.sales, priorAmount: priorMonth.sales },
-      costOfGoods: { amount: currentMonth.costOfGoods, priorAmount: priorMonth.costOfGoods },
+      sales: { amount: fyMonth.sales, priorAmount: fyPriorMonth.sales },
+      costOfGoods: { amount: rangeMonth.costOfGoods, priorAmount: rangePriorMonth.costOfGoods },
       grossProfit: {
-        amount: currentMonth.grossProfit,
-        priorAmount: priorMonth.grossProfit,
-        marginPct: currentMonth.grossMarginPct,
+        amount: fyMonth.grossProfit,
+        priorAmount: fyPriorMonth.grossProfit,
+        marginPct: fyMonth.grossMarginPct,
       },
       operatingExpenses: {
-        amount: currentMonth.operatingExpenses,
-        priorAmount: priorMonth.operatingExpenses,
+        amount: rangeMonth.operatingExpenses,
+        priorAmount: rangePriorMonth.operatingExpenses,
       },
       netProfit: {
-        amount: currentMonth.netProfit,
-        priorAmount: priorMonth.netProfit,
-        marginPct: currentMonth.netMarginPct,
+        amount: fyMonth.netProfit,
+        priorAmount: fyPriorMonth.netProfit,
+        marginPct: fyMonth.netMarginPct,
       },
       collection: {
         amount: round2(dayCollectionAgg._sum?.totalAmount),
@@ -960,25 +1096,26 @@ export class FinancialReportService {
     };
 
     const [receivablesRisk, expenseBreakup, profitLossSnapshot, fyTrend, collectionByCustomer] = await Promise.all([
-      this._getReceivablesRisk(asOfDate),
-      this._getExpenseBreakup(range.from, asOfStr),
-      this._getProfitLossSnapshot(range.from, asOfStr, inventoryDash),
+      this._getReceivablesRisk(now, scopeArgs),
+      this._getExpenseBreakup(range.from, range.to),
+      this._getProfitLossSnapshot(range.from, range.to, inventoryDash),
       this._getFyTrend(fyTrendMonths),
-      this._getCollectionByCustomer(range.fromDate, asOfDate),
+      this._getCollectionByCustomer(now, { receiptFrom, receiptTo, ...scopeArgs }),
     ]);
 
     return {
-      asOf: asOfStr,
+      asOf: range.to,
       from: range.from,
       to: range.to,
-      financialYear: { label: fy.label, start: fy.from, end: fy.to },
+      financialYear: { label: year.label, start: year.from, end: year.to },
+      cashBankAsOfTo: round2(cashBankAsOfTo),
       today: {
         todaySales: round2(daySalesAgg._sum?.totalAmount),
         todayCollection: round2(dayCollectionAgg._sum?.totalAmount),
         todayPurchases: round2(dayPurchasesAgg._sum?.totalAmount),
         todayExpenses: round2(dayExpensesAgg._sum?.amount),
-        grossProfit: round2(dayPnl.grossProfit),
-        netProfit: round2(dayPnl.netProfit),
+        grossProfit: round2(rangePnl.grossProfit),
+        netProfit: round2(rangePnl.netProfit),
       },
       position: {
         cashBankTotal: round2(cashBankTotal),
@@ -997,19 +1134,27 @@ export class FinancialReportService {
   }
 
   /**
-   * Per-customer Balance (unpaid whose credit-days date, or stored dueDate,
-   * is on or before the range end) and Actual (receipts from `fromDate`
-   * through that end). Target = Balance + Actual.
+   * Balance = unpaid ISSUED and PARTIALLY_PAID that pass isInvoiceCollectible
+   * as of `capDate` (including earlier months). Actual = non-cancelled receipts.
+   * One date: receipts run from the 1st of that month through that day.
+   * `options.receiptFrom` / `receiptTo` override the receipt window (the dashboard
+   * passes the full current calendar month). Target = Balance + Actual.
    */
-  async _getCollectionByCustomer(fromDate, toDate) {
-    const from = localDayBounds(fromDate).start;
-    const asOfEnd = localDayBounds(toDate).end;
+  async _getCollectionByCustomer(capDate, options = {}) {
+    const cap = capDate instanceof Date && !Number.isNaN(capDate.getTime()) ? capDate : new Date();
+    const asOfEnd = localDayBounds(cap).end;
+    const monthStart = new Date(cap.getFullYear(), cap.getMonth(), 1, 0, 0, 0, 0);
+    const receiptFrom = options.receiptFrom instanceof Date ? options.receiptFrom : monthStart;
+    const receiptTo = options.receiptTo instanceof Date ? options.receiptTo : asOfEnd;
+    const customerId = options.customerId || null;
+    const productId = options.productId || null;
 
     const [targetInvoices, paymentVouchers] = await Promise.all([
       prisma.invoice.findMany({
         where: {
           deleteStatus: false,
           status: { in: ['ISSUED', 'PARTIALLY_PAID'] },
+          ...commercialInvoiceWhere(customerId, productId),
           OR: [
             { billDate: { lte: asOfEnd } },
             { createdAt: { lte: asOfEnd } },
@@ -1026,11 +1171,7 @@ export class FinancialReportService {
         },
       }),
       prisma.customerPaymentVoucher.findMany({
-        where: {
-          delete_status: false,
-          cancelledStatus: false,
-          paymentDate: { gte: from, lte: asOfEnd },
-        },
+        where: receiptWhere(receiptFrom, receiptTo, customerId, productId),
         select: {
           customerId: true,
           totalAmount: true,
@@ -1043,7 +1184,7 @@ export class FinancialReportService {
     return aggregateCollectionByCustomer(collectibleInvoices, paymentVouchers);
   }
 
-  async _getReceivablesRisk(asOfDate) {
+  async _getReceivablesRisk(asOfDate, { customerId = null, productId = null } = {}) {
     const cutoff = new Date(asOfDate);
     cutoff.setHours(0, 0, 0, 0);
     cutoff.setDate(cutoff.getDate() - 90);
@@ -1053,6 +1194,7 @@ export class FinancialReportService {
         deleteStatus: false,
         status: { in: ['ISSUED', 'PARTIALLY_PAID'] },
         dueDate: { lt: cutoff },
+        ...commercialInvoiceWhere(customerId, productId),
       },
       select: {
         id: true,
@@ -1087,29 +1229,59 @@ export class FinancialReportService {
   }
 
   async _getExpenseBreakup(monthFrom, asOfStr) {
-    const pnl = await this.getProfitLoss({ from: monthFrom, to: asOfStr });
-    const rows = [
-      ...(pnl.costOfGoodsSold?.breakdown || []).map((r) => ({
-        ledgerCode: r.ledgerCode,
-        ledgerName: r.ledgerName,
-        amount: round2(r.amount),
-        category: 'direct',
-      })),
-      ...(pnl.operatingExpenses?.breakdown || []).map((r) => ({
-        ledgerCode: r.ledgerCode,
-        ledgerName: r.ledgerName,
-        amount: round2(r.amount),
-        category: 'indirect',
-      })),
-    ]
-      .filter((r) => r.amount > 0)
-      .sort((a, b) => b.amount - a.amount);
+    const categories = await prisma.expenseCategory.findMany({
+      where: { delete_status: false },
+      select: {
+        id: true,
+        name: true,
+        ledger_id: true,
+        ledger: { select: { id: true, ledgerCode: true, ledgerName: true } },
+      },
+      orderBy: { name: 'asc' },
+    });
+    const ledgerIds = [...new Set((categories || []).map((row) => row.ledger_id).filter((id) => id != null))];
+    const txnDate = dateRange(monthFrom, asOfStr);
+    const [debits, credits] = ledgerIds.length
+      ? await Promise.all([
+          prisma.transactionEntry.groupBy({
+            by: ['ledgerId'],
+            where: {
+              ledgerId: { in: ledgerIds },
+              entryType: 'DEBIT',
+              ...(txnDate && { transaction: { transactionDate: txnDate, isPosted: true } }),
+            },
+            _sum: { amount: true },
+          }),
+          prisma.transactionEntry.groupBy({
+            by: ['ledgerId'],
+            where: {
+              ledgerId: { in: ledgerIds },
+              entryType: 'CREDIT',
+              ...(txnDate && { transaction: { transactionDate: txnDate, isPosted: true } }),
+            },
+            _sum: { amount: true },
+          }),
+        ])
+      : [[], []];
+    const amountByLedger = new Map();
+    for (const row of debits || []) amountByLedger.set(row.ledgerId, coerceNumber(row._sum?.amount));
+    for (const row of credits || []) {
+      amountByLedger.set(row.ledgerId, (amountByLedger.get(row.ledgerId) || 0) - coerceNumber(row._sum?.amount));
+    }
+    const items = (categories || []).map((row) => ({
+      categoryId: row.id,
+      categoryName: row.name,
+      ledgerId: row.ledger_id ?? null,
+      ledgerCode: row.ledger?.ledgerCode || null,
+      ledgerName: row.ledger?.ledgerName || null,
+      amount: round2(row.ledger_id != null ? amountByLedger.get(row.ledger_id) || 0 : 0),
+    }));
 
     return {
       from: monthFrom,
       to: asOfStr,
-      total: round2(rows.reduce((s, r) => s + r.amount, 0)),
-      items: rows,
+      total: round2(items.reduce((sum, row) => sum + row.amount, 0)),
+      items,
     };
   }
 
@@ -1159,8 +1331,8 @@ export class FinancialReportService {
 
   // ── Trial Balance (grouped) ──────────────────────────────────
 
-  async getTrialBalanceGrouped({ asOf }) {
-    const flat = await this.getTrialBalance({ asOf });
+  async getTrialBalanceGrouped({ asOf, from, to } = {}) {
+    const flat = await this.getTrialBalance({ asOf: to || asOf, from, to });
     const ledgerCodes = flat.ledgers.map((l) => l.ledgerCode);
 
     const dbLedgers = await prisma.ledger.findMany({

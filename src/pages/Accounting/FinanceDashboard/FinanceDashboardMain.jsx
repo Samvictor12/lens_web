@@ -10,12 +10,19 @@ import ExpenseBreakupChart from "./ExpenseBreakupChart";
 import CollectionByCustomerTable from "./CollectionByCustomerTable";
 import FinanceDashboardReportsTabs from "./FinanceDashboardReportsTabs";
 import { downloadReportPng, ReportDownloadButton } from "../FinancialReports/reportPng";
-import { appliedDashboardRange, DashboardRangeControls } from "@/pages/dashboardDateRange";
+import {
+  appliedDashboardRange,
+  appliedFinancialYear,
+  DashboardRangeControls,
+} from "@/pages/dashboardDateRange";
 
 export default function FinanceDashboardMain({ headerSwitch = null }) {
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
-  const range = appliedDashboardRange(searchParams);
+  const range = appliedDashboardRange(searchParams, new Date(), "financial");
+  const financialYear = appliedFinancialYear(searchParams);
+  const customerId = searchParams.get("customerId") || "";
+  const productId = searchParams.get("productId") || "";
   const initialTab = searchParams.get("tab") === "cash-bank" ? "cash-bank" : "daybook";
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -27,27 +34,24 @@ export default function FinanceDashboardMain({ headerSwitch = null }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getDashboard({ from: range.from, to: range.to });
+      const res = await getDashboard({
+        from: range.from,
+        to: range.to,
+        fy: financialYear.startYear,
+        ...(customerId ? { customerId } : {}),
+        ...(productId ? { productId } : {}),
+      });
       if (res.success) setDashboard(unwrapDashboardPayload(res));
     } catch {
       toast({ variant: "destructive", title: "Failed to load finance dashboard" });
     } finally {
       setLoading(false);
     }
-  }, [range.from, range.to, toast]);
+  }, [range.from, range.to, financialYear.startYear, customerId, productId, toast]);
 
   useEffect(() => {
     load();
   }, [load]);
-
-  useEffect(() => {
-    if (searchParams.get("tab") === "cash-bank") {
-      setReportsTab("cash-bank");
-      requestAnimationFrame(() => {
-        document.getElementById("cash-bank")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    }
-  }, [searchParams]);
 
   const scrollToCashBank = () => {
     setReportsTab("cash-bank");
@@ -73,12 +77,13 @@ export default function FinanceDashboardMain({ headerSwitch = null }) {
             <p className="mt-0.5 text-xs text-slate-500">
               Accounting overview — KPIs, trends, receivables risk, and embedded reports
               <span className="ml-1">· {range.from} to {range.to}</span>
+              <span className="ml-1">· {financialYear.label}</span>
             </p>
           </div>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           {headerSwitch}
-          <DashboardRangeControls onRefresh={load} refreshing={loading} />
+          <DashboardRangeControls pane="financial" onRefresh={load} refreshing={loading} />
         </div>
       </div>
 
@@ -96,7 +101,7 @@ export default function FinanceDashboardMain({ headerSwitch = null }) {
       <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
         <FyTrendChart
           fyTrend={dashboard?.fyTrend}
-          financialYear={{ label: `${range.from} to ${range.to}`, start: range.from, end: range.to }}
+          financialYear={{ label: financialYear.label, start: financialYear.from, end: financialYear.to }}
           loading={loading}
           asOf={asOfLabel}
         />
@@ -131,7 +136,9 @@ export default function FinanceDashboardMain({ headerSwitch = null }) {
       <FinanceDashboardReportsTabs
         from={range.from}
         to={range.to}
-        cashBankTotal={dashboard?.position?.cashBankTotal}
+        cashBankTotal={dashboard?.cashBankAsOfTo}
+        customerId={customerId}
+        productId={productId}
         tab={reportsTab}
         onTabChange={setReportsTab}
       />

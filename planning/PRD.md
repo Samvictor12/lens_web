@@ -7,7 +7,7 @@ requirements:
   - {id: PRD-4.3, title: "Customer 360 view", status: shipped, module: accounting, line: 77, end: 87, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.3]}
   - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 88, end: 102, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
   - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 103, end: 115, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
-  - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 116, end: 129, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
+  - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 129, end: 142, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
   - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 164, end: 171, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
   - {id: PRD-4.8, title: "Inventory Audit and dashboard overhaul", status: shipped, module: inventory, line: 172, end: 184, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
   - {id: PRD-4.9, title: "Inventory unit-cost transaction ledger", status: shipped, module: inventory, line: 141, end: 152, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
@@ -16,8 +16,8 @@ requirements:
   - {id: PRD-4.12, title: "Inventory dashboard KPI and chart corrections", status: shipped, module: inventory, line: 185, end: 195, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
   - {id: PRD-4.13, title: "Inventory dashboard layout and navigation polish", status: shipped, module: inventory, line: 196, end: 205, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
   - {id: PRD-4.14, title: "Inventory tray transfer and cycle-count audit", status: shipped, module: inventory, line: 206, end: 213, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.15, title: "Finance dashboard collection report and statutory reports", status: shipped, module: accounting, line: 214, end: 225, tsd: [TSD-1.1], dd: [DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.4]}
-  - {id: PRD-4.16, title: "Billing KPI draft count, invoice status filter, collection target list", status: shipped, module: accounting, line: 226, end: 236, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [], fd: [FD-2.1]}
+  - {id: PRD-4.15, title: "Finance dashboard collection report and statutory reports", status: shipped, module: accounting, line: 228, end: 239, tsd: [TSD-1.1], dd: [DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.4]}
+  - {id: PRD-4.16, title: "Billing KPI draft count, invoice status filter, collection target list", status: shipped, module: accounting, line: 240, end: 250, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [], fd: [FD-2.1]}
   - {id: PRD-5.1, title: "Authentication session continuity", status: shipped, module: admin, line: 237, end: 241, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: []}
   - {id: PRD-4.17, title: "Customer and vendor ledger report export", status: shipped, module: accounting, line: 243, end: 254, tsd: [], dd: [DD-2.1], sd: [SD-1.1], fd: [], note: "req-032"}
   - {id: PRD-4.18, title: "Out stock product filter", status: shipped, module: inventory, line: 256, end: 269, tsd: [], dd: [], sd: [], fd: [FD-2.5], note: "req-033"}
@@ -26,14 +26,15 @@ requirements:
   - {id: PRD-4.21, title: "Main dashboard reference layout", status: shipped, module: sales, line: 328, end: 348, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-038"}
   - {id: PRD-4.22, title: "Dashboard operation and financial tabs", status: shipped, module: sales, line: 351, end: 370, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-039"}
   - {id: PRD-4.23, title: "Dashboard header and tab row", status: shipped, module: sales, line: 374, end: 395, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-040"}
-  - {id: PRD-4.24, title: "Financial dashboard clarity and report downloads", status: shipped, module: accounting, line: 398, end: 444, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-041"}
-  - {id: PRD-4.25, title: "Financial dashboard statements and books", status: shipped, module: accounting, line: 447, end: 468, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-042"}
-  - {id: PRD-4.26, title: "Shared dashboard financial-year range", status: shipped, module: sales, line: 471, end: 487, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-043"}
+  - {id: PRD-4.24, title: "Financial dashboard clarity and report downloads", status: shipped, module: accounting, line: 406, end: 453, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-041"}
+  - {id: PRD-4.25, title: "Financial dashboard statements and books", status: shipped, module: accounting, line: 454, end: 476, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-042"}
+  - {id: PRD-4.26, title: "Shared dashboard financial-year range", status: shipped, module: sales, line: 477, end: 494, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-043"}
   - {id: PRD-4.27, title: "Sale order calculate price gates and edit lock", status: shipped, module: sales, line: 491, end: 507, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-044"}
   - {id: PRD-4.28, title: "Sale order offer price without fitting", status: shipped, module: sales, line: 509, end: 523, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-045"}
   - {id: PRD-4.29, title: "Sale order fitting required for Calculate price", status: shipped, module: sales, line: 525, end: 541, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-046"}
   - {id: PRD-4.30, title: "Customer price mapping percent and rupee", status: shipped, module: sales, line: 544, end: 561, tsd: [], dd: [], sd: [SD-1.1], fd: [], note: "req-047"}
-  - {id: PRD-4.31, title: "Financial-year opening and closing cutoff", status: shipped, module: accounting, line: 563, end: 579, tsd: [TSD-1.1], dd: [DD-2.1, DD-2.2], sd: [SD-1.1], fd: [FD-2.1, FD-2.3, FD-2.4, FD-2.6], note: "req-048"}
+  - {id: PRD-4.31, title: "Financial-year opening and closing cutoff", status: shipped, module: accounting, line: 564, end: 581, tsd: [TSD-1.1], dd: [DD-2.1, DD-2.2], sd: [SD-1.1], fd: [FD-2.1, FD-2.3, FD-2.4, FD-2.6], note: "req-048"}
+  - {id: PRD-4.32, title: "Financial dashboard month, year, and customer filters", status: shipped, module: accounting, line: 582, end: 607, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-049"}
 ---
 
 # Project Requirements Document
@@ -577,6 +578,32 @@ Profit and loss stays the sum of entries in the selected dates. With no dates, i
 - A range across more than one financial year does not add stored closings for the years in the middle.
 - Trial balance, balance sheet, cash and bank, dated summary balances, and bank reconciliation use the same cutoff.
 - An opening stored on the ledger and also posted as `OPENING_BALANCE` is counted once.
+
+## PRD-4.32 Financial dashboard month, year, and customer filters
+
+**Status:** shipped (`req-049`, 2026-12-12; `req-050`, 2026-12-13). Extends PRD-4.6, PRD-4.15, PRD-4.16, PRD-4.24, PRD-4.25, and PRD-4.26.
+
+The Financial Dashboard header has one Date field with a fixed width. In that field the user picks a start date and an end date. With no dates chosen it selects the current calendar month, first day through last day, in both the closed field and the start and end pickers, and that default is not written into the query. Customer and Product keep a fixed width. Opening the dashboard selects Day book. The Operations Dashboard still opens on the current financial year and keeps From and To. A range the user sets is kept when switching tabs.
+
+The financial-year dropdown sits in the header of the second-row chart, Sales, gross profit, and net profit. It is not on the first-row cards and not on the page header. Opening the dashboard, changing Date, Customer, or Product, and Refresh stay at the top. The page scrolls to cash and bank only when that card is clicked. It opens on the current Indian financial year and drives those three cards and the monthly profit chart. Cost of goods, Operating expenses, and Collection follow the Date month. The position cards and Receivables >90 days stay as of today. Payables pending filters vendor `invoiceDate` with an upper bound only, because that column is required.
+
+Collection — Target vs Actual stays on the current calendar month. The column header and the total footer stay fixed while the customer rows scroll. Target uses the billing credit-day splits as of today, including earlier months: 30 or less includes 30, 60, and 90+; 31–60 includes 60 and 90+; above 60 includes 90+ only. Target is that balance plus receipts in the current month.
+
+Expense breakup follows the date range. It lists expense categories. Expanding a category shows the ledger marked on that category and that ledger’s amount in the range.
+
+Profit and loss, the balance sheet, the trial balance, the ledger, and GST follow the date range. Day book and the cash and bank book use the range end date. Each cash and bank row uses that same cutoff and the rows sum to the book tile. The Cash and bank position card stays as of today.
+
+Customer and Product sit on the filter row. Blank means all. They narrow the six first-row cards, Receivables >90 days, Collection still to collect, Receivable outstanding, Collection — Target vs Actual, the ledger, and GST. They do not change Cash and bank, Payables pending, Inventory value, the expense breakup, profit and loss, the balance sheet, the trial balance, the day book, or the Operations summary.
+
+### Acceptance
+
+- Financial Dashboard with no dates is the current calendar month. Operations Dashboard with no dates is the current financial year. A chosen range survives a tab switch.
+- The header Date field is one month control. The year dropdown sits with Sales, Gross profit, and Net profit and changes only those cards and the profit chart.
+- Position cards and Receivables >90 days stay as of today.
+- The collection table is the current month, with a fixed header and total, and target from credit days plus this month’s receipts.
+- Expense categories expand to the marked ledger for the date range.
+- Statements and GST follow the date range. The cash and bank book matches the range end date.
+- Customer and Product narrow only the commercial sections named above.
 
 ## Shipped index (legacy)
 
