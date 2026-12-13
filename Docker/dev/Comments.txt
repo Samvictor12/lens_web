@@ -10,4 +10,11 @@ scp root@187.127.182.76:~/Clair/backups/lens_prod_backup_2026-07-26_172037.sql D
 Clair-1806@26-0656
 ssh root@187.127.182.76
 
-docker compose cp /Clair/opening-outstanding.json backend:/app/prisma/seed/data
+docker compose cp ./opening-outstanding.json backend:/app/prisma/seed/data
+
+docker compose exec backend bash
+
+
+
+
+https://netorgft9800616-my.sharepoint.com/personal/balaji_kashtechllc_com/_layouts/15/download.aspx?share=cQoqoCiDLGHFToWJFqPHGp8EEgUDat5iC9lAwQICSnsX4QFKJg

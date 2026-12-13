@@ -57,4 +57,5 @@
 | KB-050 | Sale order fitting required for Calculate price | PRD-4.29, DD-2.3, FD-2.7, req-046 |
 | KB-051 | Customer price mapping % vs ₹ | PRD-4.30, req-047 |
 | KB-052 | Discount Management AMOUNT price and inactive lens price | PRD-4.30, req-048 |
+| KB-053 | Inventory transaction numbers by numeric suffix | PRD-4.9, SD-1.1, req-049 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |

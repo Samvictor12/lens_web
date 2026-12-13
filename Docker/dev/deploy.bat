@@ -21,8 +21,9 @@ echo 4) Stop all services
 echo 5) View logs
 echo 6) Restart services
 echo 7) Create Database Backup
-echo 8) Restore Database from Backup`
-echo 9) Create Prod build and Tar file`
+echo 8) Restore Database from Backup
+echo 9) Create Prod build and Tar file
+echo 10) Open Server
 echo 0) Exit`
 echo.
 set /p choice="Enter choice [0-9]: "
@@ -36,8 +37,17 @@ if "%choice%"=="6" goto Restart
 if "%choice%"=="7" goto CreateBackup
 if "%choice%"=="8" goto RestoreBackup
 if "%choice%"=="9" goto CreateProdBuild
+if "%choice%"=="10" goto OPENSERVER
 if "%choice%"=="0" goto end
 goto invalid
+
+
+:OPENSERVER
+echo.
+echo Opening server...
+cls
+ssh root@187.127.182.76
+goto options
 
 :Frontend
 echo.
@@ -246,6 +256,14 @@ scp .\clair.tar root@187.127.182.76:~/Clair
 echo Tar file copied to remote server completed
 
 del .\clair.tar
+
+echo.
+cls
+echo.
+echo Opening server...
+echo Please enter the password to Continue...
+ssh root@187.127.182.76
+
 
 popd
 echo.

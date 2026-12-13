@@ -10,7 +10,7 @@ requirements:
   - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 116, end: 129, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
   - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 164, end: 171, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
   - {id: PRD-4.8, title: "Inventory Audit and dashboard overhaul", status: shipped, module: inventory, line: 172, end: 184, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.9, title: "Inventory unit-cost transaction ledger", status: shipped, module: inventory, line: 130, end: 141, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
+  - {id: PRD-4.9, title: "Inventory unit-cost transaction ledger", status: shipped, module: inventory, line: 141, end: 152, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
   - {id: PRD-4.10, title: "Document-dated GL and sale inventory credit", status: shipped, module: accounting, line: 142, end: 152, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
   - {id: PRD-4.11, title: "Capital Loans COA and expense dates", status: shipped, module: accounting, line: 153, end: 163, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
   - {id: PRD-4.12, title: "Inventory dashboard KPI and chart corrections", status: shipped, module: inventory, line: 185, end: 195, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
@@ -149,6 +149,7 @@ Close the gap between operational stock and unit-cost traceability. Inward (PO /
 - Sale Outward / Return Outward / Damage must tag one or more OPEN inward/transfer rows for unit price; qty N splits into N transactions.
 - Transfer between trays/racks/godowns consumes the tagged source (same unit price on the new transfer row); qty N → N transfer rows. Adjustment type removed from operator UI.
 - Source inward/transfer status becomes Consumed when remaining qty is zero.
+- Inventory transaction numbers are `IT-YYYY-MM-` plus the next integer after the highest numeric suffix for that month, so 1000 follows 999. Existing numbers are not renumbered (`req-049`, 2026-12-10).
 
 ## PRD-4.10 Document-dated GL and sale inventory credit
 
