@@ -24,6 +24,7 @@ export default function StockPickModal({
   requiredEyes = {},
   issueReadiness = null,
   isAlternate = false,
+  isPartialReserve = false,
   onConfirm,
   onCancel,
 }) {
@@ -153,13 +154,15 @@ export default function StockPickModal({
         if (isMounted) setAllLocationTrays([]);
       }
     };
+    if (isPartialReserve) return;
     loadTrays();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isPartialReserve]);
 
   useEffect(() => {
+    if (isPartialReserve) return;
     let isMounted = true;
     const filterTraysForSelection = async () => {
       if (selectedStockLocationIds.size === 0) {
@@ -195,7 +198,7 @@ export default function StockPickModal({
     return () => {
       isMounted = false;
     };
-  }, [allLocationTrays, selectedStockLocationIds]);
+  }, [allLocationTrays, selectedStockLocationIds, isPartialReserve]);
 
   useEffect(() => {
     if (!locationTrayId) return;
@@ -206,7 +209,7 @@ export default function StockPickModal({
   }, [locationTrays, locationTrayId]);
 
   const handleConfirm = async () => {
-    if (!locationTrayId) {
+    if (!isPartialReserve && !locationTrayId) {
       toast({
         title: "Tray required",
         description: "Select a destination Tray before issuing to Pre-QC.",
@@ -217,6 +220,14 @@ export default function StockPickModal({
 
     const rightItemId = needsRight ? selectedFifoItems.rightEyeItemId || null : null;
     const leftItemId = needsLeft ? selectedFifoItems.leftEyeItemId || null : null;
+    if (isPartialReserve && !rightItemId && !leftItemId) {
+      toast({
+        title: "Select available stock",
+        description: "Select stock for at least one available eye to reserve.",
+        variant: "destructive",
+      });
+      return;
+    }
     const itemIds = [];
     if (rightItemId) itemIds.push(rightItemId);
     if (leftItemId) itemIds.push(leftItemId);
@@ -283,10 +294,22 @@ export default function StockPickModal({
         </h3>
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="border-amber-200 text-amber-800 bg-amber-50">
-            Issue stock
+            {isPartialReserve ? "Reserve eye" : "Issue stock"}
           </Badge>
           {matches.length === 0 ? (
-            <Badge variant="destructive">No Stock Available</Badge>
+            <Badge variant="destructive">
+              {isPartialReserve ? "Short Eye (Will Remain Open)" : "No Stock Available"}
+            </Badge>
+          ) : isAlternate ? (
+            matches.some((m) => m.isExactMatch) ? (
+              <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-50">
+                Exact Match Available ({matches.length})
+              </Badge>
+            ) : (
+              <Badge className="bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-50">
+                Alternate Stock ({matches.length})
+              </Badge>
+            )
           ) : (
             <Badge
               variant="secondary"
@@ -299,8 +322,16 @@ export default function StockPickModal({
       </div>
 
       {matches.length === 0 ? (
-        <div className="text-center py-6 text-sm text-red-500 bg-red-50/50 rounded-lg border border-dashed border-red-100">
-          No matching items found in inventory or inward queue for {label} Eye specifications.
+        <div
+          className={`text-center py-6 text-sm rounded-lg border border-dashed ${
+            isPartialReserve
+              ? "text-amber-800 bg-amber-50/50 border-amber-200"
+              : "text-red-500 bg-red-50/50 border-red-100"
+          }`}
+        >
+          {isPartialReserve
+            ? `No exact stock available for ${label} Eye. You can Raise PO or pick Alternate for this eye after reserving.`
+            : `No matching items found in inventory or inward queue for ${label} Eye specifications.`}
         </div>
       ) : (
         <div className="border rounded-lg overflow-hidden bg-white shadow-sm">
@@ -314,12 +345,14 @@ export default function StockPickModal({
                 <th className="p-3">Bin</th>
                 <th className="p-3">Location</th>
                 <th className="p-3 text-right">Available Qty</th>
-                <th className="p-3 min-w-[180px]">
-                  Destination Tray
-                  <span className="block font-normal normal-case text-[10px] text-slate-400 mt-0.5">
-                    Suggested trays at stock location
-                  </span>
-                </th>
+                {!isPartialReserve && (
+                  <th className="p-3 min-w-[180px]">
+                    Destination Tray
+                    <span className="block font-normal normal-case text-[10px] text-slate-400 mt-0.5">
+                      Suggested trays at stock location
+                    </span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -352,8 +385,19 @@ export default function StockPickModal({
                   </td>
                   {isAlternate && (
                     <td className="p-3">
-                      <div className="text-slate-800 font-semibold">
-                        {item.lensProduct?.brand?.name || "—"}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-slate-800 font-semibold">
+                          {item.lensProduct?.brand?.name || "—"}
+                        </span>
+                        {item.isExactMatch ? (
+                          <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 text-[10px] py-0 px-1.5 uppercase font-bold">
+                            Exact Match
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-violet-100 text-violet-800 hover:bg-violet-100 border border-violet-200 text-[10px] py-0 px-1.5 uppercase font-bold">
+                            Alternate
+                          </Badge>
+                        )}
                       </div>
                       <div className="text-slate-600 text-xs">
                         {item.lensProduct?.lens_name || "—"}
@@ -419,25 +463,27 @@ export default function StockPickModal({
                     )}
                   </td>
                   <td className="p-3 text-right font-medium text-slate-700">{item.quantity}</td>
-                  <td className="p-3" onClick={(e) => e.stopPropagation()}>
-                    {selectedId === item.id ? (
-                      <FormSelect
-                        name={`locationTrayId-${eyeKey}-${item.id}`}
-                        options={locationTrays}
-                        value={locationTrayId}
-                        onChange={(value) => setLocationTrayId(value)}
-                        placeholder="Select tray *"
-                        isSearchable={true}
-                        isClearable={false}
-                        menuPlacement="top"
-                        menuShouldScrollIntoView={false}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : null}
-                        containerClassName="min-w-[160px]"
-                      />
-                    ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
-                  </td>
+                  {!isPartialReserve && (
+                    <td className="p-3" onClick={(e) => e.stopPropagation()}>
+                      {selectedId === item.id ? (
+                        <FormSelect
+                          name={`locationTrayId-${eyeKey}-${item.id}`}
+                          options={locationTrays}
+                          value={locationTrayId}
+                          onChange={(value) => setLocationTrayId(value)}
+                          placeholder="Select tray *"
+                          isSearchable={true}
+                          isClearable={false}
+                          menuPlacement="top"
+                          menuShouldScrollIntoView={false}
+                          menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                          containerClassName="min-w-[160px]"
+                        />
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -453,9 +499,11 @@ export default function StockPickModal({
         <DialogHeader className="shrink-0">
           <DialogTitle className="text-lg font-bold flex items-center gap-2">
             <Package className="h-5 w-5 text-blue-600" />
-            {isAlternate
-              ? "Alternate Lens Pick (Power Match Only)"
-              : "Inventory Stock Pick (FIFO Allocation)"}
+            {isPartialReserve
+              ? "Reserve Available Eye Stock (Hold on Order)"
+              : isAlternate
+                ? "Alternate Lens Pick (Power Match Only)"
+                : "Inventory Stock Pick (FIFO Allocation)"}
           </DialogTitle>
         </DialogHeader>
 
@@ -547,9 +595,11 @@ export default function StockPickModal({
           )}
 
           <p className="text-sm text-slate-500">
-            {isAlternate
-              ? "Select an in-stock alternate lens matching this order's SPH/CYL/ADD power only (coating, brand, and category may differ). The original order details are not changed."
-              : "Select matching lenses only for eyes that need issue. Accepted eyes already reserved on the SO do not require a pick."}
+            {isPartialReserve
+              ? "Lock in-stock eye(s) on this SO while keeping it in the queue so you can Raise PO or pick an alternate lens for the missing eye."
+              : isAlternate
+                ? "Exact product/coating matches appear first (when in stock); alternate lenses match SPH/CYL/ADD power only. Original order pricing is unchanged."
+                : "Select matching lenses only for eyes that need issue. Accepted eyes already reserved on the SO do not require a pick."}
           </p>
 
           {isLoading ? (
@@ -602,18 +652,26 @@ export default function StockPickModal({
             disabled={
               isLoading ||
               isConfirming ||
-              !locationTrayId ||
-              (needsRight && !selectedFifoItems.rightEyeItemId) ||
-              (needsLeft && !selectedFifoItems.leftEyeItemId) ||
-              (!needsRight && !needsLeft)
+              (!isPartialReserve && !locationTrayId) ||
+              (isPartialReserve
+                ? !((needsRight && selectedFifoItems.rightEyeItemId) || (needsLeft && selectedFifoItems.leftEyeItemId))
+                : (needsRight && !selectedFifoItems.rightEyeItemId) ||
+                  (needsLeft && !selectedFifoItems.leftEyeItemId) ||
+                  (!needsRight && !needsLeft))
             }
             onClick={handleConfirm}
           >
             {isConfirming
               ? "Processing..."
-              : isAlternate
-                ? "Confirm Alternate & Issue to Pre-QC"
-                : "Confirm & Issue to Pre-QC"}
+              : isPartialReserve
+                ? needsRight && selectedFifoItems.rightEyeItemId && !(needsLeft && selectedFifoItems.leftEyeItemId)
+                  ? "Reserve Right Eye"
+                  : needsLeft && selectedFifoItems.leftEyeItemId && !(needsRight && selectedFifoItems.rightEyeItemId)
+                    ? "Reserve Left Eye"
+                    : "Reserve Available Stock"
+                : isAlternate
+                  ? "Confirm Alternate & Issue to Pre-QC"
+                  : "Confirm & Issue to Pre-QC"}
           </Button>
         </DialogFooter>
       </DialogContent>

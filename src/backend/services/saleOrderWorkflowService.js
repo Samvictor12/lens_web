@@ -1,14 +1,34 @@
 import prisma from '../config/prisma.js';
 import { APIError } from '../middleware/errorHandler.js';
 import saleOrderStatusService from './saleOrderStatusService.js';
-import { INVENTORY_QUEUE_STATUSES, LIVE_TRACKING_STATUSES } from '../constants/saleOrderStatus.js';
+import {
+  INVENTORY_QUEUE_STATUSES,
+  LIVE_TRACKING_STATUSES,
+  buildIssuableQueueWhere,
+} from '../constants/saleOrderStatus.js';
 import InventoryService from './inventory.service.js';
-import SaleOrderService from './saleOrderService.js';
+import SaleOrderService, {
+  SOFT_CLAIM_ORDER_SELECT,
+  runInBatches,
+  isExactOrderInventoryMatch,
+} from './saleOrderService.js';
 import {
   createClaimPool,
   softAllocateOrder,
   resolvePoEyes,
 } from './softAllocationHelper.js';
+import {
+  issueEyeReadinessFromReserved,
+  getIssueEyeReadiness,
+  batchGetIssueEyeReadiness,
+  applyEyeReadinessToSoftOrder,
+} from './issueEyeReadinessHelper.js';
+
+export {
+  issueEyeReadinessFromReserved,
+  getIssueEyeReadiness,
+  batchGetIssueEyeReadiness,
+};
 import { assertFreeLensApprovedForFulfillment } from '../utils/freeLensApproval.js';
 import { buildSaleOrderTextSearchOr } from '../utils/saleOrderSearch.js';
 import { resolveAutoInwardLocationAndBin } from '../utils/autoInwardBin.js';
@@ -61,57 +81,103 @@ function requiredPoQty(order, eyeOverride) {
   return qty || 1;
 }
 
+const sumMatchQty = (matches = [], onlyPhysical = false) =>
+  matches.reduce(
+    (sum, m) => (onlyPhysical && m?.isReceipt ? sum : sum + (Number(m?.quantity) || 0)),
+    0
+  );
+
+const sumUniquePhysicalQty = (...matchLists) => {
+  const seen = new Map();
+  for (const list of matchLists) {
+    for (const m of list || []) {
+      if (!m || m.isReceipt || !m.id || seen.has(m.id)) continue;
+      seen.set(m.id, Number(m.quantity) || 0);
+    }
+  }
+  let total = 0;
+  for (const qty of seen.values()) total += qty;
+  return total;
+};
+
 /**
- * Run FIFO soft allocation across all waiting queue SOs (oldest first).
+ * Run FIFO soft allocation across issuable waiting queue SOs (oldest first).
+ * Excludes PO_RAISED, rejected/scrapped SOs awaiting reset, rejected Free Lens
+ * SOs, and eyes that already hold a hard-reserved lens.
  * Returns per-SO result map + aggregate softReservedQty.
  * Does not write reservedStock.
  */
 export async function computeQueueSoftAllocation({ procurementType } = {}) {
-  const where = {
-    deleteStatus: false,
-    status: { in: INVENTORY_QUEUE_STATUSES },
-  };
-  if (procurementType === 'STOCK' || procurementType === 'RX') {
-    where.procurementType = procurementType;
-  }
+  const where = buildIssuableQueueWhere({ procurementType });
 
   const waitingOrders = await prisma.saleOrder.findMany({
     where,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: {
-      id: true,
-      rightEye: true,
-      leftEye: true,
-      createdAt: true,
-    },
+    select: SOFT_CLAIM_ORDER_SELECT,
   });
+
+  if (waitingOrders.length === 0) {
+    return { byOrderId: new Map(), softReservedQty: 0 };
+  }
+
+  const [readinessByOrderId, rawMatchesList] = await Promise.all([
+    batchGetIssueEyeReadiness(waitingOrders),
+    runInBatches(waitingOrders, 6, async (order) => {
+      try {
+        return await saleOrderService.findMatchingInventoryBySpecs(order, {
+          applySoftClaims: false,
+        });
+      } catch (e) {
+        console.error(`Soft allocation match load failed for SO ${order.id}:`, e);
+        return null;
+      }
+    }),
+  ]);
 
   const pool = createClaimPool();
   const byOrderId = new Map();
   let softReservedQty = 0;
 
-  for (const order of waitingOrders) {
-    try {
-      const matches = await saleOrderService.getMatchingInventoryFIFO(order.id, {
-        applySoftClaims: false,
-      });
-      const result = softAllocateOrder(
-        order,
-        matches.rightEyeMatches || [],
-        matches.leftEyeMatches || [],
-        pool
-      );
-      softReservedQty += result.claimedQty;
-      byOrderId.set(order.id, result);
-    } catch (e) {
-      console.error(`Soft allocation failed for SO ${order.id}:`, e);
+  for (let i = 0; i < waitingOrders.length; i++) {
+    const order = waitingOrders[i];
+    const readiness = readinessByOrderId.get(order.id);
+    const softOrder = applyEyeReadinessToSoftOrder(order, readiness);
+    const matches = rawMatchesList[i];
+    if (!matches) {
       byOrderId.set(order.id, {
         isStockAvailable: false,
-        shortageRight: Boolean(order.rightEye),
-        shortageLeft: Boolean(order.leftEye),
+        shortageRight: Boolean(softOrder.rightEye),
+        shortageLeft: Boolean(softOrder.leftEye),
         claimedQty: 0,
+        physicalRightQty: 0,
+        physicalLeftQty: 0,
+        physicalUniqueQty: 0,
+        rawRightQty: 0,
+        rawLeftQty: 0,
       });
+      continue;
     }
+    const rawRight = matches.rightEyeMatches || [];
+    const rawLeft = matches.leftEyeMatches || [];
+    const result = softAllocateOrder(
+      softOrder,
+      rawRight,
+      rawLeft,
+      pool
+    );
+    softReservedQty += result.claimedQty;
+    byOrderId.set(order.id, {
+      ...result,
+      physicalRightQty: sumMatchQty(rawRight, true),
+      physicalLeftQty: sumMatchQty(rawLeft, true),
+      // Only count bin stock belonging to eye(s) that are actually short after FIFO claims
+      physicalUniqueQty: sumUniquePhysicalQty(
+        result.shortageRight ? rawRight : [],
+        result.shortageLeft ? rawLeft : []
+      ),
+      rawRightQty: sumMatchQty(rawRight, false),
+      rawLeftQty: sumMatchQty(rawLeft, false),
+    });
   }
 
   return { byOrderId, softReservedQty };
@@ -154,164 +220,6 @@ async function getSoftShortageForSaleOrder(saleOrderId) {
     (!so?.leftEye || readiness.left.alreadyHasLens || !result.shortageLeft);
 
   return result;
-}
-
-/**
- * Per-eye readiness from reserved rows already loaded for the SO.
- * @param {object|null} so
- * @param {Array} reserved
- */
-export function issueEyeReadinessFromReserved(so, reserved = []) {
-  const rightItem =
-    reserved.find((i) => i.issuedEye === 'RIGHT') ||
-    // Legacy single-eye / single-item without stamp
-    (so?.rightEye &&
-    !so?.leftEye &&
-    reserved.length === 1 &&
-    !reserved[0].issuedEye
-      ? reserved[0]
-      : null);
-  const leftItem =
-    reserved.find((i) => i.issuedEye === 'LEFT') ||
-    (so?.leftEye &&
-    !so?.rightEye &&
-    reserved.length === 1 &&
-    !reserved[0].issuedEye
-      ? reserved[0]
-      : null);
-
-  // Dual-eye legacy pair: one unstamped reserved item covers both eyes
-  if (
-    so?.rightEye &&
-    so?.leftEye &&
-    !rightItem &&
-    !leftItem &&
-    reserved.length === 1 &&
-    !reserved[0].issuedEye
-  ) {
-    return {
-      right: {
-        needsIssue: false,
-        alreadyHasLens: true,
-        reservedItemId: reserved[0].id,
-        serialNo: reserved[0].serialNo,
-      },
-      left: {
-        needsIssue: false,
-        alreadyHasLens: true,
-        reservedItemId: reserved[0].id,
-        serialNo: reserved[0].serialNo,
-      },
-    };
-  }
-
-  // Dual-eye legacy: if two unstamped reserved items, treat as both covered
-  if (
-    so?.rightEye &&
-    so?.leftEye &&
-    !rightItem &&
-    !leftItem &&
-    reserved.length >= 2 &&
-    reserved.every((i) => !i.issuedEye)
-  ) {
-    return {
-      right: {
-        needsIssue: false,
-        alreadyHasLens: true,
-        reservedItemId: reserved[0].id,
-        serialNo: reserved[0].serialNo,
-      },
-      left: {
-        needsIssue: false,
-        alreadyHasLens: true,
-        reservedItemId: reserved[1].id,
-        serialNo: reserved[1].serialNo,
-      },
-    };
-  }
-
-  return {
-    right: {
-      needsIssue: Boolean(so?.rightEye) && !rightItem,
-      alreadyHasLens: Boolean(so?.rightEye) && Boolean(rightItem),
-      reservedItemId: rightItem?.id ?? null,
-      serialNo: rightItem?.serialNo ?? null,
-    },
-    left: {
-      needsIssue: Boolean(so?.leftEye) && !leftItem,
-      alreadyHasLens: Boolean(so?.leftEye) && Boolean(leftItem),
-      reservedItemId: leftItem?.id ?? null,
-      serialNo: leftItem?.serialNo ?? null,
-    },
-  };
-}
-
-/**
- * Per-eye issue readiness from SO-linked reserved/in-fitting/QC items.
- */
-export async function getIssueEyeReadiness(saleOrderId, order = null, db = prisma) {
-  const so =
-    order ||
-    (await db.saleOrder.findUnique({
-      where: { id: saleOrderId },
-      select: { id: true, rightEye: true, leftEye: true },
-    }));
-
-  const reserved = await db.inventoryItem.findMany({
-    where: {
-      saleOrderId,
-      status: { in: ['RESERVED', 'IN_FITTING', 'QUALITY_CHECK'] },
-      deleteStatus: false,
-    },
-    select: {
-      id: true,
-      serialNo: true,
-      issuedEye: true,
-      status: true,
-    },
-  });
-
-  return issueEyeReadinessFromReserved(so, reserved);
-}
-
-/**
- * One query for all SOs on the current queue page (avoids N+1).
- * @param {Array<{ id: number, rightEye?: boolean, leftEye?: boolean }>} orders
- */
-export async function batchGetIssueEyeReadiness(orders = [], db = prisma) {
-  const byOrderId = new Map();
-  if (!orders.length) return byOrderId;
-
-  const orderIds = orders.map((o) => o.id).filter((id) => id != null);
-  const reserved = await db.inventoryItem.findMany({
-    where: {
-      saleOrderId: { in: orderIds },
-      status: { in: ['RESERVED', 'IN_FITTING', 'QUALITY_CHECK'] },
-      deleteStatus: false,
-    },
-    select: {
-      id: true,
-      saleOrderId: true,
-      serialNo: true,
-      issuedEye: true,
-      status: true,
-    },
-  });
-
-  const reservedBySo = new Map();
-  for (const row of reserved) {
-    const list = reservedBySo.get(row.saleOrderId) || [];
-    list.push(row);
-    reservedBySo.set(row.saleOrderId, list);
-  }
-
-  for (const order of orders) {
-    byOrderId.set(
-      order.id,
-      issueEyeReadinessFromReserved(order, reservedBySo.get(order.id) || [])
-    );
-  }
-  return byOrderId;
 }
 
 export class SaleOrderWorkflowService {
@@ -444,6 +352,11 @@ export class SaleOrderWorkflowService {
           isStockAvailable,
           shortageRight,
           shortageLeft,
+          physicalRightQty: alloc?.physicalRightQty ?? 0,
+          physicalLeftQty: alloc?.physicalLeftQty ?? 0,
+          physicalUniqueQty: alloc?.physicalUniqueQty ?? 0,
+          rawRightQty: alloc?.rawRightQty ?? 0,
+          rawLeftQty: alloc?.rawLeftQty ?? 0,
           hasAlternateStock,
           issueReadiness: {
             right: eyeReadiness.right,
@@ -720,6 +633,381 @@ export class SaleOrderWorkflowService {
     });
   }
 
+  async _loadAndReserveSoEyes(tx, {
+    saleOrderId,
+    userId,
+    inventoryItemIds = [],
+    rightItemId = null,
+    leftItemId = null,
+    isAlternate = false,
+    allowPartial = false,
+  } = {}) {
+    const so = await tx.saleOrder.findUnique({
+      where: { id: saleOrderId, deleteStatus: false },
+      include: {
+        purchaseOrders: {
+          where: { deleteStatus: false, status: { not: 'CANCELLED' } },
+        },
+      },
+    });
+    if (!so) throw new APIError('Sale order not found', 404, 'ORDER_NOT_FOUND');
+
+    assertFreeLensApprovedForFulfillment(so);
+
+    const allowedFrom = ['DRAFT', 'PO_RECEIVED', 'PO_CANCELLED'];
+    if (!allowedFrom.includes(so.status)) {
+      throw new APIError(
+        so.status?.includes('REJECTED') || so.status?.includes('SCRAPPED')
+          ? 'Confirm Reset to Draft before issuing stock'
+          : `Cannot issue from status ${so.status}`,
+        400,
+        'INVALID_STATUS'
+      );
+    }
+
+    const openPo = so.purchaseOrders.find((p) => ['DRAFT', 'PO_PARTIAL_RECEIVED'].includes(p.status));
+    if (openPo && so.status !== 'PO_RECEIVED') {
+      throw new APIError('Open PO blocks shelf issue until PO is fully received or cancelled', 400, 'OPEN_PO');
+    }
+
+    const readiness = await getIssueEyeReadiness(saleOrderId, so, tx);
+    const needsRight = readiness.right.needsIssue;
+    const needsLeft = readiness.left.needsIssue;
+
+    // Resolve per-eye picks: prefer explicit rightItemId/leftItemId
+    let resolvedRight = rightItemId ?? null;
+    let resolvedLeft = leftItemId ?? null;
+
+    if (!resolvedRight && !resolvedLeft && Array.isArray(inventoryItemIds) && inventoryItemIds.length > 0) {
+      // Map ordered ids onto eyes that need issue (RE first, then LE)
+      const queue = [...inventoryItemIds];
+      if (needsRight) resolvedRight = queue.shift() ?? null;
+      if (needsLeft) resolvedLeft = queue.shift() ?? null;
+    }
+
+    if (allowPartial && ((rightItemId && !needsRight) || (leftItemId && !needsLeft))) {
+      throw new APIError('Selected eye already has a reserved lens', 400, 'EYE_ALREADY_RESERVED');
+    }
+
+    if (!allowPartial) {
+      if (needsRight && !resolvedRight) {
+        throw new APIError(
+          'Right eye inventory item required',
+          400,
+          needsLeft ? 'BOTH_EYES_REQUIRED' : 'RIGHT_EYE_REQUIRED'
+        );
+      }
+      if (needsLeft && !resolvedLeft) {
+        throw new APIError(
+          'Left eye inventory item required',
+          400,
+          needsRight ? 'BOTH_EYES_REQUIRED' : 'LEFT_EYE_REQUIRED'
+        );
+      }
+    }
+
+    // Build reservation plan with eye attribution (collapse duplicate keys)
+    const eyePicks = [];
+    if (needsRight && resolvedRight) {
+      eyePicks.push({ itemId: resolvedRight, issuedEye: 'RIGHT' });
+    }
+    if (needsLeft && resolvedLeft) {
+      eyePicks.push({ itemId: resolvedLeft, issuedEye: 'LEFT' });
+    }
+
+    if (allowPartial && eyePicks.length === 0) {
+      throw new APIError(
+        'Select at least one available eye stock item to reserve',
+        400,
+        'RESERVATION_ITEM_REQUIRED'
+      );
+    }
+
+    const reservationPlan = [];
+    for (const pick of eyePicks) {
+      const key = String(pick.itemId);
+      const existing = reservationPlan.find((p) => p.key === key);
+      if (existing) {
+        existing.quantity += 1;
+        existing.issuedEyes.push(pick.issuedEye);
+      } else {
+        reservationPlan.push({
+          key,
+          itemId: pick.itemId,
+          quantity: 1,
+          issuedEyes: [pick.issuedEye],
+        });
+      }
+    }
+
+    // M2: capture only the actually substituted alternate items' product identity
+    // (brand, lens name, coating) BEFORE reservation runs, tagged per eye.
+    let alternateLensNote = null;
+    if (isAlternate) {
+      const eyesByInventoryItemId = new Map();
+      for (const pick of eyePicks) {
+        if (typeof pick.itemId === 'string' && pick.itemId.startsWith('rec_')) continue;
+        const parsedId =
+          typeof pick.itemId === 'string' && pick.itemId.startsWith('inv_')
+            ? parseInt(pick.itemId.replace('inv_', ''), 10)
+            : parseInt(pick.itemId, 10);
+        if (!Number.isFinite(parsedId)) continue;
+        const sideLabel = pick.issuedEye === 'RIGHT' ? 'R' : 'L';
+        const sides = eyesByInventoryItemId.get(parsedId) || [];
+        if (!sides.includes(sideLabel)) sides.push(sideLabel);
+        eyesByInventoryItemId.set(parsedId, sides);
+      }
+
+      const pickedInventoryItemIds = [...eyesByInventoryItemId.keys()];
+      if (pickedInventoryItemIds.length > 0) {
+        const pickedItems = await tx.inventoryItem.findMany({
+          where: { id: { in: pickedInventoryItemIds } },
+          include: {
+            lensProduct: { include: { brand: true } },
+            coating: true,
+            location: { select: { id: true, godownType: true } },
+          },
+        });
+
+        const identities = [];
+        const seen = new Set();
+        for (const item of pickedItems) {
+          if (isExactOrderInventoryMatch(so, item)) continue;
+          const brandName = item.lensProduct?.brand?.name || 'Unknown Brand';
+          const lensName = item.lensProduct?.lens_name || 'Unknown Lens';
+          const coatingName = item.coating?.name || 'No Coating';
+          const sides = (eyesByInventoryItemId.get(item.id) || []).join('/');
+          const label = `${sides}: ${brandName} — ${lensName} — ${coatingName}`;
+          if (!seen.has(label)) {
+            seen.add(label);
+            identities.push(label);
+          }
+        }
+        if (identities.length > 0) {
+          alternateLensNote = `Changed to new Lens (${identities.join('; ')})`;
+        }
+      }
+    }
+
+    // Reserve via the shared quantity-aware path. Runs inside this transaction
+    // (tx as dbClient) so a failure rolls back all earlier reservations.
+    for (const { itemId, quantity, issuedEyes } of reservationPlan) {
+      try {
+        if (typeof itemId === 'string' && itemId.startsWith('rec_')) {
+          // Receipt lines are auto-inwarded one unit at a time
+          for (let i = 0; i < quantity; i += 1) {
+            const receiptId = parseInt(itemId.replace('rec_', ''), 10);
+            const issuedEye = issuedEyes[i] || issuedEyes[0] || null;
+
+            // 1. Fetch the PurchaseOrderReceipt and its purchaseOrder
+            const receipt = await tx.purchaseOrderReceipt.findUnique({
+              where: { id: receiptId },
+              include: { purchaseOrder: true },
+            });
+            if (!receipt) throw new APIError('Purchase order receipt not found', 404, 'RECEIPT_NOT_FOUND');
+            if (receipt.inwardedQty >= receipt.totalReceivedQty) {
+              throw new APIError('Receipt has no pending inward quantity', 400, 'NO_PENDING_QTY');
+            }
+
+            // 2. Find a location/bin (TrayMaster). Destination LocationTray is recorded on the SO only.
+            const preferredGodown =
+              so.procurementType === 'STOCK' ? 'STOCK' : 'RX';
+            const { location, tray } = await resolveAutoInwardLocationAndBin(tx, preferredGodown);
+
+            // 3. Create the InventoryItem on the fly — stamp only the issued
+            // eye's powers/flags so Stock Summary does not coalesce to the other eye.
+            const eyeSide = String(issuedEye || '').trim().toUpperCase();
+            let eyePowers;
+            if (eyeSide === 'RIGHT') {
+              eyePowers = {
+                rightEye: true,
+                leftEye: false,
+                rightSpherical: so.rightSpherical,
+                rightCylindrical: so.rightCylindrical,
+                rightAdd: so.rightAdd,
+                leftSpherical: null,
+                leftCylindrical: null,
+                leftAdd: null,
+              };
+            } else if (eyeSide === 'LEFT') {
+              eyePowers = {
+                leftEye: true,
+                rightEye: false,
+                leftSpherical: so.leftSpherical,
+                leftCylindrical: so.leftCylindrical,
+                leftAdd: so.leftAdd,
+                rightSpherical: null,
+                rightCylindrical: null,
+                rightAdd: null,
+              };
+            } else {
+              // Legacy / unknown issuedEye — keep full SO pair
+              eyePowers = {
+                rightEye: so.rightEye,
+                leftEye: so.leftEye,
+                rightSpherical: so.rightSpherical,
+                rightCylindrical: so.rightCylindrical,
+                rightAdd: so.rightAdd,
+                leftSpherical: so.leftSpherical,
+                leftCylindrical: so.leftCylindrical,
+                leftAdd: so.leftAdd,
+              };
+            }
+            const billedPrice = await resolveBilledPoUnitPrice(
+              tx,
+              receipt.purchaseOrderId,
+              1
+            );
+            const itemData = {
+              lens_id: so.lens_id,
+              category_id: so.category_id,
+              Type_id: so.Type_id,
+              coating_id: so.coating_id,
+              dia_id: so.dia_id,
+              fitting_id: so.fitting_id,
+              tinting_id: so.tinting_id,
+              location_id: location.id,
+              tray_id: tray?.id ?? null,
+              quantity: 1, // we only issue 1 unit per eye
+              costPrice: billedPrice ?? 0,
+              batchNo: receipt.receiptNumber,
+              purchaseOrderId: receipt.purchaseOrderId,
+              purchaseReceiptId: receipt.id,
+              vendorId: receipt.purchaseOrder?.vendorId,
+              ...eyePowers,
+              status: 'AVAILABLE',
+              createdBy: userId,
+            };
+            const item = await tx.inventoryItem.create({ data: itemData });
+
+            // 4. Record the inward transaction and update the stock summary
+            const transactionNo = await inventoryService.generateTransactionNumber(tx);
+            await tx.inventoryTransaction.create({
+              data: {
+                transactionNo,
+                type: 'INWARD_PO',
+                inventoryItemId: item.id,
+                quantity: itemData.quantity,
+                balanceAfter: itemData.quantity,
+                unitPrice: billedPrice,
+                totalValue: billedPrice != null ? itemData.quantity * billedPrice : null,
+                toLocationId: itemData.location_id,
+                toTrayId: itemData.tray_id,
+                purchaseOrderId: itemData.purchaseOrderId,
+                vendorId: itemData.vendorId,
+                batchNo: itemData.batchNo,
+                reason: 'Auto-inward from Inward Queue for Pre-QC issue',
+                createdBy: userId,
+                ...sourceLedgerFields(itemData.quantity),
+              },
+            });
+            await inventoryService.updateInventoryStock(item, itemData.quantity, 'ADD', tx);
+
+            // 5. Update the receipt's inwardedQty
+            await tx.purchaseOrderReceipt.update({
+              where: { id: receipt.id },
+              data: {
+                inwardedQty: { increment: 1 },
+                updatedBy: userId,
+              },
+            });
+
+            // 6. Reserve this item for the sale order with eye stamp
+            await inventoryService.reserveInventoryForSale(
+              item.id,
+              1,
+              so.id,
+              userId,
+              tx,
+              { issuedEye }
+            );
+          }
+        } else {
+          // Standard inventory item — always one unit per eye with issuedEye
+          // stamp (even when both eyes resolve to the same inv_* source id).
+          // Sequential calls: first may split a RESERVED child + decrement
+          // source; second reserves from remaining source or fully consumes it.
+          const inventoryItemId = typeof itemId === 'string' && itemId.startsWith('inv_')
+            ? parseInt(itemId.replace('inv_', ''), 10)
+            : parseInt(itemId, 10);
+
+          for (const eye of issuedEyes) {
+            await inventoryService.reserveInventoryForSale(
+              inventoryItemId,
+              1,
+              so.id,
+              userId,
+              tx,
+              { issuedEye: eye }
+            );
+          }
+        }
+      } catch (err) {
+        const reason = err?.message || 'Failed to reserve inventory item';
+        throw new APIError(
+          `Could not reserve inventory item ${itemId}: ${reason}`,
+          err?.statusCode || 400,
+          err?.code || 'RESERVE_FAILED'
+        );
+      }
+    }
+
+    return { so, eyePicks, alternateLensNote };
+  }
+
+  /**
+   * Hold available eye stock (status = RESERVED) without leaving the queue
+   * so partial-stock orders can lock ready eye(s) while raising PO for the missing eye.
+   */
+  async reservePartialEyes(saleOrderId, userId, {
+    inventoryItemIds = [],
+    rightItemId = null,
+    leftItemId = null,
+    isAlternate = false,
+  } = {}) {
+    return prisma.$transaction(async (tx) => {
+      const { so, eyePicks, alternateLensNote } = await this._loadAndReserveSoEyes(tx, {
+        saleOrderId,
+        userId,
+        inventoryItemIds,
+        rightItemId,
+        leftItemId,
+        isAlternate,
+        allowPartial: true,
+      });
+
+      const mergedAlternateNote = [so.alternateLensNote, alternateLensNote]
+        .filter((part, idx, arr) => part && arr.indexOf(part) === idx)
+        .join('; ') || null;
+
+      const updated = await tx.saleOrder.update({
+        where: { id: saleOrderId },
+        data: {
+          updatedBy: userId,
+          ...(mergedAlternateNote ? { alternateLensNote: mergedAlternateNote } : {}),
+        },
+        include: {
+          customer: { select: { id: true, code: true, name: true } },
+        },
+      });
+
+      const reservedLabels = eyePicks.map((p) => p.issuedEye).join(' & ');
+      await saleOrderStatusService.appendLog(tx, {
+        saleOrderId,
+        fromStatus: so.status,
+        toStatus: so.status,
+        remark: alternateLensNote
+          ? `Reserved ${reservedLabels} eye stock on order (${alternateLensNote})`
+          : `Reserved ${reservedLabels} eye stock on order (awaiting remaining eye)`,
+        source: 'INVENTORY',
+        userId,
+      });
+
+      const issueReadiness = await getIssueEyeReadiness(saleOrderId, so, tx);
+      return { ...updated, issueReadiness };
+    });
+  }
+
   /** Issue stock and move SO to PRE_QC (log STOCK_ISSUED + PRE_QC) */
   async issueToPreQc(saleOrderId, userId, {
     inventoryItemIds = [],
@@ -729,18 +1017,6 @@ export class SaleOrderWorkflowService {
     locationTrayId = null,
   } = {}) {
     return prisma.$transaction(async (tx) => {
-      const so = await tx.saleOrder.findUnique({
-        where: { id: saleOrderId, deleteStatus: false },
-        include: {
-          purchaseOrders: {
-            where: { deleteStatus: false, status: { not: 'CANCELLED' } },
-          },
-        },
-      });
-      if (!so) throw new APIError('Sale order not found', 404, 'ORDER_NOT_FOUND');
-
-      assertFreeLensApprovedForFulfillment(so);
-
       const parsedLocationTrayId = locationTrayId != null
         ? parseInt(locationTrayId, 10)
         : null;
@@ -758,298 +1034,32 @@ export class SaleOrderWorkflowService {
         throw new APIError('Invalid or inactive tray', 400, 'INVALID_LOCATION_TRAY');
       }
 
-      const allowedFrom = ['DRAFT', 'PO_RECEIVED', 'PO_CANCELLED'];
-      if (!allowedFrom.includes(so.status)) {
-        throw new APIError(
-          so.status?.includes('REJECTED') || so.status?.includes('SCRAPPED')
-            ? 'Confirm Reset to Draft before issuing stock'
-            : `Cannot issue from status ${so.status}`,
-          400,
-          'INVALID_STATUS'
-        );
-      }
+      const { so, alternateLensNote } = await this._loadAndReserveSoEyes(tx, {
+        saleOrderId,
+        userId,
+        inventoryItemIds,
+        rightItemId,
+        leftItemId,
+        isAlternate,
+        allowPartial: false,
+      });
 
-      const openPo = so.purchaseOrders.find((p) => ['DRAFT', 'PO_PARTIAL_RECEIVED'].includes(p.status));
-      if (openPo && so.status !== 'PO_RECEIVED') {
-        throw new APIError('Open PO blocks shelf issue until PO is fully received or cancelled', 400, 'OPEN_PO');
-      }
-
-      const readiness = await getIssueEyeReadiness(saleOrderId, so, tx);
-      const needsRight = readiness.right.needsIssue;
-      const needsLeft = readiness.left.needsIssue;
-
-      // Resolve per-eye picks: prefer explicit rightItemId/leftItemId
-      let resolvedRight = rightItemId ?? null;
-      let resolvedLeft = leftItemId ?? null;
-
-      if (!resolvedRight && !resolvedLeft && Array.isArray(inventoryItemIds) && inventoryItemIds.length > 0) {
-        // Map ordered ids onto eyes that need issue (RE first, then LE)
-        const queue = [...inventoryItemIds];
-        if (needsRight) resolvedRight = queue.shift() ?? null;
-        if (needsLeft) resolvedLeft = queue.shift() ?? null;
-      }
-
-      if (needsRight && !resolvedRight) {
-        throw new APIError(
-          'Right eye inventory item required',
-          400,
-          needsLeft ? 'BOTH_EYES_REQUIRED' : 'RIGHT_EYE_REQUIRED'
-        );
-      }
-      if (needsLeft && !resolvedLeft) {
-        throw new APIError(
-          'Left eye inventory item required',
-          400,
-          needsRight ? 'BOTH_EYES_REQUIRED' : 'LEFT_EYE_REQUIRED'
-        );
-      }
-
-      // Build reservation plan with eye attribution (collapse duplicate keys)
-      const eyePicks = [];
-      if (needsRight && resolvedRight) {
-        eyePicks.push({ itemId: resolvedRight, issuedEye: 'RIGHT' });
-      }
-      if (needsLeft && resolvedLeft) {
-        eyePicks.push({ itemId: resolvedLeft, issuedEye: 'LEFT' });
-      }
-
-      const reservationPlan = [];
-      for (const pick of eyePicks) {
-        const key = String(pick.itemId);
-        const existing = reservationPlan.find((p) => p.key === key);
-        if (existing) {
-          existing.quantity += 1;
-          existing.issuedEyes.push(pick.issuedEye);
-        } else {
-          reservationPlan.push({
-            key,
-            itemId: pick.itemId,
-            quantity: 1,
-            issuedEyes: [pick.issuedEye],
-          });
-        }
-      }
-
-      // M2: capture the picked alternate items' actual product identity (brand,
-      // lens name, coating) BEFORE reservation runs, so we can build the
-      // substitution note. Does NOT touch so.lens_id/coating_id/category_id/pricing.
-      let alternateLensNote = null;
-      if (isAlternate) {
-        const pickedInventoryItemIds = [
-          ...new Set(
-            eyePicks
-              .map((p) => p.itemId)
-              .filter((itemId) => !(typeof itemId === 'string' && itemId.startsWith('rec_')))
-              .map((itemId) =>
-                typeof itemId === 'string' && itemId.startsWith('inv_')
-                  ? parseInt(itemId.replace('inv_', ''), 10)
-                  : parseInt(itemId, 10)
-              )
-          ),
-        ];
-
-        if (pickedInventoryItemIds.length > 0) {
-          const pickedItems = await tx.inventoryItem.findMany({
-            where: { id: { in: pickedInventoryItemIds } },
-            include: {
-              lensProduct: { include: { brand: true } },
-              coating: true,
-            },
-          });
-
-          const identities = [];
-          const seen = new Set();
-          for (const item of pickedItems) {
-            const brandName = item.lensProduct?.brand?.name || 'Unknown Brand';
-            const lensName = item.lensProduct?.lens_name || 'Unknown Lens';
-            const coatingName = item.coating?.name || 'No Coating';
-            const label = `${brandName} — ${lensName} — ${coatingName}`;
-            if (!seen.has(label)) {
-              seen.add(label);
-              identities.push(label);
-            }
-          }
-          if (identities.length > 0) {
-            alternateLensNote = `Changed to new Lens: ${identities.join('; ')}`;
-          }
-        }
-      }
-
-      // Reserve via the shared quantity-aware path. Runs inside this transaction
-      // (tx as dbClient) so a failure rolls back all earlier reservations.
-      for (const { itemId, quantity, issuedEyes } of reservationPlan) {
-        try {
-          if (typeof itemId === 'string' && itemId.startsWith('rec_')) {
-            // Receipt lines are auto-inwarded one unit at a time
-            for (let i = 0; i < quantity; i += 1) {
-              const receiptId = parseInt(itemId.replace('rec_', ''), 10);
-              const issuedEye = issuedEyes[i] || issuedEyes[0] || null;
-
-              // 1. Fetch the PurchaseOrderReceipt and its purchaseOrder
-              const receipt = await tx.purchaseOrderReceipt.findUnique({
-                where: { id: receiptId },
-                include: { purchaseOrder: true },
-              });
-              if (!receipt) throw new APIError('Purchase order receipt not found', 404, 'RECEIPT_NOT_FOUND');
-              if (receipt.inwardedQty >= receipt.totalReceivedQty) {
-                throw new APIError('Receipt has no pending inward quantity', 400, 'NO_PENDING_QTY');
-              }
-
-              // 2. Find a location/bin (TrayMaster). Destination LocationTray is recorded on the SO only.
-              const preferredGodown =
-                so.procurementType === 'STOCK' ? 'STOCK' : 'RX';
-              const { location, tray } = await resolveAutoInwardLocationAndBin(tx, preferredGodown);
-
-              // 3. Create the InventoryItem on the fly — stamp only the issued
-              // eye's powers/flags so Stock Summary does not coalesce to the other eye.
-              const eyeSide = String(issuedEye || '').trim().toUpperCase();
-              let eyePowers;
-              if (eyeSide === 'RIGHT') {
-                eyePowers = {
-                  rightEye: true,
-                  leftEye: false,
-                  rightSpherical: so.rightSpherical,
-                  rightCylindrical: so.rightCylindrical,
-                  rightAdd: so.rightAdd,
-                  leftSpherical: null,
-                  leftCylindrical: null,
-                  leftAdd: null,
-                };
-              } else if (eyeSide === 'LEFT') {
-                eyePowers = {
-                  leftEye: true,
-                  rightEye: false,
-                  leftSpherical: so.leftSpherical,
-                  leftCylindrical: so.leftCylindrical,
-                  leftAdd: so.leftAdd,
-                  rightSpherical: null,
-                  rightCylindrical: null,
-                  rightAdd: null,
-                };
-              } else {
-                // Legacy / unknown issuedEye — keep full SO pair
-                eyePowers = {
-                  rightEye: so.rightEye,
-                  leftEye: so.leftEye,
-                  rightSpherical: so.rightSpherical,
-                  rightCylindrical: so.rightCylindrical,
-                  rightAdd: so.rightAdd,
-                  leftSpherical: so.leftSpherical,
-                  leftCylindrical: so.leftCylindrical,
-                  leftAdd: so.leftAdd,
-                };
-              }
-              const billedPrice = await resolveBilledPoUnitPrice(
-                tx,
-                receipt.purchaseOrderId,
-                1
-              );
-              const itemData = {
-                lens_id: so.lens_id,
-                category_id: so.category_id,
-                Type_id: so.Type_id,
-                coating_id: so.coating_id,
-                dia_id: so.dia_id,
-                fitting_id: so.fitting_id,
-                tinting_id: so.tinting_id,
-                location_id: location.id,
-                tray_id: tray?.id ?? null,
-                quantity: 1, // we only issue 1 unit per eye
-                costPrice: billedPrice ?? 0,
-                batchNo: receipt.receiptNumber,
-                purchaseOrderId: receipt.purchaseOrderId,
-                purchaseReceiptId: receipt.id,
-                vendorId: receipt.purchaseOrder?.vendorId,
-                ...eyePowers,
-                status: 'AVAILABLE',
-                createdBy: userId,
-              };
-              const item = await tx.inventoryItem.create({ data: itemData });
-
-              // 4. Record the inward transaction and update the stock summary
-              const transactionNo = await inventoryService.generateTransactionNumber(tx);
-              await tx.inventoryTransaction.create({
-                data: {
-                  transactionNo,
-                  type: 'INWARD_PO',
-                  inventoryItemId: item.id,
-                  quantity: itemData.quantity,
-                  balanceAfter: itemData.quantity,
-                  unitPrice: billedPrice,
-                  totalValue: billedPrice != null ? itemData.quantity * billedPrice : null,
-                  toLocationId: itemData.location_id,
-                  toTrayId: itemData.tray_id,
-                  purchaseOrderId: itemData.purchaseOrderId,
-                  vendorId: itemData.vendorId,
-                  batchNo: itemData.batchNo,
-                  reason: 'Auto-inward from Inward Queue for Pre-QC issue',
-                  createdBy: userId,
-                  ...sourceLedgerFields(itemData.quantity),
-                },
-              });
-              await inventoryService.updateInventoryStock(item, itemData.quantity, 'ADD', tx);
-
-              // 5. Update the receipt's inwardedQty
-              await tx.purchaseOrderReceipt.update({
-                where: { id: receipt.id },
-                data: {
-                  inwardedQty: { increment: 1 },
-                  updatedBy: userId,
-                },
-              });
-
-              // 6. Reserve this item for the sale order with eye stamp
-              await inventoryService.reserveInventoryForSale(
-                item.id,
-                1,
-                so.id,
-                userId,
-                tx,
-                { issuedEye }
-              );
-            }
-          } else {
-            // Standard inventory item — always one unit per eye with issuedEye
-            // stamp (even when both eyes resolve to the same inv_* source id).
-            // Sequential calls: first may split a RESERVED child + decrement
-            // source; second reserves from remaining source or fully consumes it.
-            const inventoryItemId = typeof itemId === 'string' && itemId.startsWith('inv_')
-              ? parseInt(itemId.replace('inv_', ''), 10)
-              : parseInt(itemId, 10);
-
-            for (const eye of issuedEyes) {
-              await inventoryService.reserveInventoryForSale(
-                inventoryItemId,
-                1,
-                so.id,
-                userId,
-                tx,
-                { issuedEye: eye }
-              );
-            }
-          }
-        } catch (err) {
-          const reason = err?.message || 'Failed to reserve inventory item';
-          throw new APIError(
-            `Could not reserve inventory item ${itemId}: ${reason}`,
-            err?.statusCode || 400,
-            err?.code || 'RESERVE_FAILED'
-          );
-        }
-      }
+      const mergedAlternateNote = [so.alternateLensNote, alternateLensNote]
+        .filter((part, idx, arr) => part && arr.indexOf(part) === idx)
+        .join('; ') || null;
 
       return saleOrderStatusService.transition({
         tx,
         saleOrderId,
         toStatus: 'PRE_QC',
         userId,
-        remark: alternateLensNote || 'Stock issued to Pre-QC station',
+        remark: mergedAlternateNote || 'Stock issued to Pre-QC station',
         source: 'INVENTORY',
         // M2: only ever sets alternateLensNote — never lens_id/coating_id/category_id/pricing.
         // Persist destination Tray on SO; do not move inventory Bin (tray_id).
         extraOrderData: {
           locationTrayId: parsedLocationTrayId,
-          ...(alternateLensNote ? { alternateLensNote } : {}),
+          ...(mergedAlternateNote ? { alternateLensNote: mergedAlternateNote } : {}),
         },
       });
     });

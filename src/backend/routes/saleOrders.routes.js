@@ -960,6 +960,11 @@ router.post('/:id/issue-to-pre-qc',
   controller.issueToPreQc.bind(controller)
 );
 
+router.post('/:id/reserve-partial',
+  authenticateToken,
+  controller.reservePartial.bind(controller)
+);
+
 router.post('/:id/cancel',
   authenticateToken,
   controller.cancelSaleOrder.bind(controller)

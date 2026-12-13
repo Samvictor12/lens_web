@@ -11,7 +11,7 @@ export const soRequestQueueGroupingOptions = [
   { id: "product", name: "Product" },
 ];
 
-export { procurementBadgeStyles } from "@/constants/saleOrderStatus";
+export { procurementBadgeStyles } from "../../constants/saleOrderStatus.js";
 
 /** @typedef {'available' | 'partial' | 'no_stock'} SoQueueStockStatus */
 
@@ -49,3 +49,72 @@ export const soQueueStockStatusLabels = {
   partial: "Partial Stock",
   no_stock: "No Stock",
 };
+
+/**
+ * Per-eye badge label & Tailwind classes for an SO Request Queue card.
+ * @param {'right' | 'left'} side
+ * @param {object} order
+ */
+export function getQueueEyeBadgeInfo(side, order) {
+  const prefix = side === "right" ? "R" : "L";
+  const readiness = order?.issueReadiness?.[side];
+  if (readiness?.alreadyHasLens) {
+    return {
+      label: `${prefix}: Has lens`,
+      className: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    };
+  }
+
+  const isShort = side === "right" ? Boolean(order?.shortageRight) : Boolean(order?.shortageLeft);
+  if (!isShort) {
+    return {
+      label: `${prefix}: Ready to issue`,
+      className: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    };
+  }
+
+  const physicalQty =
+    side === "right" ? Number(order?.physicalRightQty) || 0 : Number(order?.physicalLeftQty) || 0;
+  const rawQty =
+    side === "right" ? Number(order?.rawRightQty) || 0 : Number(order?.rawLeftQty) || 0;
+
+  if (physicalQty > 0) {
+    return {
+      label: `${prefix}: Claimed (${physicalQty} in bin)`,
+      className: "bg-amber-50 text-amber-800 border-amber-200",
+    };
+  }
+
+  if (rawQty > 0) {
+    return {
+      label: `${prefix}: Claimed (inward)`,
+      className: "bg-amber-50 text-amber-800 border-amber-200",
+    };
+  }
+
+  return {
+    label: `${prefix}: No stock`,
+    className: "bg-red-50 text-red-700 border-red-200",
+  };
+}
+
+/**
+ * Returns a concise note when physical bin stock exists for a short/no-stock eye
+ * (`shortageRight` / `shortageLeft`) and earlier queue SOs hold the FIFO claims.
+ * Ignores physical bin stock belonging to eyes that are already Ready to issue.
+ * @param {object} order
+ * @param {SoQueueStockStatus} stockStatus
+ */
+export function getQueueSoftClaimNote(order, stockStatus) {
+  if (stockStatus === "available") return null;
+  const rightShortHasBin =
+    Boolean(order?.shortageRight) && (Number(order?.physicalRightQty) || 0) > 0;
+  const leftShortHasBin =
+    Boolean(order?.shortageLeft) && (Number(order?.physicalLeftQty) || 0) > 0;
+  if (!rightShortHasBin && !leftShortHasBin) return null;
+
+  const physicalUniqueQty = Number(order?.physicalUniqueQty) || 0;
+  if (physicalUniqueQty <= 0) return null;
+  const unitLabel = physicalUniqueQty === 1 ? "pc" : "pcs";
+  return `${physicalUniqueQty} ${unitLabel} in bin — reserved FIFO by earlier SOs`;
+}

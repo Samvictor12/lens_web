@@ -24,6 +24,30 @@ import { getLocationDropdown } from "@/services/location";
 import { formatCurrency } from "./Inventory.constants";
 import { formatItemPowerRange } from "./useInventoryColumns";
 
+// Exact fixed widths and left offsets so Product Name -> Eye stay pinned together under horizontal scroll.
+const PIVOT_FIXED_COLS = {
+  groupHeader:
+    "sm:sticky sm:left-0 sm:z-20 sm:w-[443px] sm:min-w-[443px] sm:shadow-[inset_-1px_0_0_#e2e8f0,2px_0_5px_-2px_rgba(0,0,0,0.1)]",
+  productName: {
+    base: "w-[165px] min-w-[165px] max-w-[165px] sticky left-0 shadow-[inset_-1px_0_0_#e2e8f0,2px_0_5px_-2px_rgba(0,0,0,0.08)] sm:shadow-[inset_-1px_0_0_#e2e8f0]",
+  },
+  coating: {
+    base: "w-[80px] min-w-[80px] max-w-[80px] sm:sticky sm:left-[165px] sm:shadow-[inset_-1px_0_0_#e2e8f0]",
+  },
+  sph: {
+    base: "w-[52px] min-w-[52px] max-w-[52px] sm:sticky sm:left-[245px] sm:shadow-[inset_-1px_0_0_#e2e8f0]",
+  },
+  cyl: {
+    base: "w-[52px] min-w-[52px] max-w-[52px] sm:sticky sm:left-[297px] sm:shadow-[inset_-1px_0_0_#e2e8f0]",
+  },
+  add: {
+    base: "w-[52px] min-w-[52px] max-w-[52px] sm:sticky sm:left-[349px] sm:shadow-[inset_-1px_0_0_#e2e8f0]",
+  },
+  eye: {
+    base: "w-[42px] min-w-[42px] max-w-[42px] sm:sticky sm:left-[401px] sm:shadow-[inset_-1px_0_0_#e2e8f0,2px_0_5px_-2px_rgba(0,0,0,0.1)]",
+  },
+};
+
 export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK" }) {
   const { toast } = useToast();
   
@@ -797,7 +821,7 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                 <thead className="sticky top-0 z-30">
                   {/* Row 1: Location Headers */}
                   <tr className="bg-slate-100 text-slate-700 font-bold border-b text-[11px]">
-                    <th colSpan={6} className="p-2.5 border-r text-left bg-slate-100 sticky left-0 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">
+                    <th colSpan={6} className={`p-2.5 border-r text-left bg-slate-100 ${PIVOT_FIXED_COLS.groupHeader}`}>
                       Product Details
                     </th>
                     {pivotData.locations.map((loc) => (
@@ -811,12 +835,12 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                   </tr>
                   {/* Row 2: Tray Headers */}
                   <tr className="bg-slate-50 text-slate-600 font-semibold border-b text-[10px]">
-                    <th className="p-2 border-r text-left min-w-[160px] bg-slate-50 sticky left-0 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">Product Name</th>
-                    <th className="p-2 border-r text-left min-w-[80px] bg-slate-50">Coating</th>
-                    <th className="p-2 border-r text-center min-w-[50px] bg-slate-50">SPH</th>
-                    <th className="p-2 border-r text-center min-w-[50px] bg-slate-50">CYL</th>
-                    <th className="p-2 border-r text-center min-w-[50px] bg-slate-50">ADD</th>
-                    <th className="p-2 border-r text-center min-w-[40px] bg-slate-50">Eye</th>
+                    <th className={`p-2 border-r text-left bg-slate-50 z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.productName.base}`}>Product Name</th>
+                    <th className={`p-2 border-r text-left bg-slate-50 sm:z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.coating.base}`}>Coating</th>
+                    <th className={`p-2 border-r text-center bg-slate-50 sm:z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.sph.base}`}>SPH</th>
+                    <th className={`p-2 border-r text-center bg-slate-50 sm:z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.cyl.base}`}>CYL</th>
+                    <th className={`p-2 border-r text-center bg-slate-50 sm:z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.add.base}`}>ADD</th>
+                    <th className={`p-2 border-r text-center bg-slate-50 sm:z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.eye.base}`}>Eye</th>
                     {pivotData.locations.map((loc) =>
                       loc.trays.map((tray) => (
                         <th key={tray.id} className="p-2 border-r text-center font-normal min-w-[80px]">
@@ -829,16 +853,18 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                 </thead>
                 <tbody>
                   {pivotData.products.map((prod) => (
-                    <tr key={prod.key} className="hover:bg-slate-50/70 border-b text-xs transition-colors">
+                    <tr key={prod.key} className="group hover:bg-slate-50 border-b text-xs transition-colors">
                       {/* Row Product Attributes */}
-                      <td className="p-2 border-r font-medium bg-white sticky left-0 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)] truncate max-w-[200px]" title={prod.lensProduct?.lens_name}>
+                      <td className={`p-2 border-r font-medium bg-white group-hover:bg-slate-50 z-10 truncate ${PIVOT_FIXED_COLS.productName.base}`} title={prod.lensProduct?.lens_name}>
                         {prod.lensProduct?.lens_name || "—"}
                       </td>
-                      <td className="p-2 border-r truncate max-w-[100px]">{prod.coating?.name || "—"}</td>
-                      <td className="p-2 border-r text-center font-mono">{prod.sph}</td>
-                      <td className="p-2 border-r text-center font-mono">{prod.cyl}</td>
-                      <td className="p-2 border-r text-center font-mono">{prod.add}</td>
-                      <td className="p-2 border-r text-center font-semibold">{prod.eye || "—"}</td>
+                      <td className={`p-2 border-r bg-white group-hover:bg-slate-50 sm:z-10 truncate ${PIVOT_FIXED_COLS.coating.base}`} title={prod.coating?.name}>
+                        {prod.coating?.name || "—"}
+                      </td>
+                      <td className={`p-2 border-r text-center font-mono bg-white group-hover:bg-slate-50 sm:z-10 whitespace-nowrap ${PIVOT_FIXED_COLS.sph.base}`}>{prod.sph}</td>
+                      <td className={`p-2 border-r text-center font-mono bg-white group-hover:bg-slate-50 sm:z-10 whitespace-nowrap ${PIVOT_FIXED_COLS.cyl.base}`}>{prod.cyl}</td>
+                      <td className={`p-2 border-r text-center font-mono bg-white group-hover:bg-slate-50 sm:z-10 whitespace-nowrap ${PIVOT_FIXED_COLS.add.base}`}>{prod.add}</td>
+                      <td className={`p-2 border-r text-center font-semibold bg-white group-hover:bg-slate-50 sm:z-10 whitespace-nowrap ${PIVOT_FIXED_COLS.eye.base}`}>{prod.eye || "—"}</td>
                       
                       {/* Tray Stock Quantity Cells */}
                       {pivotData.locations.map((loc) =>

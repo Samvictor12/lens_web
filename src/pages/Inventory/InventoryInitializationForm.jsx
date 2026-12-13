@@ -9,24 +9,17 @@ import { FormInput } from "@/components/ui/form-input";
 import { useToast } from "@/hooks/use-toast";
 import { getInventoryDropdowns, bulkInwardFromGrid, getTrayOccupancy } from "@/services/inventory";
 import { getTraysByLocation } from "@/services/tray";
+import {
+  getProductCategoryName,
+  isProgressiveProduct,
+  isBifocalProduct,
+} from "./inventoryProductPowers";
 
 const fmtPower = (v) => {
   const n = parseFloat(v);
   if (Number.isNaN(n)) return String(v ?? "");
   if (n === 0) return "0.00";
   return n > 0 ? `+${n.toFixed(2)}` : n.toFixed(2);
-};
-
-const getProductCategoryName = (product) =>
-  String(product?.categoryName || product?.category?.name || "").trim();
-
-// Progressive is the only per-eye category (matches BulkLensSelection / PO inward).
-const isProgressiveProduct = (product) =>
-  getProductCategoryName(product).toLowerCase().includes("prog");
-
-const isBifocalProduct = (product) => {
-  const lower = getProductCategoryName(product).toLowerCase();
-  return lower.includes("bifocal") || lower.includes("bi-focal");
 };
 
 /** Generate 0.25-step power sequence from `fromVal` toward `toVal` in either direction. */

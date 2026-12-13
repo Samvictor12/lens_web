@@ -68,7 +68,7 @@ describe('SO Request Queue stock availability checks', () => {
         orderNo,
         customerId: customer.id,
         status: 'DRAFT',
-        procurementType: 'RX',
+        procurementType: location?.godownType || 'STOCK',
         rightEye: true,
         leftEye: false,
         lens_id: lens.id,

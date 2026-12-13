@@ -263,6 +263,29 @@ export const issueSoToPreQc = async (
 };
 
 /**
+ * Reserve available eye stock on a partial-stock SO without leaving DRAFT/queue.
+ */
+export const reservePartialSoStock = async (
+  id,
+  inventoryItemIds = [],
+  isAlternate = false,
+  eyeItems = {}
+) => {
+    try {
+        return await apiClient("post", `/sale-orders/${id}/reserve-partial`, {
+            data: {
+                inventoryItemIds,
+                ...(eyeItems.rightItemId != null ? { rightItemId: eyeItems.rightItemId } : {}),
+                ...(eyeItems.leftItemId != null ? { leftItemId: eyeItems.leftItemId } : {}),
+                ...(isAlternate ? { isAlternate: true } : {}),
+            },
+        });
+    } catch (error) {
+        rethrowSaleOrderError(error, "Failed to reserve stock on order");
+    }
+};
+
+/**
  * Get matching available inventory items on a FIFO basis for a sale order
  */
 export const getMatchingInventoryFIFO = async (saleOrderId) => {

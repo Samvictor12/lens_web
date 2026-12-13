@@ -615,6 +615,25 @@ export class SaleOrderController {
     }
   }
 
+  async reservePartial(req, res, next) {
+    try {
+      const validation = validateIdParam(req.params.id);
+      if (!validation.isValid) {
+        return res.status(400).json({ success: false, message: 'Validation failed', errors: validation.errors });
+      }
+      const userId = req.user?.id || 1;
+      const order = await saleOrderWorkflowService.reservePartialEyes(validation.data, userId, {
+        inventoryItemIds: req.body?.inventoryItemIds,
+        rightItemId: req.body?.rightItemId ?? null,
+        leftItemId: req.body?.leftItemId ?? null,
+        isAlternate: Boolean(req.body?.isAlternate),
+      });
+      res.status(200).json({ success: true, message: 'Available eye stock reserved on order', data: order });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async cancelSaleOrder(req, res, next) {
     try {
       const validation = validateIdParam(req.params.id);

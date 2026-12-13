@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/use-toast';
 import {
   getInventorySoQueue,
   issueSoToPreQc,
+  reservePartialSoStock,
   raisePoFromSo,
   confirmSoReset,
 } from '@/services/saleOrder';
@@ -23,6 +24,8 @@ import {
   getSoQueueStockStatus,
   soQueueStockStatusStyles,
   soQueueStockStatusLabels,
+  getQueueEyeBadgeInfo,
+  getQueueSoftClaimNote,
 } from './InventoryRequestQueue.constants';
 import InventoryRequestQueueFilter from './InventoryRequestQueueFilter';
 import RaisePoModal from '@/components/sale-order/RaisePoModal';
@@ -91,7 +94,15 @@ function DetailRow({ label, value }) {
   );
 }
 
-function QueueCard({ order, onIssue, onAlternate, onRaisePo, onConfirmReset, busy }) {
+function QueueCard({
+  order,
+  onIssue,
+  onReservePartial,
+  onAlternate,
+  onRaisePo,
+  onConfirmReset,
+  busy,
+}) {
   const badge = queueBadge(order.status);
   const statusClass = statusColors[order.status] || statusColors.DRAFT;
   const needsReset = RESET_ELIGIBLE.includes(order.status);
@@ -101,6 +112,16 @@ function QueueCard({ order, onIssue, onAlternate, onRaisePo, onConfirmReset, bus
     ['DRAFT', 'PO_RECEIVED', 'PO_CANCELLED'].includes(order.status) &&
     freeLensOk &&
     stockStatus === 'available';
+  const canReservePartial =
+    ['DRAFT', 'PO_RECEIVED', 'PO_CANCELLED'].includes(order.status) &&
+    freeLensOk &&
+    stockStatus === 'partial';
+  const reservePartialLabel =
+    !order.shortageLeft && order.shortageRight
+      ? 'Reserve L Eye'
+      : !order.shortageRight && order.shortageLeft
+        ? 'Reserve R Eye'
+        : 'Reserve Available';
   const canRaisePo =
     ['DRAFT', 'PO_CANCELLED'].includes(order.status) &&
     !hasActiveLinkedPo(order) &&
@@ -165,32 +186,29 @@ function QueueCard({ order, onIssue, onAlternate, onRaisePo, onConfirmReset, bus
                 {soQueueStockStatusLabels[stockStatus]}
               </Badge>
             </div>
+            {getQueueSoftClaimNote(order, stockStatus) && (
+              <div className="text-[11px] font-medium text-amber-700 mt-0.5">
+                {getQueueSoftClaimNote(order, stockStatus)}
+              </div>
+            )}
             {(order.issueReadiness?.right || order.issueReadiness?.left) && (
               <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {order.rightEye && (
-                  <Badge
-                    variant="outline"
-                    className={`text-[10px] py-0 px-1.5 ${
-                      order.issueReadiness.right?.alreadyHasLens
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                        : 'bg-amber-50 text-amber-800 border-amber-200'
-                    }`}
-                  >
-                    R: {order.issueReadiness.right?.alreadyHasLens ? 'Has lens' : 'Issue stock'}
-                  </Badge>
-                )}
-                {order.leftEye && (
-                  <Badge
-                    variant="outline"
-                    className={`text-[10px] py-0 px-1.5 ${
-                      order.issueReadiness.left?.alreadyHasLens
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                        : 'bg-amber-50 text-amber-800 border-amber-200'
-                    }`}
-                  >
-                    L: {order.issueReadiness.left?.alreadyHasLens ? 'Has lens' : 'Issue stock'}
-                  </Badge>
-                )}
+                {[
+                  ['right', order.rightEye],
+                  ['left', order.leftEye],
+                ].map(([side, enabled]) => {
+                  if (!enabled) return null;
+                  const badgeInfo = getQueueEyeBadgeInfo(side, order);
+                  return (
+                    <Badge
+                      key={side}
+                      variant="outline"
+                      className={`text-[10px] py-0 px-1.5 ${badgeInfo.className}`}
+                    >
+                      {badgeInfo.label}
+                    </Badge>
+                  );
+                })}
               </div>
             )}
             <DetailRow label="Product" value={order.lensProduct?.lens_name} />
@@ -222,11 +240,24 @@ function QueueCard({ order, onIssue, onAlternate, onRaisePo, onConfirmReset, bus
             Confirm reset → Draft
           </Button>
         ) : (
-          canIssue && (
-            <Button size="sm" onClick={() => onIssue(order)} disabled={busy}>
-              Issue &amp; Pre-QC
-            </Button>
-          )
+          <>
+            {canIssue && (
+              <Button size="sm" onClick={() => onIssue(order)} disabled={busy}>
+                Issue &amp; Pre-QC
+              </Button>
+            )}
+            {canReservePartial && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="border-emerald-300 text-emerald-800 hover:bg-emerald-50"
+                onClick={() => onReservePartial(order)}
+                disabled={busy}
+              >
+                {reservePartialLabel}
+              </Button>
+            )}
+          </>
         )}
         {canAlternate && (
           <Button
@@ -267,6 +298,7 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
   const [localRefreshKey, setLocalRefreshKey] = useState(0);
   const [pickModalOrder, setPickModalOrder] = useState(null);
   const [isAlternatePick, setIsAlternatePick] = useState(false);
+  const [isPartialReservePick, setIsPartialReservePick] = useState(false);
   const [raisePoOrder, setRaisePoOrder] = useState(null);
   const [isRaisePoModalOpen, setIsRaisePoModalOpen] = useState(false);
   const [isRaisingPo, setIsRaisingPo] = useState(false);
@@ -343,11 +375,19 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
 
   const handleIssueClick = (order) => {
     setIsAlternatePick(false);
+    setIsPartialReservePick(false);
+    setPickModalOrder(order);
+  };
+
+  const handleReservePartialClick = (order) => {
+    setIsAlternatePick(false);
+    setIsPartialReservePick(true);
     setPickModalOrder(order);
   };
 
   const handleAlternateClick = (order) => {
     setIsAlternatePick(true);
+    setIsPartialReservePick(false);
     setPickModalOrder(order);
   };
 
@@ -357,7 +397,7 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
     const rightItemId = Array.isArray(pick) ? null : pick?.rightItemId ?? null;
     const leftItemId = Array.isArray(pick) ? null : pick?.leftItemId ?? null;
     const locationTrayId = Array.isArray(pick) ? null : pick?.locationTrayId ?? null;
-    if (!locationTrayId) {
+    if (!isPartialReservePick && !locationTrayId) {
       toast({
         title: 'Tray required',
         description: 'Select a destination Tray before issuing to Pre-QC.',
@@ -367,21 +407,37 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
     }
     setBusy(true);
     try {
-      const res = await issueSoToPreQc(
-        pickModalOrder.id,
-        itemIds,
-        isAlternatePick,
-        { rightItemId, leftItemId },
-        locationTrayId
-      );
+      const res = isPartialReservePick
+        ? await reservePartialSoStock(pickModalOrder.id, itemIds, isAlternatePick, {
+            rightItemId,
+            leftItemId,
+          })
+        : await issueSoToPreQc(
+            pickModalOrder.id,
+            itemIds,
+            isAlternatePick,
+            { rightItemId, leftItemId },
+            locationTrayId
+          );
       if (res.success) {
-        toast({ title: isAlternatePick ? 'Alternate lens issued to Pre-QC' : 'Issued to Pre-QC' });
+        toast({
+          title: isPartialReservePick
+            ? 'Available eye stock reserved'
+            : isAlternatePick
+              ? 'Alternate lens issued to Pre-QC'
+              : 'Issued to Pre-QC',
+        });
         setPickModalOrder(null);
         setIsAlternatePick(false);
+        setIsPartialReservePick(false);
         load();
       }
     } catch (e) {
-      toast({ title: 'Issue failed', description: e.message, variant: 'destructive' });
+      toast({
+        title: isPartialReservePick ? 'Reserve failed' : 'Issue failed',
+        description: e.message,
+        variant: 'destructive',
+      });
     } finally {
       setBusy(false);
     }
@@ -560,6 +616,7 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
                 key={o.id}
                 order={o}
                 onIssue={handleIssueClick}
+                onReservePartial={handleReservePartialClick}
                 onAlternate={handleAlternateClick}
                 onRaisePo={handleRaisePoClick}
                 onConfirmReset={handleConfirmReset}
@@ -595,6 +652,7 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
                         key={o.id}
                         order={o}
                         onIssue={handleIssueClick}
+                        onReservePartial={handleReservePartialClick}
                         onAlternate={handleAlternateClick}
                         onRaisePo={handleRaisePoClick}
                         onConfirmReset={handleConfirmReset}
@@ -627,10 +685,12 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
           requiredEyes={{ rightEye: pickModalOrder.rightEye, leftEye: pickModalOrder.leftEye }}
           issueReadiness={pickModalOrder.issueReadiness || null}
           isAlternate={isAlternatePick}
+          isPartialReserve={isPartialReservePick}
           onConfirm={handleConfirmIssue}
           onCancel={() => {
             setPickModalOrder(null);
             setIsAlternatePick(false);
+            setIsPartialReservePick(false);
           }}
         />
       )}
