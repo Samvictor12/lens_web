@@ -10,6 +10,11 @@ import {
   getQueueEyeBadgeInfo,
   getQueueSoftClaimNote,
 } from '../../../pages/Inventory/InventoryRequestQueue.constants.js';
+import {
+  computeInitialEyePicks,
+  selectEyePick,
+  isHeldByOtherEye,
+} from '../../../pages/Inventory/stockPickHelpers.js';
 
 const saleOrderService = new SaleOrderService();
 const inventoryService = new InventoryService();
@@ -798,5 +803,217 @@ describe('FIFO stock matching & soft-allocation regressions', () => {
       await prisma.saleOrderStatusLog.deleteMany({ where: { saleOrderId: so.id } }).catch(() => {});
       await prisma.saleOrder.delete({ where: { id: so.id } }).catch(() => {});
     }
+  });
+
+  it('Single Vision same-spec 1-pc stock prefers R cleanly without false earlier-SO note, and 2-pc with 1 earlier claim reflects exact 1 remaining on L', async () => {
+    expect(svCategory).toBeTruthy();
+    const vendor = await prisma.vendor.findFirst({ where: { delete_status: false } });
+    expect(vendor).toBeTruthy();
+
+    const ts = Date.now();
+    const t0 = new Date(Date.now() - 60_000);
+    const t1 = new Date(Date.now() - 30_000);
+
+    const soShared = await prisma.saleOrder.create({
+      data: {
+        orderNo: `TEST-SHARED1-${ts}`,
+        customerId: customer.id,
+        status: 'DRAFT',
+        procurementType: location?.godownType || 'STOCK',
+        rightEye: true,
+        leftEye: true,
+        lens_id: lens.id,
+        category_id: svCategory.id,
+        coating_id: coating?.id ?? null,
+        Type_id: type?.id ?? null,
+        rightSpherical: '-9.11',
+        rightCylindrical: '0',
+        leftSpherical: '-9.11',
+        leftCylindrical: '0',
+        createdAt: t1,
+        createdBy: user.id,
+      },
+    });
+
+    const singleUnit = await prisma.inventoryItem.create({
+      data: {
+        lens_id: lens.id,
+        category_id: svCategory.id,
+        coating_id: coating?.id ?? null,
+        Type_id: type?.id ?? null,
+        location_id: location.id,
+        tray_id: tray.id,
+        quantity: 1,
+        costPrice: 100,
+        rightEye: true,
+        leftEye: false,
+        rightSpherical: '-9.11',
+        rightCylindrical: '0',
+        status: 'AVAILABLE',
+        createdBy: user.id,
+      },
+    });
+    await inventoryService.updateInventoryStock(singleUnit, 1, 'ADD');
+
+    let soEarlier = null;
+    let extraUnit = null;
+    let poR = null;
+
+    try {
+      // 1) Pure 1-pc shared Single Vision order: R gets preference, L must NOT falsely report earlier-SO claim
+      const q1 = await saleOrderWorkflowService.getInventoryQueue({ orderNo: soShared.orderNo });
+      const row1 = q1.data.find((o) => o.id === soShared.id);
+      expect(row1?.isStockAvailable).toBe(false);
+      expect(row1?.shortageRight).toBe(false);
+      expect(row1?.shortageLeft).toBe(true);
+      expect(row1?.physicalRightQty).toBe(1);
+      expect(row1?.physicalLeftQty).toBe(0);
+      expect(row1?.physicalUniqueQty).toBe(0);
+      expect(getSoQueueStockStatus(row1)).toBe('partial');
+      expect(getQueueSoftClaimNote(row1, 'partial')).toBeNull();
+      expect(getQueueEyeBadgeInfo('right', row1).label).toBe('R: Ready to issue');
+      expect(getQueueEyeBadgeInfo('left', row1).label).toBe('L: No stock');
+
+      // 2) Add a 2nd unit AND an earlier single-eye SO claiming 1 unit: R gets remaining 1, L accurately shows 1 claimed earlier
+      extraUnit = await prisma.inventoryItem.create({
+        data: {
+          lens_id: lens.id,
+          category_id: svCategory.id,
+          coating_id: coating?.id ?? null,
+          Type_id: type?.id ?? null,
+          location_id: location.id,
+          tray_id: tray.id,
+          quantity: 1,
+          costPrice: 100,
+          rightEye: true,
+          leftEye: false,
+          rightSpherical: '-9.11',
+          rightCylindrical: '0',
+          status: 'AVAILABLE',
+          createdBy: user.id,
+        },
+      });
+      await inventoryService.updateInventoryStock(extraUnit, 1, 'ADD');
+
+      soEarlier = await prisma.saleOrder.create({
+        data: {
+          orderNo: `TEST-SHARED1-EARLIER-${ts}`,
+          customerId: customer.id,
+          status: 'DRAFT',
+          procurementType: location?.godownType || 'STOCK',
+          rightEye: true,
+          leftEye: false,
+          lens_id: lens.id,
+          category_id: svCategory.id,
+          coating_id: coating?.id ?? null,
+          Type_id: type?.id ?? null,
+          rightSpherical: '-9.11',
+          rightCylindrical: '0',
+          createdAt: t0,
+          createdBy: user.id,
+        },
+      });
+
+      const q2 = await saleOrderWorkflowService.getInventoryQueue({ orderNo: soShared.orderNo });
+      const row2 = q2.data.find((o) => o.id === soShared.id);
+      expect(row2?.shortageRight).toBe(false);
+      expect(row2?.shortageLeft).toBe(true);
+      expect(row2?.physicalLeftQty).toBe(1);
+      expect(row2?.physicalUniqueQty).toBe(1);
+      expect(getQueueSoftClaimNote(row2, 'partial')).toBe('1 pc in bin — reserved FIFO by earlier SOs');
+
+      // 3) Remove extraUnit & earlier SO, reserve default R eye (1 pc), and Raise PO creates Left Eye only (qty 1)
+      await cleanupItems([extraUnit.id]);
+      extraUnit = null;
+      await prisma.saleOrder.delete({ where: { id: soEarlier.id } });
+      soEarlier = null;
+
+      await saleOrderWorkflowService.reservePartialEyes(soShared.id, user.id, {
+        rightItemId: `inv_${singleUnit.id}`,
+      });
+      poR = await saleOrderWorkflowService.raisePoFromSo(soShared.id, user.id, {
+        vendorId: vendor.id,
+        source: 'INVENTORY',
+      });
+      expect(poR.rightEye).toBe(false);
+      expect(poR.leftEye).toBe(true);
+      expect(poR.quantity).toBe(1);
+
+      await saleOrderWorkflowService.cancelSaleOrder(soShared.id, user.id, 'Reset cleanup');
+    } finally {
+      if (poR) await prisma.purchaseOrder.delete({ where: { id: poR.id } }).catch(() => {});
+      await cleanupStockBucket({
+        lensId: lens.id,
+        categoryId: svCategory.id,
+        typeId: type?.id ?? null,
+        locationId: location.id,
+        trayId: tray.id,
+      });
+      await prisma.inventoryTransaction.deleteMany({ where: { saleOrderId: soShared.id } }).catch(() => {});
+      await cleanupItems([singleUnit.id, ...(extraUnit ? [extraUnit.id] : [])]);
+      await prisma.saleOrderStatusLog.deleteMany({ where: { saleOrderId: soShared.id } }).catch(() => {});
+      if (soEarlier) await prisma.saleOrder.delete({ where: { id: soEarlier.id } }).catch(() => {});
+      await prisma.saleOrder.delete({ where: { id: soShared.id } }).catch(() => {});
+    }
+  });
+
+  it('StockPickModal helpers prioritize R on shared 1-pc stock and allow swapping R <-> L cleanly', () => {
+    const sharedOne = [{ id: 'inv_1', quantity: 1 }];
+    const initialShared = computeInitialEyePicks({
+      needsRight: true,
+      needsLeft: true,
+      rightMatches: sharedOne,
+      leftMatches: sharedOne,
+    });
+    expect(initialShared.rightEyeItemId).toBe('inv_1');
+    expect(initialShared.leftEyeItemId).toBeUndefined();
+    expect(isHeldByOtherEye({ id: 'inv_1', quantity: 1 }, initialShared.rightEyeItemId)).toBe(true);
+
+    // Partial reserve: clicking L swaps the 1 unit cleanly from R -> L
+    const swappedToLeft = selectEyePick(initialShared, {
+      eyeKey: 'leftEyeItemId',
+      itemId: 'inv_1',
+      rightMatches: sharedOne,
+      leftMatches: sharedOne,
+      isPartialReserve: true,
+    });
+    expect(swappedToLeft.leftEyeItemId).toBe('inv_1');
+    expect(swappedToLeft.rightEyeItemId).toBeNull();
+
+    // Alternate mode: [Exact qty 1, Alternate qty 2] defaults to R=Exact, L=Alternate;
+    // selecting Exact on L shifts R cleanly onto Alternate
+    const mixed = [
+      { id: 'inv_exact', quantity: 1 },
+      { id: 'inv_alt', quantity: 2 },
+    ];
+    const initialAlt = computeInitialEyePicks({
+      needsRight: true,
+      needsLeft: true,
+      rightMatches: mixed,
+      leftMatches: mixed,
+    });
+    expect(initialAlt.rightEyeItemId).toBe('inv_exact');
+    expect(initialAlt.leftEyeItemId).toBe('inv_alt');
+
+    const swappedAltToLeft = selectEyePick(initialAlt, {
+      eyeKey: 'leftEyeItemId',
+      itemId: 'inv_exact',
+      rightMatches: mixed,
+      leftMatches: mixed,
+      isPartialReserve: false,
+    });
+    expect(swappedAltToLeft.leftEyeItemId).toBe('inv_exact');
+    expect(swappedAltToLeft.rightEyeItemId).toBe('inv_alt');
+
+    // Qty >= 2 shared row allows both eyes cleanly
+    const qtyTwo = [{ id: 'inv_2', quantity: 2 }];
+    const initialTwo = computeInitialEyePicks({
+      needsRight: true,
+      needsLeft: true,
+      rightMatches: qtyTwo,
+      leftMatches: qtyTwo,
+    });
+    expect(initialTwo.rightEyeItemId).toBe('inv_2');
+    expect(initialTwo.leftEyeItemId).toBe('inv_2');
   });
 });

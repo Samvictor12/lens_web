@@ -81,6 +81,19 @@ function requiredPoQty(order, eyeOverride) {
   return qty || 1;
 }
 
+const subtractMatchClaim = (matches = [], claimedMatchId = null) => {
+  if (!claimedMatchId) return matches;
+  let deducted = false;
+  return matches
+    .map((m) => {
+      if (!m || m.id !== claimedMatchId || deducted) return m;
+      deducted = true;
+      const nextQty = Math.max(0, (Number(m.quantity) || 0) - 1);
+      return nextQty > 0 ? { ...m, quantity: nextQty } : null;
+    })
+    .filter(Boolean);
+};
+
 const sumMatchQty = (matches = [], onlyPhysical = false) =>
   matches.reduce(
     (sum, m) => (onlyPhysical && m?.isReceipt ? sum : sum + (Number(m?.quantity) || 0)),
@@ -166,17 +179,21 @@ export async function computeQueueSoftAllocation({ procurementType } = {}) {
       pool
     );
     softReservedQty += result.claimedQty;
+    // Deduct unit claimed by this order's other eye so a 1-pc shared bucket
+    // allocated to R does not falsely show up as earlier-SO FIFO stock on L.
+    const availableRawRight = subtractMatchClaim(rawRight, result.claimedLeftId);
+    const availableRawLeft = subtractMatchClaim(rawLeft, result.claimedRightId);
     byOrderId.set(order.id, {
       ...result,
-      physicalRightQty: sumMatchQty(rawRight, true),
-      physicalLeftQty: sumMatchQty(rawLeft, true),
-      // Only count bin stock belonging to eye(s) that are actually short after FIFO claims
+      physicalRightQty: sumMatchQty(availableRawRight, true),
+      physicalLeftQty: sumMatchQty(availableRawLeft, true),
+      // Only count remaining bin stock belonging to eye(s) that are actually short
       physicalUniqueQty: sumUniquePhysicalQty(
-        result.shortageRight ? rawRight : [],
-        result.shortageLeft ? rawLeft : []
+        result.shortageRight ? availableRawRight : [],
+        result.shortageLeft ? availableRawLeft : []
       ),
-      rawRightQty: sumMatchQty(rawRight, false),
-      rawLeftQty: sumMatchQty(rawLeft, false),
+      rawRightQty: sumMatchQty(availableRawRight, false),
+      rawLeftQty: sumMatchQty(availableRawLeft, false),
     });
   }
 

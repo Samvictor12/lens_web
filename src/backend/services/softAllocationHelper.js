@@ -46,7 +46,7 @@ export function claimOneUnit(pool, matches = []) {
 }
 
 /**
- * Soft-allocate R/L (1 unit each when enabled) for a single SO against shared pool.
+ * Soft-allocate R/L (1 unit each when enabled; R has priority) for a single SO against shared pool.
  */
 export function softAllocateOrder(order, rightMatches = [], leftMatches = [], pool = createClaimPool()) {
   let coveredRight = !order.rightEye;
@@ -54,18 +54,26 @@ export function softAllocateOrder(order, rightMatches = [], leftMatches = [], po
   let shortageRight = false;
   let shortageLeft = false;
   let claimedQty = 0;
+  let claimedRightId = null;
+  let claimedLeftId = null;
 
   if (order.rightEye) {
     const claim = claimOneUnit(pool, rightMatches);
     coveredRight = Boolean(claim);
     shortageRight = !claim;
-    if (claim) claimedQty += 1;
+    if (claim) {
+      claimedQty += 1;
+      claimedRightId = claim.id ?? null;
+    }
   }
   if (order.leftEye) {
     const claim = claimOneUnit(pool, leftMatches);
     coveredLeft = Boolean(claim);
     shortageLeft = !claim;
-    if (claim) claimedQty += 1;
+    if (claim) {
+      claimedQty += 1;
+      claimedLeftId = claim.id ?? null;
+    }
   }
 
   return {
@@ -73,6 +81,8 @@ export function softAllocateOrder(order, rightMatches = [], leftMatches = [], po
     shortageRight,
     shortageLeft,
     claimedQty,
+    claimedRightId,
+    claimedLeftId,
   };
 }
 

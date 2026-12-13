@@ -7,6 +7,11 @@ import { FormSelect } from "@/components/ui/form-select";
 import { useToast } from "@/hooks/use-toast";
 import { getMatchingInventoryFIFO, getAlternateMatchingInventory } from "@/services/saleOrder";
 import { getLocationTrayDropdown } from "@/services/locationTray";
+import {
+  computeInitialEyePicks,
+  selectEyePick,
+  isHeldByOtherEye,
+} from "./stockPickHelpers.js";
 
 /**
  * Standalone "Inventory Stock Pick (FIFO Allocation)" modal.
@@ -71,27 +76,14 @@ export default function StockPickModal({
           const leftMatches = matches.leftEyeMatches || [];
           setFifoMatches({ rightEyeMatches: rightMatches, leftEyeMatches: leftMatches });
 
-          const usedCount = {};
-          const takeNext = (eyeMatches) => {
-            for (const m of eyeMatches) {
-              const available = Number(m.quantity) || 0;
-              const used = usedCount[m.id] || 0;
-              if (used < available) {
-                usedCount[m.id] = used + 1;
-                return m.id;
-              }
-            }
-            return eyeMatches[0]?.id;
-          };
-
-          const initialSelections = {};
-          if (needsRight && rightMatches.length > 0) {
-            initialSelections.rightEyeItemId = takeNext(rightMatches);
-          }
-          if (needsLeft && leftMatches.length > 0) {
-            initialSelections.leftEyeItemId = takeNext(leftMatches);
-          }
-          setSelectedFifoItems(initialSelections);
+          setSelectedFifoItems(
+            computeInitialEyePicks({
+              needsRight,
+              needsLeft,
+              rightMatches,
+              leftMatches,
+            })
+          );
         }
       } catch (error) {
         toast({
@@ -285,7 +277,34 @@ export default function StockPickModal({
     </div>
   );
 
-  const renderEyeSection = (label, badgeColor, matches, eyeKey, selectedId, onSelect) => (
+  const handleSelectEye = (eyeKey) => (itemId) =>
+    setSelectedFifoItems((prev) =>
+      selectEyePick(prev, {
+        eyeKey,
+        itemId,
+        rightMatches: fifoMatches.rightEyeMatches,
+        leftMatches: fifoMatches.leftEyeMatches,
+        isPartialReserve,
+      })
+    );
+
+  const renderEyeSection = (
+    label,
+    badgeColor,
+    matches,
+    eyeKey,
+    selectedId,
+    otherSelectedId,
+    otherLabel,
+    onSelect
+  ) => {
+    const allHeldByOther =
+      isPartialReserve &&
+      !selectedId &&
+      matches.length > 0 &&
+      matches.every((m) => isHeldByOtherEye(m, otherSelectedId));
+
+    return (
     <div className="space-y-3 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
       <div className="flex justify-between items-center flex-wrap gap-2">
         <h3 className="font-semibold text-sm text-slate-800 flex items-center gap-2">
@@ -294,7 +313,15 @@ export default function StockPickModal({
         </h3>
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="border-amber-200 text-amber-800 bg-amber-50">
-            {isPartialReserve ? "Reserve eye" : "Issue stock"}
+            {matches.length === 0 && isPartialReserve
+              ? "Short eye"
+              : allHeldByOther
+                ? `1 pc held by ${otherLabel} (click row to swap)`
+                : isPartialReserve
+                  ? selectedId
+                    ? "Reserve eye"
+                    : "Optional / not selected"
+                  : "Issue stock"}
           </Badge>
           {matches.length === 0 ? (
             <Badge variant="destructive">
@@ -407,10 +434,15 @@ export default function StockPickModal({
                       </div>
                     </td>
                   )}
-                  <td className="p-3 text-slate-700 flex items-center gap-2">
+                  <td className="p-3 text-slate-700 flex items-center gap-2 flex-wrap">
                     {idx === 0 && !item.isReceipt && (
                       <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border border-amber-200 text-[10px] py-0 px-1.5 uppercase font-bold">
                         Oldest / FIFO
+                      </Badge>
+                    )}
+                    {isHeldByOtherEye(item, otherSelectedId) && (
+                      <Badge className="bg-slate-100 text-slate-700 hover:bg-slate-100 border border-slate-300 text-[10px] py-0 px-1.5 font-medium">
+                        Held by {otherLabel} Eye — select to swap
                       </Badge>
                     )}
                     {item.isReceipt && (
@@ -491,7 +523,8 @@ export default function StockPickModal({
         </div>
       )}
     </div>
-  );
+    );
+  };
 
   return (
     <Dialog open size="wide" onOpenChange={(open) => { if (!open) onCancel?.(); }}>
@@ -622,7 +655,9 @@ export default function StockPickModal({
                   fifoMatches.rightEyeMatches,
                   "rightEye",
                   selectedFifoItems.rightEyeItemId,
-                  (id) => setSelectedFifoItems((prev) => ({ ...prev, rightEyeItemId: id }))
+                  selectedFifoItems.leftEyeItemId,
+                  "Left",
+                  handleSelectEye("rightEyeItemId")
                 )}
               {alreadyLeft &&
                 renderAlreadyHas(
@@ -637,7 +672,9 @@ export default function StockPickModal({
                   fifoMatches.leftEyeMatches,
                   "leftEye",
                   selectedFifoItems.leftEyeItemId,
-                  (id) => setSelectedFifoItems((prev) => ({ ...prev, leftEyeItemId: id }))
+                  selectedFifoItems.rightEyeItemId,
+                  "Right",
+                  handleSelectEye("leftEyeItemId")
                 )}
             </>
           )}

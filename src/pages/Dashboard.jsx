@@ -41,11 +41,18 @@ import { downloadExcel } from "@/pages/Accounting/FinancialReports/reportExport"
 import { downloadReportPng, ReportDownloadButton } from "@/pages/Accounting/FinancialReports/reportPng";
 import { InvoiceStatusBadge } from "@/pages/Billing/InvoiceCard";
 import FinanceDashboardMain from "@/pages/Accounting/FinanceDashboard/FinanceDashboardMain";
+import InventoryDashboardPane from "@/pages/Inventory/InventoryDashboardPane";
 import {
   appliedDashboardRange,
   DashboardPaneSwitch,
   DashboardRangeControls,
 } from "@/pages/dashboardDateRange";
+import {
+  DASHBOARD_CANVAS_CLASS,
+  DASHBOARD_CARD as CARD,
+  DashboardIconChip as IconChip,
+  DashboardWhiteCard as WhiteCard,
+} from "@/pages/dashboardTheme";
 
 const LINKS = {
   customers: "/sales/customers",
@@ -55,30 +62,12 @@ const LINKS = {
   dispatched: "/sales/orders?status=DISPATCHED",
   purchaseOrders: "/masters/purchase-orders",
   finance: "/accounts/finance-dashboard",
-  inventory: "/inventory/stock/dashboard",
+  inventory: "/inventory-dashboard",
   preQc: "/pre-qc/operator",
   fitting: "/fitting/operator",
   postQc: "/quality/operator",
   dispatch: "/dispatch",
   invoices: "/accounts/billing-and-invoicing",
-};
-
-const CHIP = {
-  blue: "bg-white text-blue-600",
-  violet: "bg-white text-violet-600",
-  green: "bg-white text-emerald-600",
-  amber: "bg-white text-amber-600",
-  red: "bg-white text-red-600",
-  teal: "bg-white text-teal-600",
-};
-
-const CARD = {
-  blue: "border-blue-100 bg-blue-50",
-  violet: "border-violet-100 bg-violet-50",
-  green: "border-emerald-100 bg-emerald-50",
-  amber: "border-amber-100 bg-amber-50",
-  red: "border-red-100 bg-red-50",
-  teal: "border-teal-100 bg-teal-50",
 };
 
 const LIST_MAX = 7;
@@ -105,22 +94,6 @@ function formatRatio(ratio) {
   const n = Number(ratio);
   if (!Number.isFinite(n)) return "0%";
   return `${(n * 100).toLocaleString("en-IN", { maximumFractionDigits: 1 })}%`;
-}
-
-function IconChip({ icon: Icon, tone = "blue", onColor = false }) {
-  return (
-    <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${onColor ? "bg-white/25 text-white" : CHIP[tone]}`}>
-      <Icon className="h-4 w-4" strokeWidth={1.75} />
-    </span>
-  );
-}
-
-function WhiteCard({ className = "", children }) {
-  return (
-    <div className={`rounded-2xl border border-slate-200/80 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.06)] ${className}`}>
-      {children}
-    </div>
-  );
 }
 
 function TextLink({ to, children = "View details", onColor = false }) {
@@ -286,7 +259,7 @@ function OperationsHome() {
   const png = (nodeRef, filename) => downloadReportPng(nodeRef.current, { filename, asOf: range.to });
 
   return (
-    <div className="flex-1 space-y-3 bg-[#f3f5f9] px-3 pb-16 pt-3 sm:px-4 sm:pb-24 sm:pt-3">
+    <div className={DASHBOARD_CANVAS_CLASS}>
       <div className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -907,10 +880,15 @@ function OpsSkeleton() {
 export default function Dashboard() {
   const { pathname } = useLocation();
   const financial = pathname.startsWith("/accounts/finance-dashboard");
+  const inventory = pathname.startsWith("/inventory-dashboard");
 
-  return financial
-    ? <FinanceDashboardMain headerSwitch={<DashboardPaneSwitch />} />
-    : <OperationsHome />;
+  if (financial) {
+    return <FinanceDashboardMain headerSwitch={<DashboardPaneSwitch />} />;
+  }
+  if (inventory) {
+    return <InventoryDashboardPane headerSwitch={<DashboardPaneSwitch />} />;
+  }
+  return <OperationsHome />;
 }
 
 function ReportRow({ icon, tone, label, value, hint, change, href }) {

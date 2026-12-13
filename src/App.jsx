@@ -207,6 +207,7 @@ const AppRoutes = () => (
       <Route path="/" element={<ProtectedRoute><HomeRedirect /></ProtectedRoute>} />
       <Route path="/no-access" element={<ProtectedRoute><NoAccess /></ProtectedRoute>} />
       <Route path="/dashboard" element={<ProtectedRoute allowedPermission="dashboard"><Dashboard /></ProtectedRoute>} />
+      <Route path="/inventory-dashboard" element={<ProtectedRoute allowedPermission="inventory"><Dashboard /></ProtectedRoute>} />
       <Route path="/sales/orders" element={<ProtectedRoute><SaleOrders /></ProtectedRoute>} />
       <Route path="/sales/orders/dif/:mode" element={<ProtectedRoute><SaleOrderForm /></ProtectedRoute>} />
       <Route path="/sales/orders/:mode" element={<div className="flex overflow-auto h-svh w-full"><SaleOrderForm /></div>} />
@@ -217,9 +218,10 @@ const AppRoutes = () => (
       <Route path="/sales/customers/:mode/:id" element={<ProtectedRoute><CustomerForm /></ProtectedRoute>} />
 
       {/* Inventory Routes */}
-      <Route path="/inventory/stock" element={<ProtectedRoute><Navigate to="/inventory/stock/dashboard" replace /></ProtectedRoute>} />
-      <Route path="/inventory/rx" element={<ProtectedRoute><Navigate to="/inventory/rx/dashboard" replace /></ProtectedRoute>} />
-      <Route path="/inventory/stock/dashboard" element={<ProtectedRoute><InventoryMain /></ProtectedRoute>} />
+      <Route path="/inventory/stock" element={<ProtectedRoute><Navigate to="/inventory/stock/request-queue" replace /></ProtectedRoute>} />
+      <Route path="/inventory/rx" element={<ProtectedRoute><Navigate to="/inventory/rx/request-queue" replace /></ProtectedRoute>} />
+      {/* Inventory Dashboard moved to /inventory-dashboard (Dashboard 3rd tab) */}
+      <Route path="/inventory/stock/dashboard" element={<ProtectedRoute><Navigate to="/inventory/stock/request-queue" replace /></ProtectedRoute>} />
       <Route path="/inventory/stock/inward" element={<ProtectedRoute><InventoryMain /></ProtectedRoute>} />
       <Route path="/inventory/stock/request-queue" element={<ProtectedRoute><InventoryMain /></ProtectedRoute>} />
       <Route path="/inventory/stock/transactions" element={<ProtectedRoute><InventoryMain /></ProtectedRoute>} />
@@ -227,7 +229,7 @@ const AppRoutes = () => (
       <Route path="/inventory/stock/audit" element={<ProtectedRoute><InventoryMain /></ProtectedRoute>} />
       <Route path="/inventory/stock/transactions/add" element={<ProtectedRoute><InventoryTransactionPage /></ProtectedRoute>} />
       <Route path="/inventory/stock/inward/:id/:receiptId" element={<ProtectedRoute><POInwardToInventory /></ProtectedRoute>} />
-      <Route path="/inventory/rx/dashboard" element={<ProtectedRoute><InventoryMain /></ProtectedRoute>} />
+      <Route path="/inventory/rx/dashboard" element={<ProtectedRoute><Navigate to="/inventory/rx/request-queue" replace /></ProtectedRoute>} />
       <Route path="/inventory/rx/inward" element={<ProtectedRoute><InventoryMain /></ProtectedRoute>} />
       <Route path="/inventory/rx/request-queue" element={<ProtectedRoute><InventoryMain /></ProtectedRoute>} />
       <Route path="/inventory/rx/transactions" element={<ProtectedRoute><InventoryMain /></ProtectedRoute>} />
@@ -235,13 +237,13 @@ const AppRoutes = () => (
       <Route path="/inventory/rx/audit" element={<ProtectedRoute><InventoryMain /></ProtectedRoute>} />
       <Route path="/inventory/rx/transactions/add" element={<ProtectedRoute><InventoryTransactionPage /></ProtectedRoute>} />
       <Route path="/inventory/rx/inward/:id/:receiptId" element={<ProtectedRoute><POInwardToInventory /></ProtectedRoute>} />
-      {/* Legacy inventory URLs → Stock Godown */}
-      <Route path="/inventory/dashboard" element={<ProtectedRoute><Navigate to="/inventory/stock/dashboard" replace /></ProtectedRoute>} />
-      <Route path="/inventory/items" element={<ProtectedRoute><Navigate to="/inventory/stock/dashboard" replace /></ProtectedRoute>} />
+      {/* Legacy inventory URLs → Stock Godown (SO Request Query) */}
+      <Route path="/inventory/dashboard" element={<ProtectedRoute><Navigate to="/inventory/stock/request-queue" replace /></ProtectedRoute>} />
+      <Route path="/inventory/items" element={<ProtectedRoute><Navigate to="/inventory/stock/request-queue" replace /></ProtectedRoute>} />
       <Route path="/inventory/inward" element={<ProtectedRoute><Navigate to="/inventory/stock/inward" replace /></ProtectedRoute>} />
       <Route path="/inventory/request-queue" element={<ProtectedRoute><Navigate to="/inventory/stock/request-queue" replace /></ProtectedRoute>} />
       <Route path="/inventory/transactions" element={<ProtectedRoute><Navigate to="/inventory/stock/transactions" replace /></ProtectedRoute>} />
-      <Route path="/inventory/reports" element={<ProtectedRoute><Navigate to="/inventory/stock/dashboard" replace /></ProtectedRoute>} />
+      <Route path="/inventory/reports" element={<ProtectedRoute><Navigate to="/inventory/stock/request-queue" replace /></ProtectedRoute>} />
       <Route path="/inventory/items/add" element={<ProtectedRoute><InventoryItemPage /></ProtectedRoute>} />
       <Route path="/inventory/items/edit/:id" element={<ProtectedRoute><InventoryItemPage /></ProtectedRoute>} />
       <Route path="/inventory/items/view/:id" element={<ProtectedRoute><InventoryItemPage /></ProtectedRoute>} />

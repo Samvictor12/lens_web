@@ -5,7 +5,7 @@
 export const SCREEN_HOME_ROUTES = [
   { key: "dashboard", path: "/dashboard" },
   { key: "sale_orders", path: "/sales/orders" },
-  { key: "inventory", path: "/inventory/items" },
+  { key: "inventory", path: "/inventory/stock/request-queue" },
   { key: "purchase_orders", path: "/masters/purchase-orders" },
   { key: "dispatch", path: "/dispatch" },
   { key: "dispatch_window", path: "/dispatch/window" },
