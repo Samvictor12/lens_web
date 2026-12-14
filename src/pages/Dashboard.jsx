@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Area,
   AreaChart,
@@ -43,8 +43,11 @@ import { InvoiceStatusBadge } from "@/pages/Billing/InvoiceCard";
 import FinanceDashboardMain from "@/pages/Accounting/FinanceDashboard/FinanceDashboardMain";
 import {
   appliedDashboardRange,
+  currentFinancialYear,
   DashboardPaneSwitch,
   DashboardRangeControls,
+  financialYearChoices,
+  financialYearFromStart,
 } from "@/pages/dashboardDateRange";
 
 const LINKS = {
@@ -82,6 +85,21 @@ const CARD = {
 };
 
 const LIST_MAX = 7;
+const MONTH_LABELS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const PERF_SELECT = "h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-800";
+
+function calendarYearChoices(today = new Date()) {
+  const current = today.getFullYear();
+  const years = [];
+  for (let year = current - 4; year <= current + 1; year += 1) years.push(year);
+  return years;
+}
+
+function localIsoToday(today = new Date()) {
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
+}
 
 const LAB_STEPS = [
   { key: "draft", title: "Draft", field: "draft", href: LINKS.draft, icon: FileText, tone: "blue" },
@@ -191,17 +209,36 @@ function OperationsHome() {
   const [searchParams] = useSearchParams();
   const range = appliedDashboardRange(searchParams);
   const [chartMode, setChartMode] = useState("daily");
+  const [calYear, setCalYear] = useState(() => new Date().getFullYear());
+  const [calMonth, setCalMonth] = useState(() => new Date().getMonth() + 1);
+  const [fyStart, setFyStart] = useState(() => currentFinancialYear().startYear);
+  const perfParams = chartMode === "monthly"
+    ? { perfMode: "monthly", perfYear: fyStart }
+    : { perfMode: chartMode, perfYear: calYear, perfMonth: calMonth };
+  const periodCaption = chartMode === "monthly"
+    ? financialYearFromStart(Number(fyStart)).label
+    : new Date(calYear, calMonth - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  const previousPeriodLabel = chartMode === "monthly" ? "Previous financial year" : "Previous month";
+  const selectedPeriodLabel = chartMode === "monthly" ? "This financial year" : "This month";
+  const customerId = searchParams.get("customerId") || "";
+  const productId = searchParams.get("productId") || "";
+  const selection = {
+    ...(customerId ? { customerId } : {}),
+    ...(productId ? { productId } : {}),
+  };
 
   const { data: summaryRes, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ["dashboard-summary", range.from, range.to],
-    queryFn: () => getDashboardSummary({ from: range.from, to: range.to }),
+    queryKey: ["dashboard-summary", range.from, range.to, customerId, productId, perfParams.perfMode, perfParams.perfYear, perfParams.perfMonth ?? null],
+    queryFn: () => getDashboardSummary({ from: range.from, to: range.to, ...selection, ...perfParams }),
+    placeholderData: keepPreviousData,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
 
   const summary = summaryRes?.data;
   const sales = summary?.sales;
-  const chartRows = sales?.chart?.[chartMode] || [];
+  const performance = sales?.performance;
+  const chartRows = performance?.points || [];
   const loading = isLoading && !summary;
   const dash = (value) => (loading ? "—" : value);
   const kpiRef = useRef(null);
@@ -213,7 +250,7 @@ function OperationsHome() {
   const labRef = useRef(null);
 
   const exportList = async (kind) => {
-    const res = await getDashboardSummary({ from: range.from, to: range.to }, { exportLists: true });
+    const res = await getDashboardSummary({ from: range.from, to: range.to, ...selection, ...perfParams }, { exportLists: true });
     const data = res?.data;
     if (!data) return;
     const daySales = data.sales || {};
@@ -240,7 +277,7 @@ function OperationsHome() {
       });
     } else if (kind === "shortages") {
       downloadExcel({
-        filename: `powers-under-minimum-${range.from}_${range.to}`,
+        filename: `powers-under-minimum-${localIsoToday()}`,
         sheetName: "Shortages",
         headers: ["Product", "Godown", "Sph", "Cyl", "Add", "Qty", "Min", "State"],
         rows: (data.stock?.shortages || []).map((row) => [
@@ -256,7 +293,7 @@ function OperationsHome() {
       });
     } else if (kind === "pos") {
       downloadExcel({
-        filename: `open-purchase-orders-${range.from}_${range.to}`,
+        filename: `open-purchase-orders-${localIsoToday()}`,
         sheetName: "Open POs",
         headers: ["Number", "Supplier", "Value", "Expected", "Status"],
         rows: (data.purchaseOrders?.rows || []).map((row) => [
@@ -269,7 +306,7 @@ function OperationsHome() {
       });
     } else if (kind === "watchlist") {
       downloadExcel({
-        filename: `watchlist-90-day-${range.from}_${range.to}`,
+        filename: `watchlist-90-day-${localIsoToday()}`,
         sheetName: "Watchlist",
         headers: ["Customer", "Invoice", "Due", "Days", "Balance"],
         rows: (data.watchlist?.rows || []).map((row) => [
@@ -283,7 +320,7 @@ function OperationsHome() {
     }
   };
 
-  const png = (nodeRef, filename) => downloadReportPng(nodeRef.current, { filename, asOf: range.to });
+  const png = (nodeRef, filename, asOf = range.to) => downloadReportPng(nodeRef.current, { filename, asOf });
 
   return (
     <div className="flex-1 space-y-3 bg-[#f3f5f9] px-3 pb-16 pt-3 sm:px-4 sm:pb-24 sm:pt-3">
@@ -331,9 +368,9 @@ function OperationsHome() {
         <KpiCard
           icon={ShoppingCart}
           tone="amber"
-          value={dash(formatCount(summary?.purchaseOrders?.count))}
+          value={dash(formatCount(summary?.purchaseOrders?.pendingInRange))}
           label="Pending purchase orders"
-          hint="Draft and partially received"
+          hint="Draft and partially received in this range"
           href={LINKS.purchaseOrders}
         />
         <KpiCard
@@ -363,93 +400,8 @@ function OperationsHome() {
       </div>
       </WhiteCard>
 
-      <div className="grid grid-cols-2 items-stretch gap-2 xl:grid-cols-12 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 items-stretch gap-2 xl:grid-cols-12 [&>*]:min-w-0">
         <WhiteCard className="flex h-full flex-col p-3 xl:col-span-5">
-          <div ref={salesPerfRef} className="flex h-full flex-col">
-          <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">Sales performance</h2>
-              <div className="mt-2 inline-flex rounded-full bg-slate-100 p-0.5">
-                {[
-                  ["daily", "Daily"],
-                  ["weekly", "Weekly"],
-                  ["monthly", "Monthly"],
-                ].map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={chartMode === key}
-                    onClick={() => setChartMode(key)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium ${
-                      chartMode === key ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="flex items-start gap-2">
-            <div className="text-right">
-              <p className="text-[11px] text-slate-400">{range.from} to {range.to}</p>
-              <p className="text-sm font-semibold text-slate-900">{dash(formatInr(sales?.thisMonth))}</p>
-            </div>
-            <ReportDownloadButton label="Download sales performance" onClick={() => png(salesPerfRef, "sales-performance")} />
-            </div>
-          </div>
-          {loading ? (
-            <Skeleton className="mt-2 min-h-36 flex-1 rounded-xl" />
-          ) : (
-            <div className="mt-2 min-h-36 flex-1">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="dashboardSalesFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.28} />
-                      <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid stroke="#eef2f6" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
-                  <YAxis
-                    tick={{ fontSize: 11, fill: "#94a3b8" }}
-                    axisLine={false}
-                    tickLine={false}
-                    width={44}
-                    tickFormatter={(value) => {
-                      const n = Number(value) || 0;
-                      if (Math.abs(n) >= 100000) return `${Math.round(n / 1000)}k`;
-                      return n;
-                    }}
-                  />
-                  <Tooltip formatter={(value) => formatInr(value)} />
-                  <Area type="monotone" dataKey="amount" stroke="#3b82f6" strokeWidth={2} fill="url(#dashboardSalesFill)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-          <div className="mt-auto grid grid-cols-1 gap-2 pt-2 xl:grid-cols-2">
-            <Link to={LINKS.invoices} className={`flex h-full flex-col rounded-xl border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.teal}`}>
-              <p className="text-xs font-bold text-slate-900">Sales on end date</p>
-              <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(sales?.today))}</p>
-              <p className="text-[11px] text-slate-500">
-                {loading ? "Previous day" : `Previous day ${formatInr(sales?.yesterday)}`}
-              </p>
-              {loading ? null : <Delta value={sales?.todayChangePercent} />}
-            </Link>
-            <Link to={LINKS.invoices} className={`flex h-full flex-col rounded-xl border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.green}`}>
-              <p className="text-xs font-bold text-slate-900">Sales</p>
-              <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(sales?.thisMonth))}</p>
-              <p className="text-[11px] text-slate-500">
-                {loading ? "Previous period" : `Previous period ${formatInr(sales?.lastMonth)}`}
-              </p>
-              {loading ? null : <Delta value={sales?.monthChangePercent} />}
-            </Link>
-          </div>
-          </div>
-        </WhiteCard>
-
-        <WhiteCard className="flex h-full flex-col p-3 xl:col-span-4">
           <div ref={analyticsRef}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900">Customer analytics</h2>
@@ -458,7 +410,7 @@ function OperationsHome() {
               <TextLink to={LINKS.customers}>View more</TextLink>
             </div>
           </div>
-          <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Link to={LINKS.finance} className={`flex flex-col rounded-lg border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.amber}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold text-slate-900">Overdue</p>
@@ -481,7 +433,7 @@ function OperationsHome() {
                   : `${formatInr(summary?.collection?.actual)} of ${formatInr(summary?.collection?.target)}`}
               </p>
             </Link>
-            <Link to={LINKS.customers} className={`flex flex-col rounded-lg border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] col-span-2 ${CARD.blue}`}>
+            <Link to={LINKS.customers} className={`flex flex-col rounded-lg border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] sm:col-span-2 ${CARD.blue}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold text-slate-900">New / returning</p>
                 <IconChip icon={UserPlus} tone="blue" />
@@ -522,61 +474,184 @@ function OperationsHome() {
           </div>
         </WhiteCard>
 
-        <WhiteCard className="flex h-full flex-col p-3 xl:col-span-3">
-          <div ref={salesReportRef}>
-          <PanelTitle
-            title="Sales report"
-            to={LINKS.orders}
-            extra={
-              <>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">Selected range</span>
-                <ReportDownloadButton label="Download sales report" onClick={() => png(salesReportRef, "sales-report")} />
-              </>
-            }
-          />
-          <ReportRow
-            icon={TrendingUp}
-            tone="teal"
-            href={LINKS.invoices}
-            label="Sales on end date"
-            value={dash(formatInr(sales?.today))}
-            hint={loading ? null : `Previous day ${formatInr(sales?.yesterday)}`}
-            change={loading ? undefined : sales?.todayChangePercent}
-          />
-          <ReportRow
-            icon={CircleDollarSign}
-            tone="green"
-            href={LINKS.invoices}
-            label="Sales"
-            value={dash(formatInr(sales?.thisMonth))}
-            hint={loading ? null : `Previous period ${formatInr(sales?.lastMonth)}`}
-            change={loading ? undefined : sales?.monthChangePercent}
-          />
-          <ReportRow
-            icon={ClipboardList}
-            tone="blue"
-            href={LINKS.orders}
-            label="Orders"
-            value={dash(formatCount(summary?.ordersThisMonth))}
-          />
-          <ReportRow
-            icon={Wallet}
-            tone="violet"
-            href={LINKS.orders}
-            label="Average order value"
-            value={dash(formatInr(summary?.averageOrderValue))}
-            hint="Range sales ÷ orders"
-          />
-          <ReportRow
-            icon={Ban}
-            tone="red"
-            href={LINKS.orders}
-            label="Cancelled orders"
-            value={dash(formatCount(summary?.cancelledOrders))}
-          />
+        <WhiteCard className="flex h-full flex-col p-3 xl:col-span-7">
+          <div ref={salesPerfRef} className="flex h-full flex-col">
+          <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Sales performance</h2>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-full bg-slate-100 p-0.5">
+                  {[
+                    ["daily", "Daily"],
+                    ["weekly", "Weekly"],
+                    ["monthly", "Monthly"],
+                  ].map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={chartMode === key}
+                      onClick={() => setChartMode(key)}
+                      className={`rounded-full px-3 py-1 text-xs font-medium ${
+                        chartMode === key ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {chartMode === "monthly" ? (
+                  <label className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                    Financial year
+                    <select
+                      aria-label="Sales financial year"
+                      value={fyStart}
+                      onChange={(event) => setFyStart(Number(event.target.value))}
+                      className={PERF_SELECT}
+                    >
+                      {financialYearChoices().map((year) => (
+                        <option key={year} value={year}>{financialYearFromStart(year).label}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <>
+                    <label className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                      Year
+                      <select
+                        aria-label="Sales year"
+                        value={calYear}
+                        onChange={(event) => setCalYear(Number(event.target.value))}
+                        className={PERF_SELECT}
+                      >
+                        {calendarYearChoices().map((year) => (
+                          <option key={year} value={year}>{year}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                      Month
+                      <select
+                        aria-label="Sales month"
+                        value={calMonth}
+                        onChange={(event) => setCalMonth(Number(event.target.value))}
+                        className={PERF_SELECT}
+                      >
+                        {MONTH_LABELS.map((label, index) => (
+                          <option key={label} value={index + 1}>{label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+            <div className="text-right">
+              <p className="text-[11px] text-slate-400">{periodCaption}</p>
+              <p className="text-sm font-semibold text-slate-900">{dash(formatInr(performance?.total))}</p>
+            </div>
+            <ReportDownloadButton label="Download sales performance" onClick={() => png(salesPerfRef, "sales-performance", performance?.to)} />
+            </div>
+          </div>
+          {loading ? (
+            <Skeleton className="mt-2 min-h-36 flex-1 rounded-xl" />
+          ) : (
+            <div className="mt-2 min-h-36 flex-1">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="dashboardSalesFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="#eef2f6" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: "#94a3b8" }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={44}
+                    tickFormatter={(value) => {
+                      const n = Number(value) || 0;
+                      if (Math.abs(n) >= 100000) return `${Math.round(n / 1000)}k`;
+                      return n;
+                    }}
+                  />
+                  <Tooltip formatter={(value) => formatInr(value)} />
+                  <Area type="monotone" dataKey="amount" stroke="#3b82f6" strokeWidth={2} fill="url(#dashboardSalesFill)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          <div className="mt-auto grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
+            <Link to={LINKS.invoices} className={`flex h-full flex-col rounded-xl border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.teal}`}>
+              <p className="text-xs font-bold text-slate-900">{selectedPeriodLabel}</p>
+              <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(performance?.total))}</p>
+              <p className="text-[11px] text-slate-500">
+                {loading ? previousPeriodLabel : `${previousPeriodLabel} ${formatInr(performance?.previousTotal)}`}
+              </p>
+              {loading ? null : <Delta value={performance?.changePercent} />}
+            </Link>
+            <Link to={LINKS.invoices} className={`flex h-full flex-col rounded-xl border p-3 relative transition duration-200 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD.green}`}>
+              <p className="text-xs font-bold text-slate-900">{previousPeriodLabel}</p>
+              <p className="text-base font-semibold leading-tight text-slate-900">{dash(formatInr(performance?.previousTotal))}</p>
+              <p className="text-[11px] text-slate-500">Compared with {selectedPeriodLabel.toLowerCase()}</p>
+            </Link>
+          </div>
           </div>
         </WhiteCard>
       </div>
+
+      <WhiteCard className="p-3">
+        <div ref={salesReportRef}>
+          <PanelTitle
+            title="Sales report"
+            to={LINKS.orders}
+            extra={<ReportDownloadButton label="Download sales report" onClick={() => png(salesReportRef, "sales-report")} />}
+          />
+          <div className="grid grid-cols-2 items-stretch gap-2 lg:grid-cols-5">
+            <KpiCard
+              icon={TrendingUp}
+              tone="teal"
+              value={dash(formatInr(sales?.today))}
+              label="Sales on the end date"
+              hint={loading ? null : `Previous day ${formatInr(sales?.yesterday)}`}
+              href={LINKS.invoices}
+            />
+            <KpiCard
+              icon={CircleDollarSign}
+              tone="green"
+              value={dash(formatInr(sales?.thisMonth))}
+              label="Sales"
+              hint={loading ? null : `Previous period ${formatInr(sales?.lastMonth)}`}
+              href={LINKS.invoices}
+            />
+            <KpiCard
+              icon={ClipboardList}
+              tone="blue"
+              value={dash(formatCount(summary?.ordersThisMonth))}
+              label="Orders"
+              href={LINKS.orders}
+            />
+            <KpiCard
+              icon={Wallet}
+              tone="violet"
+              value={dash(formatInr(summary?.averageOrderValue))}
+              label="Average order value"
+              hint="Range sales ÷ orders"
+              href={LINKS.orders}
+            />
+            <KpiCard
+              icon={Ban}
+              tone="red"
+              value={dash(formatCount(summary?.cancelledOrders))}
+              label="Cancelled orders"
+              href={LINKS.orders}
+            />
+          </div>
+        </div>
+      </WhiteCard>
 
       <div className="grid grid-cols-2 items-stretch gap-2 [&>*]:min-w-0">
         <WhiteCard className="h-full min-w-0 p-3">
@@ -593,11 +668,11 @@ function OperationsHome() {
               <div>
                 <p className="text-sm font-semibold text-slate-900">{sales.topProduct.name}</p>
                 <p className="text-lg font-semibold leading-tight text-slate-900">{formatInr(sales.topProduct.revenue)}</p>
-                <p className="text-[11px] text-slate-400">Selected day</p>
+                <p className="text-[11px] text-slate-400">Selected range</p>
               </div>
             </div>
           ) : (
-            <p className="text-xs text-slate-400">No product sales on this day</p>
+            <p className="text-xs text-slate-400">No product sales in this range</p>
           )}
         </WhiteCard>
 
@@ -610,7 +685,7 @@ function OperationsHome() {
           {loading ? (
             <p className="text-xs text-slate-400">Loading…</p>
           ) : (sales?.top5 || []).length === 0 ? (
-            <p className="text-xs text-slate-400">No invoices on this day</p>
+            <p className="text-xs text-slate-400">No invoices in this range</p>
           ) : (
             <div className="space-y-2">
               {sales.top5.map((sale) => (
@@ -630,14 +705,19 @@ function OperationsHome() {
         </WhiteCard>
       </div>
 
-      <WhiteCard className="group relative overflow-visible p-3">
-      <ReportDownloadButton floating label="Download stock summary" onClick={() => png(stockKpiRef, "stock-summary")} />
-      <div ref={stockKpiRef} className="grid grid-cols-2 items-stretch gap-2 py-2 lg:grid-cols-5">
+      <WhiteCard className="p-3">
+      <div ref={stockKpiRef}>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="text-sm font-bold text-slate-900">Stock Report</h2>
+        <ReportDownloadButton label="Download stock report" onClick={() => png(stockKpiRef, "stock-report", localIsoToday())} />
+      </div>
+      <div className="grid grid-cols-2 items-stretch gap-2 py-2 lg:grid-cols-5">
         <KpiCard icon={Boxes} tone="blue" value={dash(formatCount(summary?.stock?.productCount))} label="Stock products" href={LINKS.inventory} />
         <KpiCard icon={Package} tone="violet" value={dash(formatCount(summary?.stock?.units))} label="Stock units" href={LINKS.inventory} />
         <KpiCard icon={AlertTriangle} tone="amber" value={dash(formatCount(summary?.stock?.low))} label="Low stock" hint="Under minimum" href={LINKS.inventory} />
         <KpiCard icon={Ban} tone="red" value={dash(formatCount(summary?.stock?.out))} label="Out of stock" hint="Quantity zero" href={LINKS.inventory} />
         <KpiCard icon={TrendingUp} tone="teal" value={dash(formatCount(summary?.stock?.over))} label="Over stock" hint="Over maximum" href={LINKS.inventory} />
+      </div>
       </div>
       </WhiteCard>
 
@@ -740,20 +820,24 @@ function OperationsHome() {
               <p className="text-[11px] text-slate-400">Expected this week</p>
             </Link>
           </div>
-          <p className="mt-2 text-[11px] text-slate-400">Still to receive. Expected dates are Monday to Sunday of the end date.</p>
+          <p className="mt-2 text-[11px] text-slate-400">Open as of today. Expected this week is Monday to Sunday of the current week.</p>
         </WhiteCard>
 
       </div>
 
-      <WhiteCard className="group relative overflow-visible p-3">
-      <ReportDownloadButton floating label="Download delivery counts" onClick={() => png(deliveryRef, "delivery-counts")} />
-      <div ref={deliveryRef} className="grid grid-cols-2 items-stretch gap-2 py-2 lg:grid-cols-3">
+      <WhiteCard className="p-3">
+      <div ref={deliveryRef}>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="text-sm font-bold text-slate-900">Delivery Report</h2>
+        <ReportDownloadButton label="Download delivery report" onClick={() => png(deliveryRef, "delivery-report", localIsoToday())} />
+      </div>
+      <div className="grid grid-cols-2 items-stretch gap-2 py-2 lg:grid-cols-3">
         <FlowCard
           icon={CheckCircle2}
           tone="green"
-          title="Due on end date"
+          title="Due today"
           value={dash(formatCount(summary?.delivery?.dueToday))}
-          description="Delivery date is the end date"
+          description="Delivery date is today"
           href={LINKS.orders}
         />
         <FlowCard
@@ -761,7 +845,7 @@ function OperationsHome() {
           tone="amber"
           title="Overdue deliveries"
           value={dash(formatCount(summary?.delivery?.overdue))}
-          description="Delivery date before the end date"
+          description="Delivery date before today"
           href={LINKS.orders}
         />
         <FlowCard
@@ -772,6 +856,7 @@ function OperationsHome() {
           description="Marked urgent and still open"
           href={LINKS.orders}
         />
+      </div>
       </div>
       </WhiteCard>
 
@@ -786,7 +871,7 @@ function OperationsHome() {
         ) : (
           <>
             <p className="mb-2 text-[11px] text-slate-400">
-              {formatCount(summary?.watchlist?.total)} open bills due more than 90 days before {range.to}
+              {formatCount(summary?.watchlist?.total)} open bills due more than 90 days before today
             </p>
             {(summary?.watchlist?.rows || []).length === 0 ? (
               <p className="text-xs text-slate-400">No bills are on the watchlist</p>
@@ -865,10 +950,16 @@ function OpsSkeleton() {
           ))}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-2 xl:grid-cols-12">
         <Skeleton className="h-80 rounded-2xl xl:col-span-5" />
-        <Skeleton className="h-80 rounded-2xl xl:col-span-4" />
-        <Skeleton className="h-80 rounded-2xl xl:col-span-3" />
+        <Skeleton className="h-80 rounded-2xl xl:col-span-7" />
+      </div>
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+          {Array.from({ length: 5 }, (_, index) => (
+            <Skeleton key={index} className="h-24 rounded-2xl" />
+          ))}
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Skeleton className="h-28 rounded-2xl" />
@@ -911,24 +1002,5 @@ export default function Dashboard() {
   return financial
     ? <FinanceDashboardMain headerSwitch={<DashboardPaneSwitch />} />
     : <OperationsHome />;
-}
-
-function ReportRow({ icon, tone, label, value, hint, change, href }) {
-  return (
-    <Link to={href} className={`relative mb-2 flex flex-col rounded-xl border p-3 transition duration-200 last:mb-0 hover:z-10 hover:scale-[1.03] hover:shadow-[0_14px_32px_rgba(15,23,42,0.28)] ${CARD[tone]}`}>
-      <div className="flex items-center gap-2">
-        <IconChip icon={icon} tone={tone} />
-        <div className="min-w-0">
-          <p className="text-sm font-bold text-slate-900">{label}</p>
-          {hint ? <p className="text-[11px] text-slate-500">{hint}</p> : null}
-        </div>
-        <p className="ml-auto text-sm font-semibold text-slate-900">{value}</p>
-      </div>
-      {change !== undefined && change != null ? (
-        <div className="mt-1 text-right"><Delta value={change} /></div>
-      ) : null}
-      {change === null ? <Delta value={null} /> : null}
-    </Link>
-  );
 }
 

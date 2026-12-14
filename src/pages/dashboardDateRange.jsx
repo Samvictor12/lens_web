@@ -64,14 +64,14 @@ export function financialYearChoices(today = new Date()) {
 }
 
 /**
- * URL range when it is valid. Missing or rejected values stay on the pane default
- * and are not written into the query. Financial defaults to the current calendar
- * month. Operations defaults to the current Indian financial year.
+ * URL range when it is valid. Missing or rejected values stay on the current
+ * calendar month and are not written into the query. Operations and Financial
+ * both use that month.
  */
-export function appliedDashboardRange(searchParams, today = new Date(), pane = "operations") {
+export function appliedDashboardRange(searchParams, today = new Date(), _pane = "operations") {
   const from = searchParams.get("from") || "";
   const to = searchParams.get("to") || "";
-  const fallback = pane === "financial" ? currentCalendarMonth(today) : currentFinancialYear(today);
+  const fallback = currentCalendarMonth(today);
   if (!from && !to) return { from: fallback.from, to: fallback.to, rejected: false };
   if (isIsoDate(from) && isIsoDate(to) && from <= to) return { from, to, rejected: false };
   return { from: fallback.from, to: fallback.to, rejected: true };
@@ -229,7 +229,6 @@ export function FinancialYearSelect({ className = dateInputClass }) {
 
 export function DashboardRangeControls({ onRefresh, refreshing = false, pane = "operations" }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const financial = pane === "financial";
   const applied = appliedDashboardRange(searchParams, new Date(), pane);
   const [from, setFrom] = useState(applied.from);
   const [to, setTo] = useState(applied.to);
@@ -285,84 +284,47 @@ export function DashboardRangeControls({ onRefresh, refreshing = false, pane = "
   return (
     <div className="flex flex-col items-stretch gap-1 sm:items-end">
       <div className="flex flex-wrap items-center gap-2">
-        {financial ? (
-          <FinancialDateControl
-            from={from}
-            to={to}
-            displayFrom={applied.from}
-            displayTo={applied.to}
-            error={error}
-            onFromChange={(value) => {
-              setFrom(value);
-              if (value) commit(value, to);
-            }}
-            onToChange={(value) => {
-              setTo(value);
-              if (value) commit(from, value);
-            }}
-          />
-        ) : (
-          <>
-            <label className="flex items-center gap-1 text-xs font-medium text-slate-600">
-              From
-              <input
-                type="date"
-                aria-label="From"
-                value={from}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setFrom(value);
-                  if (value) commit(value, to);
-                }}
-                className={dateInputClass}
-              />
-            </label>
-            <label className="flex items-center gap-1 text-xs font-medium text-slate-600">
-              To
-              <input
-                type="date"
-                aria-label="To"
-                value={to}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setTo(value);
-                  if (value) commit(from, value);
-                }}
-                className={dateInputClass}
-              />
-            </label>
-          </>
-        )}
-        {financial ? (
-          <>
-            <FormSelect
-              label="Customer"
-              name="customerId"
-              singleLine
-              options={customers}
-              value={searchParams.get("customerId") || null}
-              onChange={(value) => setQuery("customerId", value)}
-              placeholder="All"
-              isClearable
-              containerClassName={financialFilterWidthClass}
-              className={financialFilterSelectClass}
-              labelClassName={financialFilterLabelClass}
-            />
-            <FormSelect
-              label="Product"
-              name="productId"
-              singleLine
-              options={products}
-              value={searchParams.get("productId") || null}
-              onChange={(value) => setQuery("productId", value)}
-              placeholder="All"
-              isClearable
-              containerClassName={financialFilterWidthClass}
-              className={financialFilterSelectClass}
-              labelClassName={financialFilterLabelClass}
-            />
-          </>
-        ) : null}
+        <FinancialDateControl
+          from={from}
+          to={to}
+          displayFrom={applied.from}
+          displayTo={applied.to}
+          error={error}
+          onFromChange={(value) => {
+            setFrom(value);
+            if (value) commit(value, to);
+          }}
+          onToChange={(value) => {
+            setTo(value);
+            if (value) commit(from, value);
+          }}
+        />
+        <FormSelect
+          label="Customer"
+          name="customerId"
+          singleLine
+          options={customers}
+          value={searchParams.get("customerId") || null}
+          onChange={(value) => setQuery("customerId", value)}
+          placeholder="All"
+          isClearable
+          containerClassName={financialFilterWidthClass}
+          className={financialFilterSelectClass}
+          labelClassName={financialFilterLabelClass}
+        />
+        <FormSelect
+          label="Product"
+          name="productId"
+          singleLine
+          options={products}
+          value={searchParams.get("productId") || null}
+          onChange={(value) => setQuery("productId", value)}
+          placeholder="All"
+          isClearable
+          containerClassName={financialFilterWidthClass}
+          className={financialFilterSelectClass}
+          labelClassName={financialFilterLabelClass}
+        />
         <button
           type="button"
           onClick={onRefresh}

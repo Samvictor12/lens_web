@@ -2,9 +2,14 @@ import prisma from '../config/prisma.js';
 import { APIError } from '../middleware/errorHandler.js';
 import {
   localDayBounds,
-  resolveInclusiveRange,
+  resolveDashboardMonthRange,
   priorEqualWindow,
   monthsOverlappingRange,
+  currentFinancialYear,
+  financialYearStarting,
+  currentCalendarMonth,
+  todayLocalNoon,
+  toLocalIsoDate,
 } from '../utils/calendarDate.js';
 import {
   aggregateCollectionByCustomer,
@@ -28,6 +33,7 @@ const LAB_STATUSES = [
 ];
 const LIST_CAP = 7;
 const WATCHLIST_CAP = 7;
+const OPEN_PO_STATUSES = ['DRAFT', 'PO_PARTIAL_RECEIVED'];
 
 function coerceNumber(n) {
   if (n == null || n === '') return 0;
@@ -148,10 +154,233 @@ function noteEarliest(map, customerId, value) {
   if (prev == null || t < prev) map.set(customerId, t);
 }
 
+function queryValue(value) {
+  if (Array.isArray(value)) return value[0];
+  return value;
+}
+
+/** Blank or omitted is all. A non-integer or non-positive id is 400. */
+function readOptionalId(value) {
+  const raw = queryValue(value);
+  if (raw == null || String(raw).trim() === '') return null;
+  const n = Number(String(raw).trim());
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new APIError('Invalid id', 400, 'VALIDATION_ERROR');
+  }
+  return n;
+}
+
+function invoiceSelectionWhere(customerId, productId) {
+  return {
+    ...(customerId ? { customerId } : {}),
+    ...(productId ? { saleOrders: { some: { lens_id: productId } } } : {}),
+  };
+}
+
+function saleOrderSelectionWhere(customerId, productId) {
+  return {
+    ...(customerId ? { customerId } : {}),
+    ...(productId ? { lens_id: productId } : {}),
+  };
+}
+
+function paymentSelectionWhere(customerId, productId) {
+  return {
+    ...(customerId ? { customerId } : {}),
+    ...(productId
+      ? { items: { some: { invoice: { saleOrders: { some: { lens_id: productId } } } } } }
+      : {}),
+  };
+}
+
+const SALES_INVOICE_SELECT = {
+  id: true,
+  invoiceNo: true,
+  status: true,
+  customerId: true,
+  totalAmount: true,
+  billDate: true,
+  createdAt: true,
+  customer: { select: { name: true } },
+};
+
+const OPEN_INVOICE_SELECT = {
+  id: true,
+  invoiceNo: true,
+  customerId: true,
+  totalAmount: true,
+  paidAmount: true,
+  billDate: true,
+  createdAt: true,
+  dueDate: true,
+  customer: { select: { name: true, credit_days: true } },
+};
+
+function salesInvoiceWhere(start, end, selection) {
+  return {
+    deleteStatus: false,
+    status: { not: 'CANCELLED' },
+    OR: [
+      { billDate: { gte: start, lte: end } },
+      { createdAt: { gte: start, lte: end } },
+    ],
+    ...selection,
+  };
+}
+
+function parseBoundedYear(value) {
+  const year = Number(String(value).trim());
+  if (!Number.isInteger(year) || year < 1990 || year > 2100) return null;
+  return year;
+}
+
+function performanceWindow(mode, year, month, fromDate, toDate) {
+  const current = {
+    start: localDayBounds(fromDate).start,
+    end: localDayBounds(toDate).end,
+  };
+  let previous;
+  if (mode === 'monthly') {
+    const fy = financialYearStarting(year - 1);
+    previous = {
+      start: localDayBounds(fy.start).start,
+      end: localDayBounds(fy.end).end,
+    };
+  } else {
+    const start = new Date(year, month - 2, 1, 12, 0, 0, 0);
+    const end = new Date(year, month - 1, 0, 12, 0, 0, 0);
+    previous = {
+      start: localDayBounds(start).start,
+      end: localDayBounds(end).end,
+    };
+  }
+  return {
+    mode,
+    year,
+    month,
+    from: toLocalIsoDate(fromDate),
+    to: toLocalIsoDate(toDate),
+    current,
+    previous,
+  };
+}
+
+/** Daily/weekly use a calendar month. Monthly uses an Indian FY (1 Apr–31 Mar). */
+function resolvePerformancePeriod(query, now = new Date()) {
+  const rawMode = queryValue(query?.perfMode);
+  const modeBlank = rawMode == null || String(rawMode).trim() === '';
+  const mode = modeBlank ? 'daily' : String(rawMode).trim().toLowerCase();
+  if (mode !== 'daily' && mode !== 'weekly' && mode !== 'monthly') {
+    return { error: 'Invalid perfMode' };
+  }
+
+  const rawYear = queryValue(query?.perfYear);
+  const rawMonth = queryValue(query?.perfMonth);
+  const yearBlank = rawYear == null || String(rawYear).trim() === '';
+  const monthBlank = rawMonth == null || String(rawMonth).trim() === '';
+
+  if (mode === 'monthly') {
+    if (yearBlank) {
+      const fy = currentFinancialYear(now);
+      return performanceWindow(mode, fy.startYear, null, fy.start, fy.end);
+    }
+    const year = parseBoundedYear(rawYear);
+    if (year == null) return { error: 'Invalid perfYear' };
+    const fy = financialYearStarting(year);
+    return performanceWindow(mode, year, null, fy.start, fy.end);
+  }
+
+  if (yearBlank && monthBlank) {
+    const month = currentCalendarMonth(now);
+    return performanceWindow(mode, now.getFullYear(), now.getMonth() + 1, month.start, month.end);
+  }
+  if (yearBlank || monthBlank) return { error: 'perfYear and perfMonth are required together' };
+  const year = parseBoundedYear(rawYear);
+  if (year == null) return { error: 'Invalid perfYear' };
+  const month = Number(String(rawMonth).trim());
+  if (!Number.isInteger(month) || month < 1 || month > 12) return { error: 'Invalid perfMonth' };
+  const start = new Date(year, month - 1, 1, 12, 0, 0, 0);
+  const end = new Date(year, month, 0, 12, 0, 0, 0);
+  return performanceWindow(mode, year, month, start, end);
+}
+
+function performancePoints(rows, perf) {
+  if (perf.mode === 'daily') {
+    const points = [];
+    const cursor = new Date(perf.current.start);
+    const last = new Date(perf.current.end.getFullYear(), perf.current.end.getMonth(), perf.current.end.getDate());
+    while (cursor <= last) {
+      const bounds = localDayBounds(cursor);
+      points.push({
+        label: dayLabel(cursor),
+        amount: sumInvoices(rows, bounds.start, bounds.end),
+      });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return points;
+  }
+
+  if (perf.mode === 'weekly') {
+    const points = [];
+    const monthStart = perf.current.start;
+    const monthEnd = perf.current.end;
+    const last = new Date(monthEnd.getFullYear(), monthEnd.getMonth(), monthEnd.getDate());
+    let weekCursor = mondayOf(monthStart);
+    while (weekCursor <= last) {
+      const weekEnd = new Date(weekCursor);
+      weekEnd.setDate(weekCursor.getDate() + 6);
+      weekEnd.setHours(23, 59, 59, 999);
+      const from = weekCursor < monthStart ? monthStart : weekCursor;
+      const to = weekEnd > monthEnd ? monthEnd : weekEnd;
+      if (from.getTime() <= to.getTime()) {
+        points.push({
+          label: `${dayLabel(from)} – ${dayLabel(to)}`,
+          amount: sumInvoices(rows, from, to),
+        });
+      }
+      weekCursor = new Date(weekCursor);
+      weekCursor.setDate(weekCursor.getDate() + 7);
+    }
+    return points;
+  }
+
+  const points = [];
+  for (let offset = 0; offset < 12; offset += 1) {
+    const monthStartDate = new Date(perf.year, 3 + offset, 1, 12, 0, 0, 0);
+    const monthEndDate = new Date(perf.year, 3 + offset + 1, 0, 12, 0, 0, 0);
+    const start = localDayBounds(monthStartDate).start;
+    const end = localDayBounds(monthEndDate).end;
+    points.push({
+      label: monthStartDate.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }),
+      amount: sumInvoices(rows, start, end),
+    });
+  }
+  return points;
+}
+
+function salesPerformance(rows, perf) {
+  const points = performancePoints(rows, perf);
+  const total = sumInvoices(rows, perf.current.start, perf.current.end);
+  const previousTotal = sumInvoices(rows, perf.previous.start, perf.previous.end);
+  return {
+    mode: perf.mode,
+    year: perf.year,
+    month: perf.month,
+    from: perf.from,
+    to: perf.to,
+    total,
+    previousTotal,
+    changePercent: percentChange(total, previousTotal),
+    points,
+  };
+}
+
 /**
- * Dashboard Service
- * Operations home for the selected as-of day.
- * Sales are non-cancelled, not-deleted invoices.
+ * Operations home.
+ * Header from–to drives range figures. sales.performance uses its own period
+ * and ignores customer and product. Those two narrow only the header-range
+ * sections. Open purchase-order lists, stock, delivery, and the 90-day
+ * watchlist stay on their own clocks and ignore both filters.
  */
 export class DashboardService {
 
@@ -192,10 +421,15 @@ export class DashboardService {
       }));
   }
 
-  async _productRevenues(invoiceIds) {
+  async _productRevenues(invoiceIds, selection = {}) {
     if (!invoiceIds.length) return new Map();
+    const { customerId = null, productId = null } = selection;
     const orders = await prisma.saleOrder.findMany({
-      where: { invoiceId: { in: invoiceIds }, deleteStatus: false },
+      where: {
+        invoiceId: { in: invoiceIds },
+        deleteStatus: false,
+        ...saleOrderSelectionWhere(customerId, productId),
+      },
       select: {
         lensPrice: true,
         fittingPrice: true,
@@ -216,8 +450,8 @@ export class DashboardService {
     return revenueByProduct;
   }
 
-  async _topProduct(invoiceIds) {
-    const revenueByProduct = await this._productRevenues(invoiceIds);
+  async _topProduct(invoiceIds, selection) {
+    const revenueByProduct = await this._productRevenues(invoiceIds, selection);
     let topProduct = null;
     for (const [name, revenue] of revenueByProduct.entries()) {
       if (!topProduct || revenue > topProduct.revenue) {
@@ -227,16 +461,23 @@ export class DashboardService {
     return topProduct;
   }
 
-  async _rankedProducts(invoiceIds) {
-    const revenueByProduct = await this._productRevenues(invoiceIds);
+  async _rankedProducts(invoiceIds, selection) {
+    const revenueByProduct = await this._productRevenues(invoiceIds, selection);
     return [...revenueByProduct.entries()]
       .map(([name, revenue]) => ({ name, revenue: round2(revenue) }))
       .sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
   }
 
   async getSummary(query = {}, { exportLists = false } = {}) {
-    const range = resolveInclusiveRange({ from: query?.from, to: query?.to });
+    const customerId = readOptionalId(query?.customerId);
+    const productId = readOptionalId(query?.productId);
+    const invoiceSelection = invoiceSelectionWhere(customerId, productId);
+    const orderSelection = saleOrderSelectionWhere(customerId, productId);
+    const hasSelection = customerId != null || productId != null;
+    const range = resolveDashboardMonthRange({ from: query?.from, to: query?.to });
     if (range.error) throw new APIError(range.error, 400, 'VALIDATION_ERROR');
+    const perf = resolvePerformancePeriod(query);
+    if (perf.error) throw new APIError(perf.error, 400, 'VALIDATION_ERROR');
     const toDate = range.toDate;
     const fromStr = range.from;
     const toStr = range.to;
@@ -245,22 +486,62 @@ export class DashboardService {
     const yesterday = new Date(toDate.getFullYear(), toDate.getMonth(), toDate.getDate() - 1, 12, 0, 0);
     const { start: yesterdayStart, end: yesterdayEnd } = localDayBounds(yesterday);
     const prior = priorEqualWindow(range.fromDate, toDate);
-    const fetchStart = prior.start < rangeStart ? prior.start : rangeStart;
-    const week = weekBounds(toDate);
-    const riskCutoff = new Date(toStart);
+    const rangeFetchStart = new Date(Math.min(rangeStart.getTime(), prior.start.getTime()));
+    const rangeFetchEnd = new Date(Math.max(toEnd.getTime(), prior.end.getTime()));
+    const perfFetchStart = new Date(Math.min(perf.current.start.getTime(), perf.previous.start.getTime()));
+    const perfFetchEnd = new Date(Math.max(perf.current.end.getTime(), perf.previous.end.getTime()));
+    const unionStart = new Date(Math.min(rangeFetchStart.getTime(), perfFetchStart.getTime()));
+    const unionEnd = new Date(Math.max(rangeFetchEnd.getTime(), perfFetchEnd.getTime()));
+    const todayNoon = todayLocalNoon();
+    const { start: todayStart, end: todayEnd } = localDayBounds(todayNoon);
+    const todayWeek = weekBounds(todayNoon);
+    const riskCutoff = new Date(todayStart);
     riskCutoff.setDate(riskCutoff.getDate() - 90);
 
     const orderWindow = { gte: rangeStart, lte: toEnd };
-    const openOrderWhere = { deleteStatus: false, status: { not: 'CANCELLED' }, orderDate: orderWindow };
+    const openOrderWhere = {
+      deleteStatus: false,
+      status: { not: 'CANCELLED' },
+      orderDate: orderWindow,
+      ...orderSelection,
+    };
     const inventoryService = new InventoryService();
+    const productRank = { customerId, productId };
+
+    const rangeInvoiceQuery = prisma.invoice.findMany({
+      where: salesInvoiceWhere(
+        hasSelection ? rangeFetchStart : unionStart,
+        hasSelection ? rangeFetchEnd : unionEnd,
+        invoiceSelection,
+      ),
+      select: SALES_INVOICE_SELECT,
+    });
+    const performanceInvoiceQuery = hasSelection
+      ? prisma.invoice.findMany({
+          where: salesInvoiceWhere(perfFetchStart, perfFetchEnd, {}),
+          select: SALES_INVOICE_SELECT,
+        })
+      : rangeInvoiceQuery;
+    const openInvoiceWhere = { deleteStatus: false, status: { in: OPEN_INVOICE_STATUSES } };
+    const openInvoiceQuery = prisma.invoice.findMany({
+      where: openInvoiceWhere,
+      select: OPEN_INVOICE_SELECT,
+    });
+    const scopedOpenQuery = hasSelection
+      ? prisma.invoice.findMany({
+          where: { ...openInvoiceWhere, ...invoiceSelection },
+          select: OPEN_INVOICE_SELECT,
+        })
+      : openInvoiceQuery;
 
     const [
       salesInvoices,
+      performanceInvoices,
       openInvoices,
+      scopedOpenInvoices,
       paymentVouchers,
       billFirst,
       createdFirst,
-      activeCustomers,
       ordersThisMonth,
       rxThisMonth,
       cancelledOrders,
@@ -270,50 +551,22 @@ export class DashboardService {
       rxShortages,
       stockShortages,
       purchaseOrders,
+      pendingInRange,
       dueToday,
       deliveryOverdue,
       urgentOrders,
       labGroups,
     ] = await Promise.all([
-      prisma.invoice.findMany({
-        where: {
-          deleteStatus: false,
-          status: { not: 'CANCELLED' },
-          OR: [
-            { billDate: { gte: fetchStart, lte: toEnd } },
-            { createdAt: { gte: fetchStart, lte: toEnd } },
-          ],
-        },
-        select: {
-          id: true,
-          invoiceNo: true,
-          status: true,
-          customerId: true,
-          totalAmount: true,
-          billDate: true,
-          createdAt: true,
-          customer: { select: { name: true } },
-        },
-      }),
-      prisma.invoice.findMany({
-        where: { deleteStatus: false, status: { in: OPEN_INVOICE_STATUSES } },
-        select: {
-          id: true,
-          invoiceNo: true,
-          customerId: true,
-          totalAmount: true,
-          paidAmount: true,
-          billDate: true,
-          createdAt: true,
-          dueDate: true,
-          customer: { select: { name: true, credit_days: true } },
-        },
-      }),
+      rangeInvoiceQuery,
+      performanceInvoiceQuery,
+      openInvoiceQuery,
+      scopedOpenQuery,
       prisma.customerPaymentVoucher.findMany({
         where: {
           delete_status: false,
           cancelledStatus: false,
           paymentDate: { gte: rangeStart, lte: toEnd },
+          ...paymentSelectionWhere(customerId, productId),
         },
         select: {
           customerId: true,
@@ -323,19 +576,27 @@ export class DashboardService {
       }),
       prisma.invoice.groupBy({
         by: ['customerId'],
-        where: { deleteStatus: false, status: { not: 'CANCELLED' }, billDate: { not: null } },
+        where: {
+          deleteStatus: false,
+          status: { not: 'CANCELLED' },
+          billDate: { not: null },
+          ...invoiceSelection,
+        },
         _min: { billDate: true },
       }),
       prisma.invoice.groupBy({
         by: ['customerId'],
-        where: { deleteStatus: false, status: { not: 'CANCELLED' } },
+        where: {
+          deleteStatus: false,
+          status: { not: 'CANCELLED' },
+          ...invoiceSelection,
+        },
         _min: { createdAt: true },
       }),
-      prisma.customer.count({ where: { active_status: true, delete_status: false } }),
       prisma.saleOrder.count({ where: openOrderWhere }),
       prisma.saleOrder.count({ where: { ...openOrderWhere, procurementType: 'RX' } }),
       prisma.saleOrder.count({
-        where: { deleteStatus: false, status: 'CANCELLED', orderDate: orderWindow },
+        where: { deleteStatus: false, status: 'CANCELLED', orderDate: orderWindow, ...orderSelection },
       }),
       inventoryService.getInventoryDashboardEnhanced({}),
       inventoryService.getSpecAlertCounts('RX'),
@@ -343,7 +604,7 @@ export class DashboardService {
       this._shortages(inventoryService, 'RX'),
       this._shortages(inventoryService, 'STOCK'),
       prisma.purchaseOrder.findMany({
-        where: { deleteStatus: false, status: { in: ['DRAFT', 'PO_PARTIAL_RECEIVED'] } },
+        where: { deleteStatus: false, status: { in: OPEN_PO_STATUSES } },
         select: {
           id: true,
           poNumber: true,
@@ -356,18 +617,27 @@ export class DashboardService {
         },
         orderBy: [{ expectedDeliveryDate: 'asc' }, { poNumber: 'asc' }],
       }),
-      prisma.saleOrder.count({
+      prisma.purchaseOrder.count({
         where: {
           deleteStatus: false,
-          status: { notIn: DELIVERY_EXCLUDED },
-          deliverySchedule: { gte: toStart, lte: toEnd },
+          status: { in: OPEN_PO_STATUSES },
+          orderDate: orderWindow,
+          ...(customerId ? { saleOrder: { customerId } } : {}),
+          ...(productId ? { lens_id: productId } : {}),
         },
       }),
       prisma.saleOrder.count({
         where: {
           deleteStatus: false,
           status: { notIn: DELIVERY_EXCLUDED },
-          deliverySchedule: { lt: toStart },
+          deliverySchedule: { gte: todayStart, lte: todayEnd },
+        },
+      }),
+      prisma.saleOrder.count({
+        where: {
+          deleteStatus: false,
+          status: { notIn: DELIVERY_EXCLUDED },
+          deliverySchedule: { lt: todayStart },
         },
       }),
       prisma.saleOrder.count({
@@ -379,7 +649,12 @@ export class DashboardService {
       }),
       prisma.saleOrder.groupBy({
         by: ['status'],
-        where: { deleteStatus: false, status: { in: LAB_STATUSES }, orderDate: orderWindow },
+        where: {
+          deleteStatus: false,
+          status: { in: LAB_STATUSES },
+          orderDate: orderWindow,
+          ...orderSelection,
+        },
         _count: true,
       }),
     ]);
@@ -443,17 +718,17 @@ export class DashboardService {
       }));
     const top5 = rankedInvoices.slice(0, 5);
     const dayInvoiceIds = dayInvoices.map((inv) => inv.id);
-    const topProduct = exportLists ? null : await this._topProduct(dayInvoiceIds);
-    const rankedProducts = exportLists ? await this._rankedProducts(dayInvoiceIds) : null;
+    const topProduct = exportLists ? null : await this._topProduct(dayInvoiceIds, productRank);
+    const rankedProducts = exportLists ? await this._rankedProducts(dayInvoiceIds, productRank) : null;
 
-    const outstandingRows = openInvoices.filter((inv) => matchesWindow(inv, new Date(0), toEnd));
+    const outstandingRows = scopedOpenInvoices.filter((inv) => matchesWindow(inv, new Date(0), toEnd));
     const overdueRows = outstandingRows.filter((inv) => {
       if (!inv.dueDate || new Date(inv.dueDate) >= toStart) return false;
       return balanceOf(inv) > 0;
     });
     const overdueCustomers = new Set(overdueRows.map((inv) => inv.customerId));
 
-    const collectible = openInvoices.filter((inv) => isInvoiceCollectible(inv, toEnd));
+    const collectible = scopedOpenInvoices.filter((inv) => isInvoiceCollectible(inv, toEnd));
     const collectionRows = aggregateCollectionByCustomer(
       collectible,
       paymentVouchers.map((voucher) => ({
@@ -465,7 +740,7 @@ export class DashboardService {
     const collectionTarget = collectionRows.reduce((sum, row) => sum + coerceNumber(row.target), 0);
     const collectionPercent = collectionTarget === 0 ? 0 : collectionActual / collectionTarget;
 
-    const asOfMs = toStart.getTime();
+    const asOfMs = todayStart.getTime();
     const watchRows = openInvoices
       .filter((inv) => inv.dueDate && new Date(inv.dueDate) < riskCutoff)
       .map((inv) => {
@@ -530,7 +805,7 @@ export class DashboardService {
     const expectedThisWeek = purchaseOrders.filter((po) => {
       if (!po.expectedDeliveryDate) return false;
       const when = new Date(po.expectedDeliveryDate);
-      return when >= week.monday && when <= week.sunday;
+      return when >= todayWeek.monday && when <= todayWeek.sunday;
     }).length;
 
     const shortageSorted = [...rxShortages, ...stockShortages]
@@ -551,6 +826,7 @@ export class DashboardService {
       thisMonth,
       lastMonth: lastMonthSales,
       monthChangePercent: percentChange(thisMonth, lastMonthSales),
+      performance: salesPerformance(performanceInvoices, perf),
       chart: { daily, weekly, monthly },
       top5: exportLists ? rankedInvoices : top5,
       topProduct: exportLists ? (rankedProducts[0] || null) : topProduct,
@@ -580,7 +856,7 @@ export class DashboardService {
         rows: exportLists ? watchRows : watchRows.slice(0, WATCHLIST_CAP),
       },
       customers: {
-        active: activeCustomers,
+        active: [...monthCustomerIds].filter((id) => id != null).length,
         new: newCustomers,
         returning: returningCustomers,
         top: exportLists ? rankedCustomers : topCustomers,
@@ -601,6 +877,7 @@ export class DashboardService {
       },
       purchaseOrders: {
         count: purchaseOrders.length,
+        pendingInRange,
         pendingValue: round2(purchaseOrders.reduce((sum, po) => sum + poPendingValue(po), 0)),
         expectedThisWeek,
         rows: exportLists ? poRows : poRows.slice(0, LIST_CAP),
