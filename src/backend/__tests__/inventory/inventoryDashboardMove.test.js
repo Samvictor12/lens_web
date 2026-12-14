@@ -8,6 +8,7 @@ import {
   parseInventoryPath,
   resolveInventoryDashboardGodown,
 } from '../../../pages/Inventory/inventoryGodown.js';
+import { isSidebarNavItemActive } from '../../../components/layout/sidebarNavActive.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const readRepoFile = (relPath) => readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -112,5 +113,41 @@ describe('Inventory Dashboard relocation, permissions, and color pattern wiring'
     // Keeps its own range selectors intact
     expect(invDashSrc).toContain('Last 30 Days');
     expect(invDashSrc).toContain('Last 60d');
+  });
+
+  it('does not highlight Inventory sidebar item when visiting /inventory-dashboard', () => {
+    const dashboardItem = {
+      title: 'Dashboard',
+      url: '/dashboard',
+      alsoActive: ['/accounts/finance-dashboard', '/inventory-dashboard'],
+    };
+    const inventoryItem = {
+      title: 'Inventory',
+      url: '/inventory/stock/request-queue',
+      activePrefix: '/inventory',
+    };
+
+    expect(isSidebarNavItemActive(dashboardItem, '/inventory-dashboard')).toBe(true);
+    expect(isSidebarNavItemActive(inventoryItem, '/inventory-dashboard')).toBe(false);
+    expect(isSidebarNavItemActive(inventoryItem, '/inventory/stock/request-queue')).toBe(true);
+    expect(isSidebarNavItemActive(inventoryItem, '/inventory/rx/inward')).toBe(true);
+    expect(isSidebarNavItemActive(dashboardItem, '/inventory/stock/request-queue')).toBe(false);
+  });
+
+  it('keeps Dispatch inactive when visiting /dispatch/window', () => {
+    const dispatchItem = {
+      title: 'Dispatch',
+      url: '/dispatch',
+      exact: true,
+    };
+    const dispatchWindowItem = {
+      title: 'Dispatch Window',
+      url: '/dispatch/window',
+    };
+
+    expect(isSidebarNavItemActive(dispatchItem, '/dispatch')).toBe(true);
+    expect(isSidebarNavItemActive(dispatchWindowItem, '/dispatch')).toBe(false);
+    expect(isSidebarNavItemActive(dispatchItem, '/dispatch/window')).toBe(false);
+    expect(isSidebarNavItemActive(dispatchWindowItem, '/dispatch/window')).toBe(true);
   });
 });

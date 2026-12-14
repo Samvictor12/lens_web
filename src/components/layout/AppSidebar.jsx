@@ -68,6 +68,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCompany } from "@/contexts/CompanyContext";
 import { useRolePermissionsContext } from "@/contexts/RolePermissionsContext";
 import { SettingsModal } from "@/pages/Settings/SettingsModal";
+import {
+  isSidebarNavItemActive,
+  isSubmenuActive as checkSubmenuActive,
+} from "./sidebarNavActive";
 
 const navItems = [
   {
@@ -126,6 +130,7 @@ const navItems = [
     url: "/dispatch",
     icon: Truck,
     key: "dispatch",
+    exact: true, // Prevent "/dispatch" from staying active on "/dispatch/window"
   },
   {
     title: "Dispatch Window",
@@ -351,22 +356,9 @@ export const AppSidebar = () => {
     }));
   };
 
-  const isSubmenuActive = (subItems) => {
-    return subItems?.some((item) => location.pathname.startsWith(item.url));
-  };
+  const isSubmenuActive = (subItems) => checkSubmenuActive(subItems, location.pathname);
 
-  const isNavItemActive = (item) => {
-    if (item.alsoActive?.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) {
-      return true;
-    }
-    if (item.activePrefix) {
-      return location.pathname.startsWith(item.activePrefix);
-    }
-    if (item.subItems) {
-      return isSubmenuActive(item.subItems);
-    }
-    return item.url ? location.pathname.startsWith(item.url) : false;
-  };
+  const isNavItemActive = (item) => isSidebarNavItemActive(item, location.pathname);
 
   const filterItems = React.useCallback((items) => {
     return items
