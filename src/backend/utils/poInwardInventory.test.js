@@ -11,6 +11,9 @@ import {
   matchInventoryToReceiptKey,
   buildInwardedByReceiptKey,
   buildBulkStyleKey,
+  getItemInwardedQty,
+  parseReceiptMatchId,
+  resolvePendingReceiptMatchesForEye,
 } from "./poInwardInventory.js";
 
 function pass(name) {
@@ -178,6 +181,146 @@ function pass(name) {
   assert.equal(powers.add, "1.75");
   assert.equal(buildBulkStyleKey(powers), "sph_-2_add_1.75_L");
   pass("inventoryItemPowers + rebuild key for Progressive L");
+}
+
+// ── getItemInwardedQty & RESERVED / dispatched tracking ────────────────────
+{
+  const receivedItems = [
+    { key: "single_R", eye: "R", receivedQty: 2 },
+    { key: "single_L", eye: "L", receivedQty: 2 },
+  ];
+  const autoInwardReservedR = {
+    quantity: 0,
+    deleteStatus: false,
+    rightEye: true,
+    leftEye: false,
+    transactions: [{ type: "INWARD_PO", quantity: 1 }],
+  };
+  const autoInwardDispatchedL = {
+    quantity: 0,
+    deleteStatus: true,
+    rightEye: false,
+    leftEye: true,
+    transactions: [{ type: "INWARD_PO", quantity: 1 }],
+  };
+  const splitChildWithoutInwardTx = {
+    quantity: 0,
+    deleteStatus: false,
+    rightEye: true,
+    leftEye: false,
+    transactions: [{ type: "OUTWARD_SALE", quantity: -1 }],
+  };
+
+  assert.equal(getItemInwardedQty(autoInwardReservedR), 1);
+  assert.equal(getItemInwardedQty(autoInwardDispatchedL), 1);
+  assert.equal(getItemInwardedQty(splitChildWithoutInwardTx), 0);
+
+  const map = buildInwardedByReceiptKey(
+    [autoInwardReservedR, autoInwardDispatchedL, splitChildWithoutInwardTx],
+    receivedItems
+  );
+  assert.equal(map.single_R, 1);
+  assert.equal(map.single_L, 1);
+  pass("buildInwardedByReceiptKey counts INWARD_PO qty even when RESERVED/dispatched and skips split child");
+}
+
+// ── resolvePendingReceiptMatchesForEye (Single Pair Bifocal & Bulk) ────────
+{
+  const bifocalSinglePairReceipt = {
+    id: 324,
+    totalReceivedQty: 2,
+    inwardedQty: 0,
+    receivedItems: [
+      { key: "single_R", eye: "R", spherical: "0.75", cylindrical: "-0.50", add: 3, receivedQty: 1 },
+      { key: "single_L", eye: "L", spherical: "-1.75", cylindrical: "-2.25", add: 3, receivedQty: 1 },
+    ],
+    purchaseOrder: { orderType: "Single" },
+    inventoryItems: [],
+  };
+  const bifocalSo = {
+    category: { name: "Bifocal" },
+    rightSpherical: "0.75",
+    rightCylindrical: "-0.50",
+    rightAdd: "3.00",
+    leftSpherical: "-1.75",
+    leftCylindrical: "-2.25",
+    leftAdd: "3.00",
+  };
+  const rMatches = resolvePendingReceiptMatchesForEye({
+    receipt: bifocalSinglePairReceipt,
+    saleOrder: bifocalSo,
+    eyeType: "right",
+    useAdd: true,
+  });
+  const lMatches = resolvePendingReceiptMatchesForEye({
+    receipt: bifocalSinglePairReceipt,
+    saleOrder: bifocalSo,
+    eyeType: "left",
+    useAdd: true,
+  });
+  assert.deepEqual(rMatches, [{ id: "rec_324:single_R", receiptKey: "single_R", quantity: 1 }]);
+  assert.deepEqual(lMatches, [{ id: "rec_324:single_L", receiptKey: "single_L", quantity: 1 }]);
+
+  // Partial receive: RE 1 received, LE 0 received -> LE must return []
+  const partialReceipt = {
+    ...bifocalSinglePairReceipt,
+    totalReceivedQty: 1,
+    receivedItems: [
+      { key: "single_R", eye: "R", receivedQty: 1 },
+      { key: "single_L", eye: "L", receivedQty: 0 },
+    ],
+  };
+  assert.equal(
+    resolvePendingReceiptMatchesForEye({ receipt: partialReceipt, saleOrder: bifocalSo, eyeType: "right", useAdd: true })[0].quantity,
+    1
+  );
+  assert.deepEqual(
+    resolvePendingReceiptMatchesForEye({ receipt: partialReceipt, saleOrder: bifocalSo, eyeType: "left", useAdd: true }),
+    []
+  );
+
+  // Bulk receipt with mixed powers returns only matching cell qty
+  const bulkReceipt = {
+    id: 400,
+    totalReceivedQty: 15,
+    inwardedQty: 0,
+    receivedItems: [
+      { key: "sph_-1_cyl_0", spherical: "-1", cylindrical: "0", receivedQty: 10 },
+      { key: "sph_-2_cyl_0", spherical: "-2", cylindrical: "0", receivedQty: 5 },
+    ],
+    purchaseOrder: { orderType: "Bulk" },
+    inventoryItems: [],
+  };
+  const svSo = {
+    category: { name: "Single Vision" },
+    rightSpherical: "-2.00",
+    rightCylindrical: "0.00",
+    leftSpherical: "-2.00",
+    leftCylindrical: "0.00",
+  };
+  assert.deepEqual(
+    resolvePendingReceiptMatchesForEye({ receipt: bulkReceipt, saleOrder: svSo, eyeType: "right", useAdd: false }),
+    [{ id: "rec_400:sph_-2_cyl_0", receiptKey: "sph_-2_cyl_0", quantity: 5 }]
+  );
+  pass("resolvePendingReceiptMatchesForEye isolates single_R/single_L and bulk power cells accurately");
+}
+
+// ── parseReceiptMatchId & bulk LEFT auto-inward fallback ──────────────────
+{
+  assert.deepEqual(parseReceiptMatchId("rec_78:single_R"), { receiptId: 78, receiptKey: "single_R" });
+  assert.deepEqual(parseReceiptMatchId("rec_201"), { receiptId: 201, receiptKey: null });
+
+  const bulkReceived = [{ key: "sph_-2_cyl_0", spherical: "-2", cylindrical: "0", receivedQty: 5 }];
+  const leftAutoInwardItem = {
+    quantity: 0,
+    rightEye: false,
+    leftEye: true,
+    leftSpherical: "-2.00",
+    leftCylindrical: "0",
+    transactions: [{ type: "INWARD_PO", quantity: 1 }],
+  };
+  assert.equal(matchInventoryToReceiptKey(leftAutoInwardItem, bulkReceived), "sph_-2_cyl_0");
+  pass("parseReceiptMatchId and LEFT auto-inward mapping to generic bulk key");
 }
 
 console.log("\nAll poInwardInventory tests passed.");

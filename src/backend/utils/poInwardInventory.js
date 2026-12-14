@@ -32,6 +32,62 @@ export function normalizeAdd(value) {
   return String(value);
 }
 
+const numEq = (a, b) => {
+  const nA = parseFloat(a == null || a === "" ? "0" : String(a));
+  const nB = parseFloat(b == null || b === "" ? "0" : String(b));
+  return !Number.isNaN(nA) && !Number.isNaN(nB) && Math.abs(nA - nB) < 0.0001;
+};
+
+/** Select fields required to compute per-key INWARD_PO consumption from receipt-linked items. */
+export const RECEIPT_INWARD_ITEM_SELECT = {
+  id: true,
+  quantity: true,
+  deleteStatus: true,
+  rightEye: true,
+  leftEye: true,
+  rightSpherical: true,
+  rightCylindrical: true,
+  rightAdd: true,
+  leftSpherical: true,
+  leftCylindrical: true,
+  leftAdd: true,
+  transactions: {
+    where: { type: "INWARD_PO" },
+    select: { type: true, quantity: true },
+  },
+};
+
+/**
+ * Originally inwarded qty for a receipt-created inventory item.
+ * Uses immutable INWARD_PO tx qty when transactions are loaded so auto-inwarded
+ * RESERVED (qty=0) and dispatched (deleteStatus=true) rows still count toward the
+ * receipt, while split-child rows without INWARD_PO txns do not double-count.
+ */
+export function getItemInwardedQty(item) {
+  if (Array.isArray(item?.transactions)) {
+    return item.transactions.reduce((sum, tx) => {
+      if (tx?.type && tx.type !== "INWARD_PO") return sum;
+      return sum + (parseFloat(tx?.quantity) || 0);
+    }, 0);
+  }
+  return parseFloat(item?.quantity) || 0;
+}
+
+/** Parse "rec_<id>" or "rec_<id>:<rowKey>" into { receiptId, receiptKey }. */
+export function parseReceiptMatchId(itemId) {
+  if (typeof itemId !== "string" || !itemId.startsWith("rec_")) {
+    return { receiptId: parseInt(itemId, 10), receiptKey: null };
+  }
+  const rest = itemId.slice(4);
+  const colonIdx = rest.indexOf(":");
+  if (colonIdx === -1) {
+    return { receiptId: parseInt(rest, 10), receiptKey: null };
+  }
+  const receiptId = parseInt(rest.slice(0, colonIdx), 10);
+  const receiptKey = rest.slice(colonIdx + 1) || null;
+  return { receiptId, receiptKey };
+}
+
 /** Resolve powers + eye from a receipt receivedItem row. */
 export function resolveReceivedItemPowers(ri) {
   const parsed = parseReceiptItemKey(ri?.key);
@@ -162,24 +218,127 @@ export function matchInventoryToReceiptKey(item, receivedItems = []) {
   for (const ri of receivedItems || []) {
     if (!ri?.key) continue;
     const p = resolveReceivedItemPowers(ri);
-    const sameSph = String(p.spherical) === String(inv.sph);
-    const sameCyl = String(p.cylindrical) === String(inv.cyl);
-    const sameAdd = String(p.add ?? "") === String(inv.add ?? "");
+    const sameSph = numEq(p.spherical, inv.sph);
+    const sameCyl = numEq(p.cylindrical, inv.cyl);
+    const sameAdd =
+      p.add == null && inv.add == null
+        ? true
+        : p.add != null && inv.add != null && numEq(p.add, inv.add);
     const sameEye = String(p.eye ?? "") === String(inv.eye ?? "");
     if (sameSph && sameCyl && sameAdd && sameEye) return ri.key;
   }
 
-  return keys.has(rebuilt) ? rebuilt : rebuilt;
+  // Fallback for Single Vision / Bifocal bulk auto-inwards stamped with eye R or L
+  // onto an InventoryItem when the receipt row itself has no eye suffix (p.eye == null).
+  for (const ri of receivedItems || []) {
+    if (!ri?.key) continue;
+    const p = resolveReceivedItemPowers(ri);
+    if (p.eye) continue;
+    const sameSph = numEq(p.spherical, inv.sph);
+    const sameCyl = numEq(p.cylindrical, inv.cyl);
+    const sameAdd =
+      p.add == null && inv.add == null
+        ? true
+        : p.add != null && inv.add != null && numEq(p.add, inv.add);
+    if (sameSph && sameCyl && sameAdd) return ri.key;
+  }
+
+  return rebuilt;
 }
 
-/** Aggregate inventory quantities by receipt item key. */
+/** Aggregate originally-inwarded quantities by receipt item key. */
 export function buildInwardedByReceiptKey(existingItems, receivedItems) {
   const inwardedByRow = {};
   for (const item of existingItems || []) {
     const key = matchInventoryToReceiptKey(item, receivedItems);
     if (!key) continue;
-    inwardedByRow[key] =
-      (inwardedByRow[key] || 0) + (parseFloat(item.quantity) || 0);
+    const qty = getItemInwardedQty(item);
+    if (qty <= 0) continue;
+    inwardedByRow[key] = (inwardedByRow[key] || 0) + qty;
   }
   return inwardedByRow;
+}
+
+/**
+ * Resolve pending un-inwarded receipt rows matching one SO eye ('right' | 'left'),
+ * computing qty from matching rows in receipt.receivedItems rather than the combined header total.
+ */
+export function resolvePendingReceiptMatchesForEye({
+  receipt,
+  saleOrder,
+  eyeType,
+  useAdd = false,
+}) {
+  const headerPending = Math.max(
+    0,
+    (Number(receipt?.totalReceivedQty) || 0) - (Number(receipt?.inwardedQty) || 0)
+  );
+  if (headerPending <= 0) return [];
+
+  const receivedItems = Array.isArray(receipt?.receivedItems)
+    ? receipt.receivedItems
+    : [];
+  if (receivedItems.length === 0) {
+    return [{ id: `rec_${receipt.id}`, receiptKey: null, quantity: headerPending }];
+  }
+
+  const inwardedByRow = buildInwardedByReceiptKey(
+    receipt.inventoryItems || [],
+    receivedItems
+  );
+  const isBulk = receipt.purchaseOrder?.orderType === "Bulk";
+  const isProgressive = String(saleOrder?.category?.name || "")
+    .toLowerCase()
+    .includes("prog");
+  const targetSph =
+    eyeType === "right" ? saleOrder?.rightSpherical : saleOrder?.leftSpherical;
+  const targetCyl =
+    eyeType === "right" ? saleOrder?.rightCylindrical : saleOrder?.leftCylindrical;
+  const targetAdd =
+    eyeType === "right" ? saleOrder?.rightAdd : saleOrder?.leftAdd;
+
+  // Fallback for legacy/test receipts with header inwardedQty set but no InventoryItem rows linked
+  const hasItemTracking =
+    (receipt.inventoryItems || []).length > 0 ||
+    Object.keys(inwardedByRow).length > 0;
+  const fallbackDeduction =
+    !hasItemTracking &&
+    (Number(receipt?.inwardedQty) || 0) > 0 &&
+    receivedItems.length === 1
+      ? Number(receipt.inwardedQty) || 0
+      : 0;
+
+  const matches = [];
+  for (const ri of receivedItems) {
+    const key = ri?.key || `sph_${ri?.spherical}_cyl_${ri?.cylindrical}`;
+    const receivedQty = parseFloat(ri?.receivedQty) || 0;
+    const deducted = (inwardedByRow[key] || 0) + fallbackDeduction;
+    const pendingQty = Math.min(headerPending, Math.max(0, receivedQty - deducted));
+    if (pendingQty <= 0) continue;
+
+    const p = resolveReceivedItemPowers(ri);
+    if (key === "single_R") {
+      if (eyeType !== "right") continue;
+    } else if (key === "single_L") {
+      if (eyeType !== "left") continue;
+    } else if (key === "single") {
+      // Legacy single-row receipt without R/L split matches whichever eye matched on the PO
+    } else {
+      if (p.eye === "L" && eyeType === "right") continue;
+      if (p.eye === "R" && eyeType === "left" && (isProgressive || !isBulk)) {
+        continue;
+      }
+      if (!numEq(p.spherical, targetSph)) continue;
+      if (!numEq(p.cylindrical, targetCyl)) continue;
+      if (useAdd && !numEq(p.add ?? 0, targetAdd ?? 0)) continue;
+    }
+
+    matches.push({
+      id: key === "single" ? `rec_${receipt.id}` : `rec_${receipt.id}:${key}`,
+      receiptKey: key,
+      quantity: pendingQty,
+    });
+  }
+
+  return matches;
 }

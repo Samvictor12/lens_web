@@ -34,6 +34,11 @@ import { buildSaleOrderTextSearchOr } from '../utils/saleOrderSearch.js';
 import { resolveAutoInwardLocationAndBin } from '../utils/autoInwardBin.js';
 import { resolveBilledPoUnitPrice, sourceLedgerFields } from './inventoryUnitCostLedger.js';
 import { generateNextPurchaseOrderNumber } from '../utils/orderNumberGenerator.js';
+import {
+  RECEIPT_INWARD_ITEM_SELECT,
+  parseReceiptMatchId,
+  buildInwardedByReceiptKey,
+} from '../utils/poInwardInventory.js';
 
 const inventoryService = new InventoryService();
 const saleOrderService = new SaleOrderService();
@@ -813,17 +818,36 @@ export class SaleOrderWorkflowService {
         if (typeof itemId === 'string' && itemId.startsWith('rec_')) {
           // Receipt lines are auto-inwarded one unit at a time
           for (let i = 0; i < quantity; i += 1) {
-            const receiptId = parseInt(itemId.replace('rec_', ''), 10);
+            const { receiptId, receiptKey } = parseReceiptMatchId(itemId);
             const issuedEye = issuedEyes[i] || issuedEyes[0] || null;
 
-            // 1. Fetch the PurchaseOrderReceipt and its purchaseOrder
+            // 1. Fetch the PurchaseOrderReceipt and its purchaseOrder + existing items
             const receipt = await tx.purchaseOrderReceipt.findUnique({
               where: { id: receiptId },
-              include: { purchaseOrder: true },
+              include: {
+                purchaseOrder: true,
+                inventoryItems: { select: RECEIPT_INWARD_ITEM_SELECT },
+              },
             });
             if (!receipt) throw new APIError('Purchase order receipt not found', 404, 'RECEIPT_NOT_FOUND');
             if (receipt.inwardedQty >= receipt.totalReceivedQty) {
               throw new APIError('Receipt has no pending inward quantity', 400, 'NO_PENDING_QTY');
+            }
+            if (receiptKey && Array.isArray(receipt.receivedItems)) {
+              const rowItem = receipt.receivedItems.find(
+                (ri) => (ri?.key || `sph_${ri?.spherical}_cyl_${ri?.cylindrical}`) === receiptKey
+              );
+              if (rowItem) {
+                const inwardedByRow = buildInwardedByReceiptKey(
+                  receipt.inventoryItems || [],
+                  receipt.receivedItems
+                );
+                const rowPending =
+                  (parseFloat(rowItem.receivedQty) || 0) - (inwardedByRow[receiptKey] || 0);
+                if (rowPending < 1) {
+                  throw new APIError(`Receipt row ${receiptKey} has no pending inward quantity`, 400, 'NO_PENDING_QTY');
+                }
+              }
             }
 
             // 2. Find a location/bin (TrayMaster). Destination LocationTray is recorded on the SO only.

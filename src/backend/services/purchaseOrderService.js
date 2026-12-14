@@ -8,6 +8,7 @@ import {
   buildInventoryEyeFields,
   buildInwardedByReceiptKey,
   parseReceiptItemKey,
+  RECEIPT_INWARD_ITEM_SELECT,
 } from "../utils/poInwardInventory.js";
 import { generateNextPurchaseOrderNumber } from "../utils/orderNumberGenerator.js";
 
@@ -1988,27 +1989,19 @@ class PurchaseOrderService {
 
       const receivedItems = Array.isArray(receipt.receivedItems) ? receipt.receivedItems : [];
 
-      // Fetch existing inventory items created from this receipt (include eye + ADD)
-      const existingItems = await prisma.inventoryItem.findMany({
-        where: { purchaseReceiptId: receiptId, deleteStatus: false },
+      // Fetch all receipt-created inventory items (including RESERVED qty=0 and dispatched
+      // deleteStatus=true) with INWARD_PO txns so auto-inwarded units count accurately.
+      const allReceiptItems = await prisma.inventoryItem.findMany({
+        where: { purchaseReceiptId: receiptId },
         select: {
-          id: true,
-          quantity: true,
-          rightEye: true,
-          leftEye: true,
-          rightSpherical: true,
-          rightCylindrical: true,
-          rightAdd: true,
-          leftSpherical: true,
-          leftCylindrical: true,
-          leftAdd: true,
+          ...RECEIPT_INWARD_ITEM_SELECT,
           location: { select: { id: true, name: true } },
           tray: { select: { id: true, name: true } },
         },
       });
 
-      // Key by receipt item key (supports Progressive R/L + ADD)
-      const inwardedByRow = buildInwardedByReceiptKey(existingItems, receivedItems);
+      const inwardedByRow = buildInwardedByReceiptKey(allReceiptItems, receivedItems);
+      const existingItems = allReceiptItems.filter((item) => !item.deleteStatus);
 
       return { receipt, inwardedByRow, existingItems };
     } catch (error) {
@@ -2062,20 +2055,10 @@ class PurchaseOrderService {
         receivedMap[k] = ri;
       }
 
-      // 4. Already-inwarded quantities keyed by receipt item key (R/L + ADD aware)
+      // 4. Already-inwarded quantities keyed by receipt item key (uses INWARD_PO txns)
       const existingItems = await prisma.inventoryItem.findMany({
-        where: { purchaseReceiptId: receiptId, deleteStatus: false },
-        select: {
-          quantity: true,
-          rightEye: true,
-          leftEye: true,
-          rightSpherical: true,
-          rightCylindrical: true,
-          rightAdd: true,
-          leftSpherical: true,
-          leftCylindrical: true,
-          leftAdd: true,
-        },
+        where: { purchaseReceiptId: receiptId },
+        select: RECEIPT_INWARD_ITEM_SELECT,
       });
       const alreadyInwardedByKey = buildInwardedByReceiptKey(existingItems, receivedItems);
 
