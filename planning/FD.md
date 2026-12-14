@@ -2,12 +2,12 @@
 v: 1
 sections:
   - {id: FD-1.1, title: "Primary operator journey", line: 16, end: 18}
-  - {id: FD-2.1, title: "Billing and invoicing operator flow", line: 20, end: 30}
+  - {id: FD-2.1, title: "Billing and invoicing operator flow", line: 20, end: 31}
   - {id: FD-2.2, title: "Income and loans operator flow", line: 32, end: 40}
   - {id: FD-2.3, title: "Customer 360 operator flow", line: 42, end: 48}
-  - {id: FD-2.4, title: "Finance dashboard operator flow", line: 50, end: 59}
+  - {id: FD-2.4, title: "Finance dashboard operator flow", line: 50, end: 60}
   - {id: FD-2.5, title: "Inventory Audit and dashboard operator flow", line: 61, end: 69}
-  - {id: FD-2.6, title: "Operations home operator flow", line: 71, end: 80}
+  - {id: FD-2.6, title: "Operations home operator flow", line: 71, end: 81}
   - {id: FD-2.7, title: "Sale order price and edit", line: 82, end: 90}
 ---
 
@@ -49,13 +49,13 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 
 ## FD-2.4 Finance dashboard operator flow
 
-**Status:** shipped (`req-006`, 2026-08-31; PRD-4.15 collection + reports, 2026-09-14).
+**Status:** shipped (`req-006`, 2026-08-31; PRD-4.32 filters, 2026-12-12).
 
-1. Open **Dashboard**, then **Financial Dashboard** (or open `/accounts/finance-dashboard`). Accounting has no separate Finance Dashboard item. From, To, and Refresh are on the tab row. The default range is the current financial year, 1 April through 31 March.
-2. Review the profit cards (Sales, Cost of goods, Gross profit, Operating expenses, Net profit, Collection) for that range, and the position cards (Cash and bank, Collection still to collect, Receivable outstanding, Payables pending, Inventory value) as of the end date. Click **Cash & Bank** to scroll to Reports Cash & Bank (`#cash-bank`). Inventory Value should match Inventory Stock Summary total value (spec qty × cost).
-3. Scan the financial-year Sales, Gross profit, and Net profit chart and the receivables >90d risk table; drill to Customer 360 or invoice from risk rows. Download a PNG of a chart block or Excel of a list.
-4. Review month expense breakup and **Collection — Target vs Actual** (Customer, Credit days, Target, Actual, Balance to collect) through the as-of day (30 / 60 / 90+ splits kept by credit days). Target = Balance + Actual. The collectionTarget KPI sums Balance.
-5. Reports opens Profit & loss for the selected range. Switch to Balance sheet or Trial balance in the same section (as of the end date). Group totals show first; open a group for its lines. Download a PNG or Excel from the statement. Under it, open Day book, Ledger, Cash & bank, or GST. Day book is the end date. Cash & bank from the position card still scrolls here.
+1. Open **Financial Dashboard**. The header has one fixed-width Date field that picks a start date and an end date. With no dates chosen it selects the first and last day of the current month. Customer and Product keep a fixed width. The books section opens on Day book. The year dropdown sits in the header of the Sales, gross profit, and net profit chart. Load, filters, and Refresh stay at the top. The Cash and bank card is what scrolls to the books. A month the user sets is kept when switching to Operations. Operations also defaults to the current month.
+2. Sales, Gross profit, Net profit, and the profit chart follow the year dropdown. Cost of goods, Operating expenses, and Collection follow the Date month. Position cards and Receivables >90 days stay as of today. Customer and Product narrow the first-row cards, Receivables >90 days, Collection still to collect, Receivable outstanding, the collection table, the ledger, and GST.
+3. Collection — Target vs Actual is the current month. Its header and total stay fixed while the rows scroll. Target uses credit-day splits as of today (30 or less: all; 31–60: 60 and 90+; above 60: 90+ only) plus this month’s receipts.
+4. Expense breakup lists expense categories for From/To. Open a category to see the ledger marked on it. Customer and Product do not change it.
+5. Profit and loss, balance sheet, trial balance, ledger, and GST follow From/To. Day book and the cash and bank book use the To date. Opened cash and bank rows use that cutoff and sum to the book tile. The Cash and bank position card stays as of today.
 6. Bookmarks to `/accounts/reports` and `/accounts/bank-accounts` redirect to Finance Dashboard (Cash & Bank hash for the latter). Sidebar has no Bank Accounts item.
 
 ## FD-2.5 Inventory Audit and dashboard operator flow
@@ -70,11 +70,11 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 
 ## FD-2.6 Operations home
 
-**Status:** shipped (`req-037`, 2026-11-30).
+**Status:** shipped (`req-037`, 2026-11-30; `req-051`, `req-052`, 2026-12-13).
 
-1. Open **Dashboard** (`/dashboard`). The header title is Operation Dashboard, with the description under it. The Financial Dashboard tab is on the next row, with From, To, and Refresh on the right of that row. The range defaults to the current financial year. Refresh reloads this summary and does not change the dates.
+1. Open **Dashboard** (`/dashboard`). The header title is Operation Dashboard, with the description under it. The Financial Dashboard tab is on the next row, with Date, Customer, Product, and Refresh on the right of that row. Date is one field. The range defaults to the current calendar month and is not written into the query until a date is chosen. Blank Customer and Product mean all. A chosen date, customer, and product stay when switching to Financial. Refresh reloads this summary and does not change those values.
 2. Each summary card has its own color and a visible link to the screen that owns that figure.
-3. Changing the range reloads sales, orders, collections, invoices, and lab counts for that range. Outstanding and the 90-day watchlist use the end date.
+3. Changing the date, customer, or product reloads the first row except the live stock-product count, plus customer analytics, the sales report, top product, top 5 invoices, and lab. Sales performance uses its own year and month: daily and weekly are a calendar month, and monthly is the financial year April through March. Powers under minimum, open purchase orders, delivery, and the 90-day watchlist stay on today. The second row is Customer analytics then Sales performance. Sales report is the next row of KPI cards. Stock Report and Delivery Report have those titles and a download.
 4. Lab counts open their queues: Draft, PO raised, and Dispatched open Sale Orders on that status; Pre-QC, Fitting, Post-QC, and Dispatch ready open those operator screens.
 5. Shortcuts create a sale order or customer, or open invoices, purchase orders, and inventory.
 6. Download a PNG of a number or chart block, or Excel of a list. The page still shows the short lists. Excel uses the full filtered set for that as-of date.

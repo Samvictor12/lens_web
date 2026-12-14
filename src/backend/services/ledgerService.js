@@ -128,7 +128,7 @@ export class LedgerService {
     };
     return prisma.ledger.findMany({
       where: groupFilter,
-      select: { id: true, ledgerCode: true, ledgerName: true, bankDetails: true, currentBalance: true },
+      select: { id: true, ledgerCode: true, ledgerName: true, ledgerType: true, openingBalance: true, bankDetails: true, currentBalance: true },
       orderBy: { ledgerCode: 'asc' },
     });
   }

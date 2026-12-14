@@ -113,7 +113,7 @@ function NestedGroup({ node, compact, depth = 0, expanded, onToggle }) {
   );
 }
 
-export default function BalanceSheetReport({ defaultAsOf, compact = false }) {
+export default function BalanceSheetReport({ defaultAsOf, defaultFrom, defaultTo, compact = false }) {
   const { toast } = useToast();
   const [asOf, setAsOf] = useState(defaultAsOf || todayInputDate());
   const [data, setData] = useState(null);
@@ -121,10 +121,14 @@ export default function BalanceSheetReport({ defaultAsOf, compact = false }) {
   const [expanded, setExpanded] = useState({});
   const bodyRef = useRef(null);
 
-  const load = async (asOfDate = asOf) => {
+  const load = async (asOfDate = asOf, fromDate = defaultFrom) => {
     setLoading(true);
     try {
-      const res = await getBalanceSheet({ asOf: asOfDate || undefined });
+      const res = await getBalanceSheet({
+        asOf: asOfDate || undefined,
+        from: fromDate || undefined,
+        to: asOfDate || undefined,
+      });
       setData(res.data);
     } catch {
       toast({ variant: "destructive", title: "Failed to load balance sheet" });
@@ -141,11 +145,11 @@ export default function BalanceSheetReport({ defaultAsOf, compact = false }) {
 
   useEffect(() => {
     if (!compact) return;
-    const next = defaultAsOf || todayInputDate();
+    const next = defaultTo || defaultAsOf || todayInputDate();
     setAsOf(next);
-    load(next);
+    load(next, defaultFrom);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compact, defaultAsOf]);
+  }, [compact, defaultAsOf, defaultFrom, defaultTo]);
 
   useEffect(() => {
     if (!compact || !data) return;

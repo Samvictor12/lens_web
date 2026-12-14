@@ -16,12 +16,20 @@ function monthStartFrom(dateStr) {
   return `${y}-${m}-01`;
 }
 
-export default function LedgerStatementReport({ defaultAsOf, compact = false }) {
+export default function LedgerStatementReport({
+  defaultAsOf,
+  defaultFrom,
+  defaultTo,
+  customerId,
+  productId,
+  compact = false,
+}) {
   const { toast } = useToast();
-  const resolvedAsOf = defaultAsOf || todayInputDate();
+  const resolvedTo = defaultTo || defaultAsOf || todayInputDate();
+  const resolvedFrom = defaultFrom || monthStartFrom(resolvedTo);
   const [ledgerId, setLedgerId] = useState("");
-  const [from, setFrom] = useState(monthStartFrom(resolvedAsOf));
-  const [to, setTo] = useState(resolvedAsOf);
+  const [from, setFrom] = useState(resolvedFrom);
+  const [to, setTo] = useState(resolvedTo);
   const [ledgers, setLedgers] = useState([]);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -47,9 +55,9 @@ export default function LedgerStatementReport({ defaultAsOf, compact = false }) 
   }, []);
 
   useEffect(() => {
-    setFrom(monthStartFrom(resolvedAsOf));
-    setTo(resolvedAsOf);
-  }, [resolvedAsOf]);
+    setFrom(resolvedFrom);
+    setTo(resolvedTo);
+  }, [resolvedFrom, resolvedTo]);
 
   const load = async () => {
     if (!ledgerId) {
@@ -61,7 +69,13 @@ export default function LedgerStatementReport({ defaultAsOf, compact = false }) 
     try {
       const res = await getLedgerStatement(
         compact
-          ? { ledgerId, asOf: resolvedAsOf || undefined }
+          ? {
+              ledgerId,
+              from: resolvedFrom || undefined,
+              to: resolvedTo || undefined,
+              ...(customerId ? { customerId } : {}),
+              ...(productId ? { productId } : {}),
+            }
           : { ledgerId, from: from || undefined, to: to || undefined }
       );
       setData(res.data);
@@ -78,7 +92,7 @@ export default function LedgerStatementReport({ defaultAsOf, compact = false }) 
     load();
     // Compact follows the dashboard end date and the chosen ledger. No Generate button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compact, ledgerId, resolvedAsOf]);
+  }, [compact, ledgerId, resolvedFrom, resolvedTo, customerId, productId]);
 
   return (
     <div className="space-y-4">

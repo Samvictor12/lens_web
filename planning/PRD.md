@@ -7,7 +7,7 @@ requirements:
   - {id: PRD-4.3, title: "Customer 360 view", status: shipped, module: accounting, line: 77, end: 87, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.3]}
   - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 88, end: 102, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
   - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 103, end: 115, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
-  - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 116, end: 129, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
+  - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 129, end: 142, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
   - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 164, end: 171, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
   - {id: PRD-4.8, title: "Inventory Audit and dashboard overhaul", status: shipped, module: inventory, line: 172, end: 184, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
   - {id: PRD-4.9, title: "Inventory unit-cost transaction ledger", status: shipped, module: inventory, line: 141, end: 152, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
@@ -16,23 +16,28 @@ requirements:
   - {id: PRD-4.12, title: "Inventory dashboard KPI and chart corrections", status: shipped, module: inventory, line: 185, end: 195, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
   - {id: PRD-4.13, title: "Inventory dashboard layout and navigation polish", status: shipped, module: inventory, line: 196, end: 205, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
   - {id: PRD-4.14, title: "Inventory tray transfer and cycle-count audit", status: shipped, module: inventory, line: 206, end: 213, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
-  - {id: PRD-4.15, title: "Finance dashboard collection report and statutory reports", status: shipped, module: accounting, line: 214, end: 225, tsd: [TSD-1.1], dd: [DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.4]}
-  - {id: PRD-4.16, title: "Billing KPI draft count, invoice status filter, collection target list", status: shipped, module: accounting, line: 226, end: 236, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [], fd: [FD-2.1]}
+  - {id: PRD-4.15, title: "Finance dashboard collection report and statutory reports", status: shipped, module: accounting, line: 228, end: 239, tsd: [TSD-1.1], dd: [DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.4]}
+  - {id: PRD-4.16, title: "Billing KPI draft count, invoice status filter, collection target list", status: shipped, module: accounting, line: 240, end: 250, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [], fd: [FD-2.1]}
   - {id: PRD-5.1, title: "Authentication session continuity", status: shipped, module: admin, line: 237, end: 241, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: []}
   - {id: PRD-4.17, title: "Customer and vendor ledger report export", status: shipped, module: accounting, line: 243, end: 254, tsd: [], dd: [DD-2.1], sd: [SD-1.1], fd: [], note: "req-032"}
   - {id: PRD-4.18, title: "Out stock product filter", status: shipped, module: inventory, line: 256, end: 269, tsd: [], dd: [], sd: [], fd: [FD-2.5], note: "req-033"}
   - {id: PRD-4.19, title: "RX Godown top and low sellers by product", status: shipped, module: inventory, line: 270, end: 281, tsd: [], dd: [DD-1.1], sd: [], fd: [FD-2.5], note: "req-034"}
-  - {id: PRD-4.20, title: "Main operations dashboard", status: shipped, module: sales, line: 284, end: 325, tsd: [TSD-1.1], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-037"}
-  - {id: PRD-4.21, title: "Main dashboard reference layout", status: shipped, module: sales, line: 328, end: 348, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-038"}
+  - {id: PRD-4.20, title: "Main operations dashboard", status: shipped, module: sales, line: 298, end: 340, tsd: [TSD-1.1], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-037"}
+  - {id: PRD-4.21, title: "Main dashboard reference layout", status: shipped, module: sales, line: 341, end: 362, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-038"}
   - {id: PRD-4.22, title: "Dashboard operation and financial tabs", status: shipped, module: sales, line: 351, end: 370, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-039"}
   - {id: PRD-4.23, title: "Dashboard header and tab row", status: shipped, module: sales, line: 374, end: 395, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-040"}
-  - {id: PRD-4.24, title: "Financial dashboard clarity and report downloads", status: shipped, module: accounting, line: 398, end: 444, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-041"}
-  - {id: PRD-4.25, title: "Financial dashboard statements and books", status: shipped, module: accounting, line: 447, end: 468, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-042"}
-  - {id: PRD-4.26, title: "Shared dashboard financial-year range", status: shipped, module: sales, line: 471, end: 487, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-043"}
+  - {id: PRD-4.24, title: "Financial dashboard clarity and report downloads", status: shipped, module: accounting, line: 406, end: 453, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-041"}
+  - {id: PRD-4.25, title: "Financial dashboard statements and books", status: shipped, module: accounting, line: 454, end: 476, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-042"}
+  - {id: PRD-4.26, title: "Shared dashboard financial-year range", status: shipped, module: sales, line: 478, end: 495, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-043"}
   - {id: PRD-4.27, title: "Sale order calculate price gates and edit lock", status: shipped, module: sales, line: 491, end: 507, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-044"}
   - {id: PRD-4.28, title: "Sale order offer price without fitting", status: shipped, module: sales, line: 509, end: 523, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-045"}
   - {id: PRD-4.29, title: "Sale order fitting required for Calculate price", status: shipped, module: sales, line: 525, end: 541, tsd: [], dd: [DD-2.3], sd: [], fd: [FD-2.7], note: "req-046"}
-  - {id: PRD-4.30, title: "Customer price mapping percent and rupee", status: shipped, module: sales, line: 544, end: 559, tsd: [], dd: [], sd: [SD-1.1], fd: [], note: "req-047"}
+  - {id: PRD-4.30, title: "Customer price mapping percent and rupee", status: shipped, module: sales, line: 544, end: 561, tsd: [], dd: [], sd: [SD-1.1], fd: [], note: "req-047"}
+  - {id: PRD-4.31, title: "Financial-year opening and closing cutoff", status: shipped, module: accounting, line: 564, end: 581, tsd: [TSD-1.1], dd: [DD-2.1, DD-2.2], sd: [SD-1.1], fd: [FD-2.1, FD-2.3, FD-2.4, FD-2.6], note: "req-048"}
+  - {id: PRD-4.32, title: "Financial dashboard month, year, and customer filters", status: shipped, module: accounting, line: 585, end: 610, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-049"}
+  - {id: PRD-4.33, title: "Operations dashboard section filters and layout", status: shipped, module: sales, line: 610, end: 687, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-051"}
+  - {id: PRD-4.34, title: "Operations header date, customer, and product", status: shipped, module: sales, line: 689, end: 709, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-052"}
+  - {id: PRD-4.35, title: "Operations date defaults to the current month", status: shipped, module: sales, line: 710, end: 727, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-053"}
 ---
 
 # Project Requirements Document
@@ -558,6 +563,167 @@ Customer price mapping supports %- or ₹-based adjustments from standard list p
 ### Display (req-048, 2026-12-07)
 
 Discount Management shows a stored ₹ custom price from `discountPrice` when `adjustmentValue` is 0, including a mapping on a non-active lens price for the same lens and coating. Product and variant group editors stay visible and show a shared allocation. Percent group allocation is unchanged.
+
+## PRD-4.31 Financial-year opening and closing cutoff
+
+**Status:** shipped (`req-048`, 2026-12-12).
+
+Ledger reports cut opening and closing at the financial year that contains the selected start date. Every posted transaction stays. `Ledger.openingBalance` stays the original master opening. Each ledger has one `LedgerYearBalance` row per financial year.
+
+Opening for a selected start is that year's stored opening plus posted entries from 1 April through the day before the start. Closing is that opening plus entries from the start through the end. Asset, liability, and equity carry the 31 March closing into the next 1 April. Income and expense open the next year at zero, and that year's profit is added once to the next opening of Retained Earnings (`AC-5002`). A range that crosses 31 March does not add the middle years' stored closings.
+
+Profit and loss stays the sum of entries in the selected dates. With no dates, it uses the current financial year. Invoice outstanding, vendor-bill outstanding, stock, GST, the day book, and the operations dashboard summary are unchanged.
+
+### Acceptance
+
+- A mid-year ledger opening is that year's stored opening plus entries from 1 April through the day before the start. Entries on the start date are in the period.
+- After year end, balance-sheet ledgers open at the previous closing. Income and expense open at zero. Profit is added once to the next `AC-5002` opening.
+- A range across more than one financial year does not add stored closings for the years in the middle.
+- Trial balance, balance sheet, cash and bank, dated summary balances, and bank reconciliation use the same cutoff.
+- An opening stored on the ledger and also posted as `OPENING_BALANCE` is counted once.
+
+## PRD-4.32 Financial dashboard month, year, and customer filters
+
+**Status:** shipped (`req-049`, 2026-12-12; `req-050`, 2026-12-13). Extends PRD-4.6, PRD-4.15, PRD-4.16, PRD-4.24, PRD-4.25, and PRD-4.26.
+
+The Financial Dashboard header has one Date field with a fixed width. In that field the user picks a start date and an end date. With no dates chosen it selects the current calendar month, first day through last day, in both the closed field and the start and end pickers, and that default is not written into the query. Customer and Product keep a fixed width. Opening the dashboard selects Day book. The Operations Dashboard also opens on the current calendar month (PRD-4.35). A range the user sets is kept when switching tabs.
+
+The financial-year dropdown sits in the header of the second-row chart, Sales, gross profit, and net profit. It is not on the first-row cards and not on the page header. Opening the dashboard, changing Date, Customer, or Product, and Refresh stay at the top. The page scrolls to cash and bank only when that card is clicked. It opens on the current Indian financial year and drives those three cards and the monthly profit chart. Cost of goods, Operating expenses, and Collection follow the Date month. The position cards and Receivables >90 days stay as of today. Payables pending filters vendor `invoiceDate` with an upper bound only, because that column is required.
+
+Collection — Target vs Actual stays on the current calendar month. The column header and the total footer stay fixed while the customer rows scroll. Target uses the billing credit-day splits as of today, including earlier months: 30 or less includes 30, 60, and 90+; 31–60 includes 60 and 90+; above 60 includes 90+ only. Target is that balance plus receipts in the current month.
+
+Expense breakup follows the date range. It lists expense categories. Expanding a category shows the ledger marked on that category and that ledger’s amount in the range.
+
+Profit and loss, the balance sheet, the trial balance, the ledger, and GST follow the date range. Day book and the cash and bank book use the range end date. Each cash and bank row uses that same cutoff and the rows sum to the book tile. The Cash and bank position card stays as of today.
+
+Customer and Product sit on the filter row. Blank means all. They narrow the six first-row cards, Receivables >90 days, Collection still to collect, Receivable outstanding, Collection — Target vs Actual, the ledger, and GST. They do not change Cash and bank, Payables pending, Inventory value, the expense breakup, profit and loss, the balance sheet, the trial balance, the day book, or the Operations summary.
+
+### Acceptance
+
+- Financial Dashboard and Operations Dashboard with no dates are the current calendar month (PRD-4.35). A chosen range survives a tab switch.
+- The header Date field is one month control. The year dropdown sits with Sales, Gross profit, and Net profit and changes only those cards and the profit chart.
+- Position cards and Receivables >90 days stay as of today.
+- The collection table is the current month, with a fixed header and total, and target from credit days plus this month’s receipts.
+- Expense categories expand to the marked ledger for the date range.
+- Statements and GST follow the date range. The cash and bank book matches the range end date.
+- Customer and Product narrow only the commercial sections named above.
+
+## PRD-4.33 Operations dashboard section filters and layout
+
+**Status:** shipped (`req-051`, 2026-12-13). Extends PRD-4.20, PRD-4.21, and PRD-4.26.
+
+The Operation Dashboard keeps From, To, and Refresh in the header. Customer and Product stay on the Financial tab. On this tab the top filter is that From–To range. The Financial Dashboard stays as PRD-4.32.
+
+Section order:
+
+1. First-row KPI cards.
+2. Customer analytics and Sales performance, side by side.
+3. Sales report.
+4. Top product and Top 5 invoices.
+5. Stock Report.
+6. Powers under minimum and Open purchase orders.
+7. Delivery Report.
+8. 90-day watchlist.
+9. Lab.
+
+### First row
+
+The six cards reload when From or To changes.
+
+- Active customers: distinct customers with a non-cancelled invoice in the range.
+- Stock products: the live product count. This card does not change with the range. Stock Report owns the stock figures.
+- Pending purchase orders: Draft and Partially received purchase orders whose order date falls in the range.
+- RX orders: non-cancelled prescription sale orders whose order date falls in the range.
+- Outstanding: unpaid Issued and Partially paid invoices as of the end date.
+- Sales: non-cancelled invoice total in the range, with the previous period beside it.
+
+### Sales performance
+
+This section has its own period and does not use From–To. Daily, Weekly, and Monthly stay. The header adds year and month dropdowns.
+
+- Daily and Weekly show a calendar year and a month. The chart is that month: one point per day, or one point per Monday–Sunday week that overlaps the month.
+- Monthly shows a financial year only, 1 April through 31 March. The chart is the twelve months of that year, April through March.
+- Opening the page selects the current calendar month for Daily and Weekly, and the current financial year for Monthly.
+- The total beside the title and the summary tiles under the chart use that same selection. Daily and Weekly compare the selected month with the previous month. Monthly compares the selected financial year with the previous financial year.
+- Download stays on this header.
+
+### Customer analytics
+
+Overdue, collection, new versus returning, and the customer ranking use From–To. The sales-performance year and month do not change this section.
+
+### Sales report
+
+Sales report is the row under customer analytics and sales performance. Its metrics are KPI cards in the same style as the first row. The header has the title Sales report, a download icon, and View more. The cards are Sales on the end date, Sales, Orders, Average order value, and Cancelled orders. They use From–To. View more opens sale orders.
+
+### Top product and top 5 invoices
+
+Both lists rank non-cancelled invoices in From–To. They cover the whole range.
+
+### Stock Report
+
+The stock KPI cards sit under a header titled Stock Report, with a download icon. The counts stay the live inventory snapshot: products, units, low, out of stock, and over stock.
+
+### Current date
+
+These sections use today. Changing From or To does not change them.
+
+- Powers under minimum: current quantity against the minimum.
+- Open purchase orders: Draft and Partially received orders that are open today. Expected this week is Monday through Sunday of the current week.
+- Delivery Report: a header titled Delivery Report and a download icon. Due today means the delivery date is today. Overdue means the delivery date is before today. Urgent stays open orders marked urgent.
+- 90-day watchlist: open bills whose due date is more than 90 days before today. Days past due are counted from today.
+
+### Lab
+
+Lab counts are orders in each step whose order date falls in From–To.
+
+### Acceptance
+
+- From or To changes the first row, customer analytics, the sales report, top product, top 5 invoices, and lab.
+- From or To does not change sales performance, stock counts, powers under minimum, open purchase orders, delivery, or the 90-day watchlist.
+- The second row is Customer analytics and Sales performance. Sales report is the next row, as first-row KPI cards, with title, download, and View more.
+- Daily and Weekly offer a calendar year and a month. Monthly offers a financial year and plots April through March.
+- Stock Report and Delivery Report show those titles and a download icon.
+- Powers under minimum, open purchase orders, delivery, and the 90-day watchlist stay on today. Expected this week is the current week. Delivery due and overdue use today.
+- The Financial Dashboard is unchanged.
+
+## PRD-4.34 Operations header date, customer, and product
+
+**Status:** shipped (`req-052`, 2026-12-13). Extends PRD-4.32 and PRD-4.33.
+
+The Operation Dashboard header uses the same filters as the Financial Dashboard: one Date field, Customer, Product, and Refresh. The separate From and To fields leave this header. Customer and Product use the same dropdowns. Blank means all.
+
+Operations and Financial both open on the current calendar month when no dates are chosen (PRD-4.35). A date range, customer, and product the user sets are kept when switching tabs.
+
+Customer and Product narrow the sections that follow the header range: the first row except the live stock-product count, customer analytics, the sales report, top product, top 5 invoices, and lab. A customer limits invoices, sale orders, lab counts, collection, overdue, and the customer ranking to that customer. Pending purchase orders on the first row are those linked to that customer's sale order. A product limits those same figures to that product. Top product and top 5 invoices are ranked inside the selected customer and product.
+
+Sales performance keeps its own year and month. Stock counts, powers under minimum, open purchase orders, delivery, and the 90-day watchlist stay on their current clocks and ignore Customer and Product.
+
+### Acceptance
+
+- The Operation header shows Date, Customer, Product, and Refresh, using the same controls as the Financial header.
+- With no dates chosen, Operations and Financial both show the current calendar month (PRD-4.35).
+- A chosen date, customer, and product survive a tab switch.
+- Customer and Product narrow the first row except the live stock-product count, customer analytics, the sales report, top product, top 5 invoices, and lab.
+- Customer and Product do not change sales performance, stock counts, powers under minimum, open purchase orders, delivery, or the 90-day watchlist.
+- Blank Customer and blank Product mean all.
+
+## PRD-4.35 Operations date defaults to the current month
+
+**Status:** shipped (`req-053`, 2026-12-13). Extends PRD-4.32 and PRD-4.34.
+
+With no dates chosen, the Operation Dashboard date filter selects the current calendar month, first day through last day, in the date field. That default is not written into the query. This is the same default the Financial Dashboard already uses.
+
+A date range the user sets is still kept when switching tabs. Customer, Product, and Refresh stay as they are. Sales performance keeps its own year and month. Stock counts, powers under minimum, open purchase orders, delivery, and the 90-day watchlist stay on their current clocks.
+
+When the summary is asked for with both dates omitted, it uses that same current calendar month.
+
+### Acceptance
+
+- With no dates chosen, Operations shows the current calendar month, first day through last day, and that default is not written into the query.
+- Financial still shows the current calendar month when no dates are chosen.
+- A chosen date range survives a tab switch.
+- A summary with both dates omitted uses the current calendar month.
+- Customer, Product, sales performance, stock, and the today sections stay as they are.
 
 ## Shipped index (legacy)
 

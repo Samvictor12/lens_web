@@ -24,7 +24,15 @@ function playPanel(node) {
   node.style.animation = "finance-panel-in 260ms ease";
 }
 
-export default function FinanceDashboardReportsTabs({ from, to, cashBankTotal, tab, onTabChange }) {
+export default function FinanceDashboardReportsTabs({
+  from,
+  to,
+  cashBankTotal,
+  customerId,
+  productId,
+  tab,
+  onTabChange,
+}) {
   const [statement, setStatement] = useState("pnl");
   const statementPanel = useRef(null);
   const bookPanel = useRef(null);
@@ -50,7 +58,12 @@ export default function FinanceDashboardReportsTabs({ from, to, cashBankTotal, t
     let cancelled = false;
     (async () => {
       try {
-        const res = await getGstCollectionReport({ from: from || undefined, to: to || undefined });
+        const res = await getGstCollectionReport({
+          from: from || undefined,
+          to: to || undefined,
+          ...(customerId ? { customerId } : {}),
+          ...(productId ? { productId } : {}),
+        });
         if (!cancelled) setGst(res.data || null);
       } catch {
         if (!cancelled) setGst(null);
@@ -59,7 +72,7 @@ export default function FinanceDashboardReportsTabs({ from, to, cashBankTotal, t
     return () => {
       cancelled = true;
     };
-  }, [from, to]);
+  }, [from, to, customerId, productId]);
 
   const openBook = (id) => {
     onTabChange(tab === id ? null : id);
@@ -141,10 +154,10 @@ export default function FinanceDashboardReportsTabs({ from, to, cashBankTotal, t
           <ProfitLossReport defaultFrom={from} defaultTo={to} compact />
         </div>
         <div className={statement === "bs" ? "" : "hidden"}>
-          <BalanceSheetReport defaultAsOf={to} compact />
+          <BalanceSheetReport defaultFrom={from} defaultTo={to} defaultAsOf={to} compact />
         </div>
         <div className={statement === "trial" ? "" : "hidden"}>
-          <GroupedTrialBalanceReport defaultAsOf={to} compact />
+          <GroupedTrialBalanceReport defaultFrom={from} defaultTo={to} defaultAsOf={to} compact />
         </div>
       </div>
     </section>
@@ -181,13 +194,26 @@ export default function FinanceDashboardReportsTabs({ from, to, cashBankTotal, t
           <DayBookReport defaultDate={to} compact />
         </div>
         <div className={tab === "ledger" ? "" : "hidden"}>
-          <LedgerStatementReport defaultAsOf={to} compact />
+          <LedgerStatementReport
+            defaultFrom={from}
+            defaultTo={to}
+            defaultAsOf={to}
+            customerId={customerId}
+            productId={productId}
+            compact
+          />
         </div>
         <div className={tab === "cash-bank" ? "" : "hidden"}>
-          <CashBankAccountsTab />
+          <CashBankAccountsTab asOf={to} />
         </div>
         <div className={tab === "gst" ? "" : "hidden"}>
-          <GstInvoiceRegisterReport fromDate={from} toDate={to} locked />
+          <GstInvoiceRegisterReport
+            fromDate={from}
+            toDate={to}
+            customerId={customerId}
+            productId={productId}
+            locked
+          />
         </div>
       </div>
     </section>

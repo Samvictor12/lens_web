@@ -1,9 +1,9 @@
 ﻿---
 v: 1
 sections:
-  - {id: SD-1.1, title: "Database ERD", line: 13, end: 172}
-  - {id: SD-2.1, title: "Invoice and customer payment models", line: 173, end: 179}
-  - {id: SD-2.2, title: "Income and loan records", line: 180, end: 184}
+  - {id: SD-1.1, title: "Database ERD", line: 13, end: 175}
+  - {id: SD-2.1, title: "Invoice and customer payment models", line: 177, end: 182}
+  - {id: SD-2.2, title: "Income and loan records", line: 184, end: 187}
 ---
 
 # Lens Web — Database ERD
@@ -169,6 +169,10 @@ Mirrors Expense: `IncomeCategory` + `Income`. Create requires `fromLedgerId` + `
 
 ### 11. Credit / Debit Notes behavior (2026-07-25)
 UI: Customer **Credit Note** only; Vendor **Debit Note** only (create of Customer DN / Vendor CN rejected). New Customer CN / Vendor DN are document-only (no party AR/AP FT). Historical other note types remain in DB.
+
+### 12. Ledger year balance (2026-12-12)
+
+`LedgerYearBalance` stores one opening and closing per ledger per financial year (`fyStart` = 1 April, unique with `ledgerId`). `Ledger.openingBalance` stays the original master opening. `Ledger.currentBalance` stays the live balance. Migration `20261212120000_ledger_year_balance`. Reports read this table. Year end does not delete transactions or post a closing journal.
 
 ## SD-2.1 Invoice and customer payment models
 

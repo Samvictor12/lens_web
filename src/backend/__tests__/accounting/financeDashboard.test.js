@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   getInventoryDashboardEnhanced: vi.fn(),
   vendorGetStats: vi.fn(),
   txnGroupBy: vi.fn(),
+  txnFindMany: vi.fn(),
   ledgerFindMany: vi.fn(),
   customerAllocGroupBy: vi.fn(),
   vendorInvoiceFindMany: vi.fn(),
@@ -18,18 +19,26 @@ const mocks = vi.hoisted(() => ({
   vendorExpenseAllocGroupBy: vi.fn(),
   indirectAllocGroupBy: vi.fn(),
   expenseFindMany: vi.fn(),
+  expenseCategoryFindMany: vi.fn(),
+  saleOrderFindMany: vi.fn(),
+  creditNoteFindMany: vi.fn(),
+  debitNoteFindMany: vi.fn(),
 }));
 
 vi.mock('../../config/prisma.js', () => ({
   default: {
     invoice: { aggregate: mocks.invoiceAggregate, findMany: mocks.invoiceFindMany },
     vendorInvoice: { aggregate: mocks.vendorInvoiceAggregate, findMany: mocks.vendorInvoiceFindMany },
-    transactionEntry: { aggregate: mocks.txnAggregate, groupBy: mocks.txnGroupBy, findMany: vi.fn() },
+    transactionEntry: { aggregate: mocks.txnAggregate, groupBy: mocks.txnGroupBy, findMany: mocks.txnFindMany },
     customerPaymentVoucher: { aggregate: mocks.paymentAggregate, findMany: mocks.paymentFindMany },
     customerPaymentVoucherItem: { groupBy: mocks.customerAllocGroupBy },
     vendorPaymentVoucherItem: { groupBy: mocks.vendorAllocGroupBy },
     indirectExpensePaymentVoucherItem: { groupBy: mocks.indirectAllocGroupBy },
     expense: { findMany: mocks.expenseFindMany },
+    expenseCategory: { findMany: mocks.expenseCategoryFindMany },
+    saleOrder: { findMany: mocks.saleOrderFindMany },
+    creditNote: { findMany: mocks.creditNoteFindMany },
+    debitNote: { findMany: mocks.debitNoteFindMany },
     ledger: { findMany: mocks.ledgerFindMany, findFirst: vi.fn() },
   },
 }));
@@ -125,9 +134,10 @@ describe('getDashboard (TC-3)', () => {
     mocks.expenseFindMany.mockResolvedValue([]);
     mocks.indirectAllocGroupBy.mockResolvedValue([]);
     mocks.txnGroupBy.mockResolvedValue([]);
+    mocks.txnFindMany.mockResolvedValue([]);
     mocks.getCashBankLedgers.mockResolvedValue([
-      { id: 1, currentBalance: decimal(400) },
-      { id: 2, currentBalance: decimal(50.5) },
+      { id: 1, ledgerType: 'ASSET', openingBalance: decimal(400), currentBalance: decimal(400) },
+      { id: 2, ledgerType: 'ASSET', openingBalance: decimal(50.5), currentBalance: decimal(50.5) },
     ]);
     mocks.getInventoryDashboardEnhanced.mockResolvedValue({ totalValue: 180, totalStockUnits: 6 });
   });
@@ -206,6 +216,7 @@ describe('getDashboard inclusive from/to window', () => {
     mocks.expenseFindMany.mockResolvedValue([]);
     mocks.indirectAllocGroupBy.mockResolvedValue([]);
     mocks.txnGroupBy.mockResolvedValue([]);
+    mocks.txnFindMany.mockResolvedValue([]);
     mocks.getCashBankLedgers.mockResolvedValue([]);
     mocks.getInventoryDashboardEnhanced.mockResolvedValue({ totalValue: 180, totalStockUnits: 6 });
   });
@@ -230,27 +241,37 @@ describe('getDashboard inclusive from/to window', () => {
     expect(salesWhere.status).toEqual({ not: 'CANCELLED' });
   });
 
-  it('omitted dates on 2026-12-02 use FY 2026-04-01 through 2027-03-31, and a date before 1 April uses the previous 1 April (TC-3)', async () => {
+  it('omitted dates on 2026-12-12 use the calendar month, and a date before 1 April uses that month (TC-2)', async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 11, 2, 12, 0, 0));
-    await service.getDashboard({});
-    let billRange = mocks.invoiceAggregate.mock.calls[0][0].where.OR.find((clause) => clause.billDate).billDate;
-    expectMonthWindow(
-      billRange,
-      new Date(2026, 3, 1, 0, 0, 0, 0),
-      new Date(2027, 2, 31, 23, 59, 59, 999),
-    );
+    try {
+      vi.setSystemTime(new Date(2026, 11, 12, 12, 0, 0));
+      await service.getDashboard({});
+      let billRange = mocks.invoiceAggregate.mock.calls[0][0].where.OR.find((clause) => clause.billDate).billDate;
+      expectMonthWindow(
+        billRange,
+        new Date(2026, 11, 1, 0, 0, 0, 0),
+        new Date(2026, 11, 31, 23, 59, 59, 999),
+      );
+      const fyMonths = service._getFyTrend.mock.calls[0][0];
+      expect(fyMonths[0]).toMatchObject({ month: '2026-04', from: '2026-04-01', to: '2026-04-30' });
+      expect(fyMonths.at(-1)).toMatchObject({ month: '2027-03', from: '2027-03-01', to: '2027-03-31' });
 
-    mocks.invoiceAggregate.mockClear();
-    vi.setSystemTime(new Date(2026, 1, 15, 12, 0, 0));
-    await service.getDashboard({});
-    billRange = mocks.invoiceAggregate.mock.calls[0][0].where.OR.find((clause) => clause.billDate).billDate;
-    expectMonthWindow(
-      billRange,
-      new Date(2025, 3, 1, 0, 0, 0, 0),
-      new Date(2026, 2, 31, 23, 59, 59, 999),
-    );
-    vi.useRealTimers();
+      mocks.invoiceAggregate.mockClear();
+      service._getFyTrend.mockClear();
+      vi.setSystemTime(new Date(2026, 1, 15, 12, 0, 0));
+      await service.getDashboard({});
+      billRange = mocks.invoiceAggregate.mock.calls[0][0].where.OR.find((clause) => clause.billDate).billDate;
+      expectMonthWindow(
+        billRange,
+        new Date(2026, 1, 1, 0, 0, 0, 0),
+        new Date(2026, 1, 28, 23, 59, 59, 999),
+      );
+      const priorFy = service._getFyTrend.mock.calls[0][0];
+      expect(priorFy[0]).toMatchObject({ month: '2025-04', from: '2025-04-01', to: '2025-04-30' });
+      expect(priorFy.at(-1)).toMatchObject({ month: '2026-03', from: '2026-03-01', to: '2026-03-31' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('rejects an inverted or invalid range (TC-6)', async () => {
@@ -295,7 +316,9 @@ describe('getDashboard inclusive from/to window', () => {
     );
   });
 
-  it('position KPIs stay end-date snapshots; today.* keys still carry period values (TC-4)', async () => {
+  it('position KPIs stay as of today and ignore from/to; today.* keys still carry period values (TC-4)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 12, 12, 0, 0));
     const dash = await service.getDashboard({ from: '2026-04-01', to: '2026-09-15' });
 
     expect(dash.today).toEqual(
@@ -312,34 +335,71 @@ describe('getDashboard inclusive from/to window', () => {
     expect(mocks.getInventoryDashboardEnhanced).toHaveBeenCalledWith({});
     expect(mocks.vendorGetStats).not.toHaveBeenCalled();
 
-    const asOfEnd = new Date(2026, 8, 15, 23, 59, 59, 999);
+    const todayEnd = new Date(2026, 11, 12, 23, 59, 59, 999);
     const receivableWhere = mocks.invoiceFindMany.mock.calls.find(
       (call) => call[0]?.where?.status?.in
     )?.[0]?.where;
     expect(receivableWhere.billDate).toBeUndefined();
-    expect(receivableWhere.OR.find((clause) => clause.billDate).billDate.lte.getTime()).toBe(asOfEnd.getTime());
+    expect(receivableWhere.customerId).toBeUndefined();
+    expect(receivableWhere.OR.find((clause) => clause.billDate).billDate.lte.getTime()).toBe(todayEnd.getTime());
     expect(receivableWhere.OR.find((clause) => clause.billDate).billDate.gte).toBeUndefined();
     expect(receivableWhere.status.in).toEqual(expect.arrayContaining(['ISSUED', 'PARTIALLY_PAID', 'PAID']));
     expect(receivableWhere.paidAmount).toBeUndefined();
 
     const payableWhere = mocks.vendorInvoiceFindMany.mock.calls[0][0].where;
-    expect(payableWhere.OR.find((clause) => clause.invoiceDate).invoiceDate.lte.getTime()).toBe(asOfEnd.getTime());
+    expect(payableWhere.customerId).toBeUndefined();
+    expect(payableWhere.OR).toBeUndefined();
+    expect(payableWhere.invoiceDate.lte.getTime()).toBe(todayEnd.getTime());
+    expect(payableWhere.invoiceDate.gte).toBeUndefined();
     const payablePayment = mocks.vendorAllocGroupBy.mock.calls.find((call) => call[0].by[0] === 'vendorInvoiceId')[0].where;
-    expect(payablePayment.voucher.paymentDate.lte.getTime()).toBe(asOfEnd.getTime());
+    expect(payablePayment.voucher.paymentDate.lte.getTime()).toBe(todayEnd.getTime());
     expect(payablePayment.voucher.cancelledStatus).toBe(false);
 
     expect(dash.position.inventoryValue).toBe(180);
     expect(dash.position.payablesPending).toBe(0);
+    expect(service._getExpenseBreakup).toHaveBeenCalledWith('2026-04-01', '2026-09-15');
+    expect(service._getReceivablesRisk.mock.calls[0][0]).toBeInstanceOf(Date);
+    expect(service._getReceivablesRisk.mock.calls[0][0].getMonth()).toBe(11);
+    expect(service._getReceivablesRisk.mock.calls[0][0].getDate()).toBe(12);
+    vi.useRealTimers();
   });
 
-  it('cash, receivables, and payables are balances as of to and ignore later movements (TC-5)', async () => {
+  it('cash, receivables, and payables are balances as of today and ignore later movements (TC-5)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 8, 15, 12, 0, 0));
     const asOfEnd = new Date(2026, 8, 15, 23, 59, 59, 999);
-    mocks.getCashBankLedgers.mockResolvedValue([{ id: 1, currentBalance: 500 }]);
-    mocks.txnGroupBy.mockImplementation(async ({ where }) => {
+    mocks.getCashBankLedgers.mockResolvedValue([
+      { id: 1, ledgerType: 'ASSET', openingBalance: 500, currentBalance: 500 },
+    ]);
+    mocks.txnFindMany.mockImplementation(async ({ where }) => {
+      if (where?.transaction?.transactionType === 'OPENING_BALANCE') return [];
       expect(where.transaction.isPosted).toBe(true);
-      expect(where.transaction.transactionDate.gt.getTime()).toBe(asOfEnd.getTime());
-      if (where.entryType === 'DEBIT') return [{ ledgerId: 1, _sum: { amount: 80 } }];
-      return [{ ledgerId: 1, _sum: { amount: 5 } }];
+      expect(where.transaction.transactionDate.lte.getTime()).toBe(asOfEnd.getTime());
+      expect(where.transaction.transactionDate.gte.getTime()).toBe(new Date(2026, 3, 1, 0, 0, 0, 0).getTime());
+      return [
+        {
+          id: 1,
+          ledgerId: 1,
+          entryType: 'CREDIT',
+          amount: 75,
+          transaction: {
+            transactionDate: new Date(2026, 7, 1, 12, 0, 0),
+            transactionType: 'PAYMENT',
+            isPosted: true,
+          },
+        },
+        {
+          id: 2,
+          ledgerId: 1,
+          entryType: 'DEBIT',
+          amount: 80,
+          transaction: {
+            transactionDate: new Date(2026, 9, 1, 12, 0, 0),
+            transactionType: 'RECEIPT',
+            isPosted: true,
+          },
+        },
+      ];
     });
     mocks.invoiceFindMany.mockResolvedValue([
       { id: 10, totalAmount: 1000, paidAmount: 1000 },
@@ -373,7 +433,8 @@ describe('getDashboard inclusive from/to window', () => {
 
     const fyMonths = service._getFyTrend.mock.calls[0][0];
     expect(fyMonths[0]).toMatchObject({ month: '2026-04', from: '2026-04-01', to: '2026-04-30' });
-    expect(fyMonths.at(-1)).toMatchObject({ month: '2026-09', from: '2026-09-01', to: '2026-09-15' });
+    expect(fyMonths.at(-1)).toMatchObject({ month: '2027-03', from: '2027-03-01', to: '2027-03-31' });
+    expect(fyMonths).toHaveLength(12);
     expect(fyMonths.map((m) => m.month)).toEqual([
       '2026-04',
       '2026-05',
@@ -381,7 +442,14 @@ describe('getDashboard inclusive from/to window', () => {
       '2026-07',
       '2026-08',
       '2026-09',
+      '2026-10',
+      '2026-11',
+      '2026-12',
+      '2027-01',
+      '2027-02',
+      '2027-03',
     ]);
+    vi.useRealTimers();
   });
 
   it('todaySales/todayPurchases come from invoice and vendorInvoice aggregates, not ledger balances', async () => {
@@ -433,5 +501,313 @@ describe('CreateVendorInvoiceDialog local invoiceDate (TC-5)', () => {
     expect(src).toMatch(/formatLocalDate/);
     expect(src).toMatch(/invoiceDate:\s*formatLocalDate\(new Date\(\)\)/);
     expect(src).not.toMatch(/toISOString\(\)\.split\(['"]T['"]\)\[0\]/);
+  });
+});
+
+function pnlTotals(income, cogs, opex) {
+  const gross = income - cogs;
+  return {
+    income: { total: String(income) },
+    grossProfit: String(gross),
+    netProfit: String(gross - opex),
+    costOfGoodsSold: { total: String(cogs), breakdown: [] },
+    operatingExpenses: { total: String(opex), breakdown: [] },
+  };
+}
+
+describe('financial dashboard windows (req-049)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.spyOn(service, 'getProfitLoss').mockResolvedValue(pnlTotals(0, 0, 0));
+    vi.spyOn(service, '_getReceivablesRisk').mockResolvedValue([]);
+    vi.spyOn(service, '_getExpenseBreakup').mockResolvedValue({ from: '', to: '', total: 0, items: [] });
+    vi.spyOn(service, '_getProfitLossSnapshot').mockResolvedValue({});
+    vi.spyOn(service, '_getFyTrend').mockResolvedValue([]);
+    vi.spyOn(service, '_getCollectionByCustomer').mockResolvedValue([]);
+
+    mocks.invoiceAggregate.mockResolvedValue({ _sum: { totalAmount: 1500 } });
+    mocks.vendorInvoiceAggregate.mockResolvedValue({ _sum: { totalAmount: 200 } });
+    mocks.txnAggregate.mockResolvedValue({ _sum: { amount: 40 } });
+    mocks.paymentAggregate.mockResolvedValue({ _sum: { totalAmount: 300 } });
+    mocks.invoiceFindMany.mockResolvedValue([]);
+    mocks.paymentFindMany.mockResolvedValue([]);
+    mocks.customerAllocGroupBy.mockResolvedValue([]);
+    mocks.vendorInvoiceFindMany.mockResolvedValue([]);
+    mocks.vendorAllocGroupBy.mockResolvedValue([]);
+    mocks.expenseFindMany.mockResolvedValue([]);
+    mocks.indirectAllocGroupBy.mockResolvedValue([]);
+    mocks.txnGroupBy.mockResolvedValue([]);
+    mocks.txnFindMany.mockResolvedValue([]);
+    mocks.expenseCategoryFindMany.mockResolvedValue([]);
+    mocks.saleOrderFindMany.mockResolvedValue([]);
+    mocks.creditNoteFindMany.mockResolvedValue([]);
+    mocks.debitNoteFindMany.mockResolvedValue([]);
+    mocks.getCashBankLedgers.mockResolvedValue([]);
+    mocks.getInventoryDashboardEnhanced.mockResolvedValue({ totalValue: 180, totalStockUnits: 6 });
+  });
+
+  it('fy drives sales, gross profit, net profit, and the chart; from/to drives cost, expenses, and collection', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 12, 12, 0, 0));
+    service.getProfitLoss.mockImplementation(async ({ from, to }) => {
+      if (from === '2026-04-01' && to === '2027-03-31') return pnlTotals(1000, 100, 50);
+      if (from === '2026-09-01' && to === '2026-09-15') return pnlTotals(9, 30, 12);
+      if (from === '2026-08-01' && to === '2026-08-31') return pnlTotals(1, 7, 4);
+      return pnlTotals(0, 0, 0);
+    });
+
+    try {
+      const september = await service.getDashboard({ from: '2026-09-01', to: '2026-09-15', fy: '2026' });
+      const august = await service.getDashboard({ from: '2026-08-01', to: '2026-08-31', fy: '2026' });
+
+      expect(september.monthCards.sales.amount).toBe(1000);
+      expect(september.monthCards.grossProfit.amount).toBe(900);
+      expect(september.monthCards.netProfit.amount).toBe(850);
+      expect(august.monthCards.sales.amount).toBe(1000);
+      expect(august.monthCards.grossProfit.amount).toBe(900);
+      expect(august.monthCards.netProfit.amount).toBe(850);
+      expect(september.monthCards.costOfGoods.amount).toBe(30);
+      expect(september.monthCards.operatingExpenses.amount).toBe(12);
+      expect(august.monthCards.costOfGoods.amount).toBe(7);
+      expect(august.monthCards.operatingExpenses.amount).toBe(4);
+      expect(september.monthCards.collection.amount).toBe(300);
+
+      const fyMonths = service._getFyTrend.mock.calls[0][0];
+      expect(fyMonths).toHaveLength(12);
+      expect(fyMonths[0]).toMatchObject({ month: '2026-04', from: '2026-04-01', to: '2026-04-30' });
+      expect(fyMonths.at(-1)).toMatchObject({ month: '2027-03', from: '2027-03-01', to: '2027-03-31' });
+      expect(fyMonths.some((month) => month.to === '2026-09-15')).toBe(false);
+
+      const [cap, options] = service._getCollectionByCustomer.mock.calls[0];
+      expect(cap.getFullYear()).toBe(2026);
+      expect(cap.getMonth()).toBe(11);
+      expect(cap.getDate()).toBe(12);
+      expect(options.receiptFrom.getMonth()).toBe(11);
+      expect(options.receiptFrom.getDate()).toBe(1);
+      expect(options.receiptTo.getMonth()).toBe(11);
+      expect(options.receiptTo.getDate()).toBe(31);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('customer and product narrow commercial sections and leave cash, payables, inventory, and expense breakup alone', async () => {
+    await service.getDashboard({
+      from: '2026-09-01',
+      to: '2026-09-15',
+      fy: '2026',
+      customerId: '7',
+      productId: '3',
+    });
+
+    expect(service.getProfitLoss).toHaveBeenCalledWith(expect.objectContaining({
+      from: '2026-04-01',
+      to: '2027-03-31',
+      customerId: 7,
+      productId: 3,
+    }));
+    expect(service.getProfitLoss).toHaveBeenCalledWith(expect.objectContaining({
+      from: '2026-09-01',
+      to: '2026-09-15',
+      customerId: 7,
+      productId: 3,
+    }));
+    expect(mocks.paymentAggregate.mock.calls[0][0].where.customerId).toBe(7);
+    expect(mocks.paymentAggregate.mock.calls[0][0].where.items).toEqual({
+      some: { invoice: { saleOrders: { some: { lens_id: 3 } } } },
+    });
+    expect(service._getExpenseBreakup).toHaveBeenCalledWith('2026-09-01', '2026-09-15');
+    expect(service._getCollectionByCustomer.mock.calls[0][1]).toEqual(expect.objectContaining({
+      customerId: 7,
+      productId: 3,
+    }));
+    expect(service._getReceivablesRisk.mock.calls[0][1]).toEqual({ customerId: 7, productId: 3 });
+
+    const receivable = mocks.invoiceFindMany.mock.calls.find((call) => call[0]?.where?.status?.in?.includes('PAID'));
+    expect(receivable[0].where.customerId).toBe(7);
+    expect(receivable[0].where.saleOrders).toEqual({ some: { lens_id: 3 } });
+    expect(mocks.vendorInvoiceFindMany.mock.calls[0][0].where.customerId).toBeUndefined();
+    expect(mocks.getInventoryDashboardEnhanced).toHaveBeenCalledWith({});
+    expect(mocks.getCashBankLedgers.mock.calls[0]).toEqual([]);
+  });
+
+  it('expense breakup lists expense categories and that category ledger amount in the range', async () => {
+    service._getExpenseBreakup.mockRestore();
+    mocks.expenseCategoryFindMany.mockResolvedValue([
+      {
+        id: 4,
+        name: 'Rent',
+        ledger_id: 9,
+        ledger: { id: 9, ledgerCode: 'EX-RENT', ledgerName: 'Rent ledger' },
+      },
+      { id: 5, name: 'Unlinked', ledger_id: null, ledger: null },
+    ]);
+    mocks.txnGroupBy.mockImplementation(async ({ where }) => {
+      expect(where.ledgerId).toEqual({ in: [9] });
+      expect(where.transaction.isPosted).toBe(true);
+      if (where.entryType === 'DEBIT') return [{ ledgerId: 9, _sum: { amount: 80 } }];
+      return [{ ledgerId: 9, _sum: { amount: 5 } }];
+    });
+
+    const breakup = await service._getExpenseBreakup('2026-09-01', '2026-09-15');
+    expect(breakup).toMatchObject({ from: '2026-09-01', to: '2026-09-15', total: 75 });
+    expect(breakup.items[0]).toMatchObject({
+      categoryId: 4,
+      categoryName: 'Rent',
+      ledgerId: 9,
+      ledgerCode: 'EX-RENT',
+      ledgerName: 'Rent ledger',
+      amount: 75,
+    });
+    expect(breakup.items[1]).toMatchObject({ categoryId: 5, categoryName: 'Unlinked', amount: 0 });
+  });
+
+  it('collection target keeps earlier unpaid by credit days and adds the current-month receipt', async () => {
+    service._getCollectionByCustomer.mockRestore();
+    const cap = new Date(2026, 11, 12, 12, 0, 0);
+    mocks.invoiceFindMany.mockResolvedValue([
+      {
+        customerId: 1,
+        totalAmount: 100,
+        paidAmount: 0,
+        dueDate: new Date(2026, 10, 1, 12),
+        customer: { name: 'Thirty', credit_days: 30 },
+      },
+      {
+        customerId: 2,
+        totalAmount: 40,
+        paidAmount: 0,
+        dueDate: new Date(2026, 11, 1, 12),
+        customer: { name: 'Long', credit_days: 90 },
+      },
+      {
+        customerId: 3,
+        totalAmount: 15,
+        paidAmount: 0,
+        dueDate: new Date(2026, 9, 1, 12),
+        customer: { name: 'Sixty', credit_days: 45 },
+      },
+    ]);
+    mocks.paymentFindMany.mockResolvedValue([
+      { customerId: 1, totalAmount: 25, customer: { name: 'Thirty', credit_days: 30 } },
+    ]);
+
+    const rows = await service._getCollectionByCustomer(cap, {
+      receiptFrom: new Date(2026, 11, 1, 0, 0, 0, 0),
+      receiptTo: new Date(2026, 11, 31, 23, 59, 59, 999),
+    });
+    const byId = Object.fromEntries(rows.map((row) => [row.customerId, row]));
+    expect(byId[1]).toMatchObject({ balance: 100, actual: 25, target: 125, creditDays: 30 });
+    expect(byId[2]).toBeUndefined();
+    expect(byId[3]).toMatchObject({ balance: 15, actual: 0, target: 15, creditDays: 45 });
+    expect(mocks.invoiceFindMany.mock.calls[0][0].where.dueDate).toBeUndefined();
+    const pay = mocks.paymentFindMany.mock.calls[0][0].where;
+    expect(pay.cancelledStatus).toBe(false);
+    expect(pay.paymentDate.gte.getDate()).toBe(1);
+    expect(pay.paymentDate.gte.getMonth()).toBe(11);
+    expect(pay.paymentDate.lte.getDate()).toBe(31);
+  });
+
+  it('cash and bank book rows as of To sum to cashBankAsOfTo and the position card stays as of today (TC-7)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 12, 12, 0, 0));
+    mocks.getCashBankLedgers.mockResolvedValue([
+      {
+        id: 1,
+        ledgerCode: 'AC-1001',
+        ledgerName: 'Cash',
+        ledgerType: 'ASSET',
+        openingBalance: 400,
+        currentBalance: 9999,
+        bankDetails: null,
+      },
+      {
+        id: 2,
+        ledgerCode: 'AC-1002',
+        ledgerName: 'Bank',
+        ledgerType: 'ASSET',
+        openingBalance: 100,
+        currentBalance: 8888,
+        bankDetails: { accountNumber: '123', ifscCode: 'HDFC0001' },
+      },
+    ]);
+    const entries = [
+      {
+        id: 1,
+        ledgerId: 1,
+        entryType: 'CREDIT',
+        amount: 75,
+        transaction: {
+          transactionDate: new Date(2026, 7, 1, 12, 0, 0),
+          transactionType: 'PAYMENT',
+          isPosted: true,
+        },
+      },
+      {
+        id: 2,
+        ledgerId: 1,
+        entryType: 'DEBIT',
+        amount: 80,
+        transaction: {
+          transactionDate: new Date(2026, 9, 1, 12, 0, 0),
+          transactionType: 'RECEIPT',
+          isPosted: true,
+        },
+      },
+      {
+        id: 3,
+        ledgerId: 2,
+        entryType: 'DEBIT',
+        amount: 20,
+        transaction: {
+          transactionDate: new Date(2026, 8, 1, 12, 0, 0),
+          transactionType: 'RECEIPT',
+          isPosted: true,
+        },
+      },
+      {
+        id: 4,
+        ledgerId: 2,
+        entryType: 'CREDIT',
+        amount: 10,
+        transaction: {
+          transactionDate: new Date(2026, 10, 1, 12, 0, 0),
+          transactionType: 'PAYMENT',
+          isPosted: true,
+        },
+      },
+    ];
+    mocks.txnFindMany.mockImplementation(async ({ where }) => {
+      if (where?.transaction?.transactionType === 'OPENING_BALANCE') return [];
+      const lte = where.transaction.transactionDate.lte.getTime();
+      return entries.filter((entry) => entry.transaction.transactionDate.getTime() <= lte);
+    });
+
+    try {
+      const dash = await service.getDashboard({ from: '2026-09-01', to: '2026-09-15' });
+      const book = await service.getCashBankAccountsAsOf({ to: '2026-09-15' });
+      const rowSum = book.accounts.reduce((sum, row) => sum + row.balance, 0);
+
+      expect(book.asOf).toBe('2026-09-15');
+      expect(book.accounts).toEqual([
+        expect.objectContaining({ id: 1, ledgerCode: 'AC-1001', ledgerName: 'Cash', balance: 325, bankDetails: null }),
+        expect.objectContaining({
+          id: 2,
+          ledgerCode: 'AC-1002',
+          ledgerName: 'Bank',
+          balance: 120,
+          bankDetails: { accountNumber: '123', ifscCode: 'HDFC0001' },
+        }),
+      ]);
+      expect(book.accounts.every((row) => row.currentBalance == null)).toBe(true);
+      expect(rowSum).toBe(445);
+      expect(book.total).toBe(dash.cashBankAsOfTo);
+      expect(rowSum).toBe(dash.cashBankAsOfTo);
+      expect(dash.position.cashBankTotal).toBe(515);
+      expect(dash.position.cashBankTotal).not.toBe(dash.cashBankAsOfTo);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

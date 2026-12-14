@@ -19,7 +19,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { getBankAccounts, createBankAccount } from "@/services/bankAccount";
+import { createBankAccount } from "@/services/bankAccount";
+import { getCashBankAccountsAsOf } from "@/services/financialReport";
 import { fmt } from "../FinancialReports/reportUtils";
 import { ReportExportButtons, downloadExcel } from "../FinancialReports/reportExport";
 
@@ -34,7 +35,7 @@ const emptyForm = {
   branch: "",
 };
 
-export default function CashBankAccountsTab() {
+export default function CashBankAccountsTab({ asOf }) {
   const { toast } = useToast();
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -45,14 +46,14 @@ export default function CashBankAccountsTab() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getBankAccounts();
-      setAccounts(res.data || []);
+      const res = await getCashBankAccountsAsOf({ to: asOf });
+      setAccounts(res.data?.accounts || []);
     } catch {
       toast({ variant: "destructive", title: "Failed to load cash & bank accounts" });
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [asOf, toast]);
 
   useEffect(() => {
     load();
@@ -98,13 +99,14 @@ export default function CashBankAccountsTab() {
   const excelRows = accounts.map((a) => [
     a.ledgerCode,
     a.ledgerName,
-    parseFloat(a.currentBalance || 0),
+    a.balance,
     a.bankDetails?.accountNumber || "",
     a.bankDetails?.ifscCode || "",
   ]);
 
   return (
     <div className="space-y-4">
+      {asOf ? <p className="text-xs text-slate-500">Cash & bank book as of {asOf}</p> : null}
       <div className="flex flex-wrap gap-2 items-end justify-between">
         <div className="flex flex-wrap gap-2">
           <Button size="sm" className="gap-1.5" onClick={() => { setForm(emptyForm); setDialogOpen(true); }}>
@@ -141,7 +143,7 @@ export default function CashBankAccountsTab() {
                   <p className="font-medium text-sm">{acc.ledgerName}</p>
                 </div>
                 <p className="text-xs text-muted-foreground font-mono">{acc.ledgerCode}</p>
-                <p className="text-sm font-semibold">{fmt(acc.currentBalance)}</p>
+                <p className="text-sm font-semibold">{fmt(acc.balance)}</p>
                 {acc.bankDetails?.accountNumber && (
                   <p className="text-xs text-muted-foreground">
                     A/c {acc.bankDetails.accountNumber}

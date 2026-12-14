@@ -42,6 +42,11 @@ export function parseIsoDateOnly(value) {
 export function currentFinancialYear(now = new Date()) {
   const year = now.getFullYear();
   const startYear = now.getMonth() >= 3 ? year : year - 1;
+  return financialYearStarting(startYear);
+}
+
+/** Indian financial year that starts on 1 April of `startYear`. */
+export function financialYearStarting(startYear) {
   const start = new Date(startYear, 3, 1, 12, 0, 0, 0);
   const end = new Date(startYear + 1, 2, 31, 12, 0, 0, 0);
   return {
@@ -52,6 +57,38 @@ export function currentFinancialYear(now = new Date()) {
     startYear,
     label: `FY ${startYear}-${String(startYear + 1).slice(-2)}`,
   };
+}
+
+/** First day through last day of the calendar month containing `now`. */
+export function currentCalendarMonth(now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth(), 1, 12, 0, 0, 0);
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 12, 0, 0, 0);
+  return { start, end, from: toLocalIsoDate(start), to: toLocalIsoDate(end) };
+}
+
+/**
+ * `fy` is the Indian FY start year. Blank uses the FY containing `now`.
+ * A non-integer or out-of-range year is `{ error }`.
+ */
+export function resolveFinancialYear(fy, now = new Date()) {
+  if (fy == null || String(fy).trim() === '') return currentFinancialYear(now);
+  const year = Number(String(fy).trim());
+  if (!Number.isInteger(year) || year < 1990 || year > 2100) return { error: 'Invalid financial year' };
+  return financialYearStarting(year);
+}
+
+/**
+ * Inclusive from/to for the financial dashboard. Both omitted → current calendar month.
+ * One side only, a bad date, or from after to → { error }.
+ */
+export function resolveDashboardMonthRange({ from, to } = {}, now = new Date()) {
+  const fromBlank = from == null || String(from).trim() === '';
+  const toBlank = to == null || String(to).trim() === '';
+  if (fromBlank && toBlank) {
+    const month = currentCalendarMonth(now);
+    return { fromDate: month.start, toDate: month.end, from: month.from, to: month.to };
+  }
+  return resolveInclusiveRange({ from, to }, now);
 }
 
 /**
