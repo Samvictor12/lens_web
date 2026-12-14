@@ -532,6 +532,59 @@ export class SaleOrderStatusService {
         // Contract: do not release accepted retained eyes.
       }
 
+      // Cancel SO before finish: release any held RESERVED eye items back to AVAILABLE
+      if (toStatus === 'CANCELLED') {
+        const reservedItems = await tx.inventoryItem.findMany({
+          where: {
+            saleOrderId,
+            status: 'RESERVED',
+            deleteStatus: false,
+          },
+        });
+
+        if (reservedItems.length > 0) {
+          const reservedIds = reservedItems.map((item) => item.id);
+          for (const item of reservedItems) {
+            const unitQty = item.quantity > 0 ? item.quantity : 1;
+            await inventoryService.updateInventoryStock(
+              item,
+              unitQty,
+              'UNRESERVE',
+              tx
+            );
+            await tx.inventoryItem.update({
+              where: { id: item.id },
+              data: {
+                status: 'AVAILABLE',
+                quantity: unitQty,
+                saleOrderId: null,
+                reservedDate: null,
+                issuedEye: null,
+                updatedBy: userId ?? null,
+                updatedAt: new Date(),
+              },
+            });
+          }
+
+          const outwardTxs = await tx.inventoryTransaction.findMany({
+            where: {
+              saleOrderId,
+              type: 'OUTWARD_SALE',
+              inventoryItemId: { in: reservedIds },
+            },
+            select: { id: true, parentTransactionId: true },
+          });
+          await restoreSourceUnits(tx, outwardTxs);
+          await tx.inventoryTransaction.deleteMany({
+            where: {
+              saleOrderId,
+              type: 'OUTWARD_SALE',
+              inventoryItemId: { in: reservedIds },
+            },
+          });
+        }
+      }
+
       await this.appendLog(tx, {
         saleOrderId,
         fromStatus,

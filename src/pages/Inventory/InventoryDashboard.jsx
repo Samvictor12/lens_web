@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Package, TrendingUp, IndianRupee, Layers,
-  ArrowUpRight, ArrowDownRight, RefreshCw, ShoppingCart, ClipboardList,
+  Package, IndianRupee, Layers,
+  ArrowUpRight, ArrowDownRight, RefreshCw, ClipboardList,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -10,7 +10,6 @@ import {
   PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -24,8 +23,15 @@ import {
 import { formatCurrency } from "./Inventory.constants";
 import InventoryAlertList from "./InventoryAlertList";
 import { godownTypeToSlug, inventoryTabPath } from "./inventoryGodown";
-import { dateRangeToParams, queueShareBars } from "./inventoryDashboardUtils";
+import { dateRangeToParams, queueShareBars, toLocalDateStr } from "./inventoryDashboardUtils";
 import { getStockValueReport, getTopLowSellingProducts } from "@/services/inventory";
+import { downloadReportPng, ReportDownloadButton } from "@/pages/Accounting/FinancialReports/reportPng";
+import {
+  DASHBOARD_CARD,
+  DASHBOARD_CARD_INTERACTIVE,
+  DashboardIconChip,
+  DashboardWhiteCard,
+} from "@/pages/dashboardTheme";
 import { cn } from "@/lib/utils";
 
 const fmtDate = (d) =>
@@ -34,37 +40,53 @@ const fmtDate = (d) =>
 const CUSTOM_TOOLTIP = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-white border rounded-lg shadow-lg p-3 text-xs">
-      <p className="font-semibold mb-1">{label}</p>
+    <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-lg">
+      <p className="mb-1 font-semibold text-slate-900">{label}</p>
       {payload.map((p, i) => (
-        <p key={i} style={{ color: p.color }}>{p.name}: <strong>{p.value}</strong></p>
+        <p key={i} style={{ color: p.color }}>
+          {p.name}: <strong>{p.value}</strong>
+        </p>
       ))}
     </div>
   );
 };
 
 const KPI_DEFS = [
-  { key: "products", label: "Total Products", field: "productCount", icon: Package, color: "text-primary", iconColor: "text-primary" },
-  { key: "stock", label: "Total Stock", field: "totalStockUnits", icon: Layers, color: "text-blue-600", iconColor: "text-blue-500", subtitle: "Units (spec aggregate)" },
-  { key: "value", label: "Total Value", field: "totalValue", icon: IndianRupee, color: "text-emerald-600", iconColor: "text-emerald-500", isCurrency: true },
+  { key: "products", label: "Total Products", field: "productCount", icon: Package, tone: "blue" },
+  {
+    key: "stock",
+    label: "Total Stock",
+    field: "totalStockUnits",
+    icon: Layers,
+    tone: "violet",
+    subtitle: "Units (spec aggregate)",
+  },
+  {
+    key: "value",
+    label: "Total Value",
+    field: "totalValue",
+    icon: IndianRupee,
+    tone: "teal",
+    isCurrency: true,
+  },
   {
     key: "monthQty",
     label: "This month qty",
     icon: ArrowUpRight,
-    iconColor: "text-green-500",
+    tone: "green",
     subtitle: "Inward / Outward",
     splitFields: ["monthInwardQty", "monthOutwardQty"],
-    splitColors: ["text-green-600", "text-red-600"],
+    splitColors: ["text-emerald-700", "text-red-600"],
   },
   {
     key: "monthVal",
     label: "This month value",
     icon: IndianRupee,
-    iconColor: "text-emerald-600",
+    tone: "amber",
     subtitle: "Inward ₹ / Outward ₹",
     isCurrency: true,
     splitFields: ["monthInwardValue", "monthOutwardValue"],
-    splitColors: ["text-green-700", "text-red-700"],
+    splitColors: ["text-emerald-700", "text-red-600"],
   },
 ];
 
@@ -76,7 +98,7 @@ const PIE_COLORS = {
 
 const DONUT_COLORS = {
   inward: "#3b82f6",
-  so: "#f97316",
+  so: "#f59e0b",
 };
 
 function formatKpiValue(raw, isCurrency) {
@@ -84,109 +106,115 @@ function formatKpiValue(raw, isCurrency) {
 }
 
 function KpiCard({ def, stats, isLoading }) {
-  const Icon = def.icon;
   let display;
-  let valueClass = def.color || "text-foreground";
 
   if (def.splitFields) {
     const [leftField, rightField] = def.splitFields;
-    const [leftColor, rightColor] = def.splitColors || ["text-green-600", "text-red-600"];
+    const [leftColor, rightColor] = def.splitColors || ["text-emerald-700", "text-red-600"];
     if (isLoading) {
       display = "—";
     } else {
       display = (
-        <span className="inline-flex items-baseline gap-1 flex-wrap">
+        <span className="inline-flex flex-wrap items-baseline gap-1">
           <span className={leftColor}>{formatKpiValue(stats[leftField], def.isCurrency)}</span>
-          <span className="text-muted-foreground font-normal">/</span>
+          <span className="font-normal text-slate-300">/</span>
           <span className={rightColor}>{formatKpiValue(stats[rightField], def.isCurrency)}</span>
         </span>
       );
     }
-    valueClass = "text-foreground";
   } else {
     display = isLoading ? "—" : formatKpiValue(stats[def.field], def.isCurrency);
   }
 
   return (
-    <Card className="relative overflow-hidden h-full">
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">{def.label}</p>
-            <p className={`text-xl xl:text-2xl font-bold mt-1 leading-tight ${valueClass}`}>{display}</p>
-            {def.subtitle && <p className="text-xs text-muted-foreground mt-0.5">{def.subtitle}</p>}
-          </div>
-          <div className="h-9 w-9 rounded-lg flex items-center justify-center bg-muted/40 shrink-0">
-            <Icon className={`h-5 w-5 ${def.iconColor}`} />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+    <div
+      className={cn(
+        "flex h-full flex-col rounded-2xl border p-4 shadow-none",
+        DASHBOARD_CARD[def.tone],
+        DASHBOARD_CARD_INTERACTIVE
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs font-bold leading-tight text-slate-900">{def.label}</p>
+        <DashboardIconChip icon={def.icon} tone={def.tone} />
+      </div>
+      <p className="mt-1 text-lg font-semibold leading-tight tracking-tight text-slate-900">
+        {display}
+      </p>
+      {def.subtitle ? (
+        <p className="mt-1 text-[11px] leading-tight text-slate-500">{def.subtitle}</p>
+      ) : null}
+    </div>
   );
 }
 
 function SummaryRow({ label, value }) {
   return (
-    <div className="flex justify-between items-center gap-3 py-1.5 border-b border-border/60 last:border-0 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-semibold tabular-nums text-right">{value}</span>
+    <div className="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-xs last:border-0">
+      <span className="text-slate-500">{label}</span>
+      <span className="text-right font-semibold tabular-nums text-slate-900">{value}</span>
     </div>
   );
 }
 
-function Section({ title, icon: Icon, iconClass, children, actions, fillHeight = true }) {
+function Section({ title, children, actions, cardRef, className = "" }) {
   return (
-    <Card className={fillHeight ? "h-full" : undefined}>
-      <CardHeader className="pb-3 flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-sm flex items-center gap-2">
-          <Icon className={`h-4 w-4 ${iconClass ?? "text-primary"}`} />
-          {title}
-        </CardTitle>
-        {actions && <div className="flex gap-2">{actions}</div>}
-      </CardHeader>
-      <CardContent className="pt-0">{children}</CardContent>
-    </Card>
+    <DashboardWhiteCard ref={cardRef} className={cn("flex h-full flex-col p-3", className)}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-bold text-slate-900">{title}</h2>
+        {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+      </div>
+      <div className="flex-1">{children}</div>
+    </DashboardWhiteCard>
   );
 }
 
 function SellingList({ rows, barClass, emptyLabel, loading, productGrain = false }) {
   const sum = rows.reduce((s, r) => s + (Number(r.unitsSold) || 0), 0);
   if (loading) {
-    return <div className="h-40 flex items-center justify-center text-sm text-muted-foreground">Loading…</div>;
+    return (
+      <div className="flex h-40 items-center justify-center text-xs text-slate-400">
+        Loading…
+      </div>
+    );
   }
   if (!rows.length) {
-    return <div className="text-center py-6 text-sm text-muted-foreground">{emptyLabel}</div>;
+    return (
+      <div className="py-6 text-center text-xs text-slate-400">
+        {emptyLabel}
+      </div>
+    );
   }
   return (
-    <div className="space-y-1.5 max-h-72 overflow-y-auto">
+    <div className="max-h-72 space-y-2 overflow-y-auto pr-0.5">
       {rows.map((prod, idx) => {
         const pct = sum > 0 ? Math.round(((Number(prod.unitsSold) || 0) / sum) * 100) : 0;
         const rowKey = productGrain
           ? String(prod.lens_id)
           : `${prod.lens_id}-${prod.sph}-${prod.cyl}-${prod.add}`;
         return (
-          <div
-            key={rowKey}
-            className="flex items-center gap-3 text-xs"
-          >
-            <span className="w-5 text-muted-foreground font-mono text-right shrink-0">{idx + 1}</span>
-            <div className="flex-1 min-w-0">
-              <p className="font-medium truncate">{prod.lens_name}</p>
+          <div key={rowKey} className="flex items-center gap-3 text-xs">
+            <span className="w-5 shrink-0 text-right font-mono text-slate-400">{idx + 1}</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium text-slate-800">{prod.lens_name}</p>
               {productGrain ? (
                 prod.product_code ? (
-                  <p className="text-muted-foreground">{prod.product_code}</p>
+                  <p className="text-[11px] text-slate-400">{prod.product_code}</p>
                 ) : null
               ) : (
-                <p className="text-muted-foreground">
+                <p className="text-[11px] text-slate-400">
                   SPH {prod.sph} · CYL {prod.cyl} · ADD {prod.add}
                   {prod.product_code ? ` · ${prod.product_code}` : ""}
                 </p>
               )}
-              <div className="mt-0.5 w-full bg-muted rounded-full h-1">
+              <div className="mt-1 h-1.5 w-full rounded-full bg-slate-100">
                 <div className={cn("h-full rounded-full", barClass)} style={{ width: `${pct}%` }} />
               </div>
             </div>
-            <Badge variant="outline" className="shrink-0 text-xs font-semibold">
+            <Badge
+              variant="outline"
+              className="shrink-0 border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800"
+            >
               {prod.unitsSold} · {pct}%
             </Badge>
           </div>
@@ -196,10 +224,26 @@ function SellingList({ rows, barClass, emptyLabel, loading, productGrain = false
   );
 }
 
-export default function InventoryDashboard({ stats = {}, isLoading = false, onRefresh = () => {}, godownType }) {
+export default function InventoryDashboard({
+  stats = {},
+  isLoading = false,
+  refreshKey = 0,
+  godownType,
+}) {
   const navigate = useNavigate();
   const godownSlug = godownTypeToSlug(godownType);
   const transactionsPath = inventoryTabPath(godownSlug, "transactions");
+  const todayStr = toLocalDateStr(new Date());
+
+  const kpiRef = useRef(null);
+  const statusRef = useRef(null);
+  const trendRef = useRef(null);
+  const topSellingRef = useRef(null);
+  const lowSellingRef = useRef(null);
+  const queueRef = useRef(null);
+  const summaryRef = useRef(null);
+  const cycleRef = useRef(null);
+  const prevRefreshKeyRef = useRef(refreshKey);
 
   const [valueRange, setValueRange] = useState("30d");
   const [valueData, setValueData] = useState([]);
@@ -209,6 +253,9 @@ export default function InventoryDashboard({ stats = {}, isLoading = false, onRe
   const [topLowData, setTopLowData] = useState({ top10: [], low10: [] });
   const [topLowLoading, setTopLowLoading] = useState(false);
   const [alertPopup, setAlertPopup] = useState(null);
+
+  const png = (nodeRef, filename) =>
+    downloadReportPng(nodeRef.current, { filename, asOf: todayStr });
 
   const loadValueTrend = useCallback(async () => {
     setValueLoading(true);
@@ -240,6 +287,13 @@ export default function InventoryDashboard({ stats = {}, isLoading = false, onRe
 
   useEffect(() => { loadValueTrend(); }, [loadValueTrend]);
   useEffect(() => { loadTopLow(); }, [loadTopLow]);
+
+  useEffect(() => {
+    if (prevRefreshKeyRef.current === refreshKey) return;
+    prevRefreshKeyRef.current = refreshKey;
+    loadValueTrend();
+    loadTopLow();
+  }, [refreshKey, loadValueTrend, loadTopLow]);
 
   const pieData = useMemo(() => {
     const high = Number(stats.overStockCount) || 0;
@@ -284,178 +338,268 @@ export default function InventoryDashboard({ stats = {}, isLoading = false, onRe
   const topSellingTitle = sellingByProduct ? "Top 10 Selling Products" : "Top 10 Selling Specs";
   const lowSellingTitle = sellingByProduct ? "Low 10 Selling Products" : "Low 10 Selling Specs";
 
-  const daysSelect = (
-    <div className="flex items-center gap-2">
+  const renderSellingControls = (targetRef, filename, label) => (
+    <div className="flex items-center gap-1.5">
       <Select value={salesDays} onValueChange={setSalesDays}>
-        <SelectTrigger className="h-7 text-xs w-24"><SelectValue /></SelectTrigger>
+        <SelectTrigger className="h-7 w-24 rounded-lg border-slate-200 bg-white text-xs text-slate-700">
+          <SelectValue />
+        </SelectTrigger>
         <SelectContent>
           <SelectItem value="30">Last 30d</SelectItem>
           <SelectItem value="60">Last 60d</SelectItem>
           <SelectItem value="90">Last 90d</SelectItem>
         </SelectContent>
       </Select>
-      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={loadTopLow}>
+      <Button
+        variant="ghost"
+        size="icon"
+        data-export-ignore
+        className="h-7 w-7 text-slate-500 hover:text-slate-800"
+        onClick={loadTopLow}
+      >
         <RefreshCw className={`h-3.5 w-3.5 ${topLowLoading ? "animate-spin" : ""}`} />
       </Button>
+      <ReportDownloadButton label={label} onClick={() => png(targetRef, filename)} />
     </div>
   );
 
   return (
-    <div className="flex-1 overflow-y-auto pr-1 space-y-4 pb-4">
-
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
-        {KPI_DEFS.map((def) => (
-          <KpiCard key={def.key} def={def} stats={stats} isLoading={isLoading} />
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-2 min-w-0">
-        <Section title="Stock status (High / Low / Out)" icon={Package} iconClass="text-purple-500">
-          {isLoading ? (
-            <div className="h-48 flex items-center justify-center text-sm text-muted-foreground">Loading…</div>
-          ) : pieTotal === 0 ? (
-            <div className="h-48 flex items-center justify-center text-sm text-muted-foreground">
-              No High / Low / Out specs
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-              <ResponsiveContainer width="100%" height={180}>
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={70}
-                    onClick={(entry) => {
-                      const payload = entry?.payload || entry;
-                      if (payload?.alertType) openAlert(payload.alertType, `${payload.name} stock`);
-                    }}
-                  >
-                    {pieData.map((d) => (
-                      <Cell key={d.name} fill={PIE_COLORS[d.name]} className="cursor-pointer" />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="space-y-2">
-                {statusBars.map((bar) => (
-                  <button
-                    key={bar.alertType}
-                    type="button"
-                    className="w-full text-left"
-                    onClick={() => openAlert(bar.alertType, `${bar.name} stock`)}
-                  >
-                    <div className="flex justify-between text-xs mb-0.5">
-                      <span className="font-medium">{bar.name}</span>
-                      <span className="text-muted-foreground">
-                        {bar.value} · {Math.round(bar.pct * 100)}%
-                      </span>
-                    </div>
-                    <div className="w-full bg-muted rounded-full h-2">
-                      <div
-                        className="h-full rounded-full"
-                        style={{ width: `${Math.round(bar.pct * 100)}%`, backgroundColor: PIE_COLORS[bar.name] }}
-                      />
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </Section>
-        </div>
-
-        <div className="lg:col-span-3 min-w-0">
-        <Section
-          title="Inward / Outward Quantity Trend"
-          icon={TrendingUp}
-          iconClass="text-emerald-500"
-          actions={
-            <>
-              {valueSummary.totalInwardValue != null && (
-                <div className="flex gap-3 text-xs mr-2">
-                  <span
-                    className="flex items-center gap-1 text-green-600 cursor-pointer hover:underline"
-                    onClick={() => navigate(transactionsPath, { state: { filterType: "INWARD_PO" } })}
-                  >
-                    <ArrowUpRight className="h-3 w-3" />
-                    {formatCurrency(valueSummary.totalInwardValue)}
-                  </span>
-                  <span
-                    className="flex items-center gap-1 text-red-600 cursor-pointer hover:underline"
-                    onClick={() => navigate(transactionsPath, { state: { filterType: "OUTWARD_SALE" } })}
-                  >
-                    <ArrowDownRight className="h-3 w-3" />
-                    {formatCurrency(valueSummary.totalOutwardValue)}
-                  </span>
-                </div>
-              )}
-              <Select value={valueRange} onValueChange={setValueRange}>
-                <SelectTrigger className="h-7 text-xs w-32">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="7d">Last 7 Days</SelectItem>
-                  <SelectItem value="15d">Last 15 Days</SelectItem>
-                  <SelectItem value="30d">Last 30 Days</SelectItem>
-                  <SelectItem value="60d">Last 60 Days</SelectItem>
-                  <SelectItem value="90d">Last 90 Days</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={loadValueTrend}>
-                <RefreshCw className={`h-3.5 w-3.5 ${valueLoading ? "animate-spin" : ""}`} />
-              </Button>
-            </>
-          }
+    <div className="space-y-3">
+      <DashboardWhiteCard className="group relative overflow-visible p-3">
+        <ReportDownloadButton
+          floating
+          label="Download inventory KPIs"
+          onClick={() => png(kpiRef, `inventory-${godownSlug}-kpis`)}
+        />
+        <div
+          ref={kpiRef}
+          className="grid grid-cols-2 items-stretch gap-2 py-2 md:grid-cols-3 xl:grid-cols-5"
         >
-          {valueLoading ? (
-            <div className="h-48 flex items-center justify-center text-sm text-muted-foreground">Loading chart…</div>
-          ) : valueData.length === 0 ? (
-            <div className="h-48 flex items-center justify-center text-sm text-muted-foreground">No transactions in this period</div>
-          ) : (
-            <ResponsiveContainer width="100%" height={200}>
-              <AreaChart data={valueData} margin={{ top: 4, right: 8, left: -10, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="inGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="outGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis dataKey="date" tickFormatter={fmtDate} tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => v.toFixed(1)} />
-                <Tooltip content={<CUSTOM_TOOLTIP />} />
-                <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
-                <Area type="monotone" dataKey="inward" name="Inward Qty" stroke="#10b981" fill="url(#inGrad)" strokeWidth={2} dot={false} />
-                <Area type="monotone" dataKey="outward" name="Outward Qty" stroke="#ef4444" fill="url(#outGrad)" strokeWidth={2} dot={false} />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </Section>
+          {KPI_DEFS.map((def) => (
+            <KpiCard key={def.key} def={def} stats={stats} isLoading={isLoading} />
+          ))}
+        </div>
+      </DashboardWhiteCard>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-5 [&>*]:min-w-0">
+        <div className="min-w-0 lg:col-span-2">
+          <Section
+            cardRef={statusRef}
+            title="Stock status (High / Low / Out)"
+            actions={
+              <ReportDownloadButton
+                label="Download stock status"
+                onClick={() => png(statusRef, `inventory-${godownSlug}-stock-status`)}
+              />
+            }
+          >
+            {isLoading ? (
+              <div className="flex h-48 items-center justify-center text-xs text-slate-400">
+                Loading…
+              </div>
+            ) : pieTotal === 0 ? (
+              <div className="flex h-48 items-center justify-center text-xs text-slate-400">
+                No High / Low / Out specs
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2">
+                <ResponsiveContainer width="100%" height={180}>
+                  <PieChart>
+                    <Pie
+                      data={pieData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={70}
+                      onClick={(entry) => {
+                        const payload = entry?.payload || entry;
+                        if (payload?.alertType) openAlert(payload.alertType, `${payload.name} stock`);
+                      }}
+                    >
+                      {pieData.map((d) => (
+                        <Cell key={d.name} fill={PIE_COLORS[d.name]} className="cursor-pointer" />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="space-y-2.5">
+                  {statusBars.map((bar) => (
+                    <button
+                      key={bar.alertType}
+                      type="button"
+                      className="w-full text-left"
+                      onClick={() => openAlert(bar.alertType, `${bar.name} stock`)}
+                    >
+                      <div className="mb-1 flex justify-between text-xs">
+                        <span className="font-medium text-slate-800">{bar.name}</span>
+                        <span className="text-slate-500">
+                          {bar.value} · {Math.round(bar.pct * 100)}%
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.round(bar.pct * 100)}%`,
+                            backgroundColor: PIE_COLORS[bar.name],
+                          }}
+                        />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </Section>
+        </div>
+
+        <div className="min-w-0 lg:col-span-3">
+          <Section
+            cardRef={trendRef}
+            title="Inward / Outward Quantity Trend"
+            actions={
+              <>
+                {valueSummary.totalInwardValue != null && (
+                  <div className="mr-1 flex gap-3 text-xs">
+                    <button
+                      type="button"
+                      className="inline-flex cursor-pointer items-center gap-1 font-medium text-emerald-600 hover:underline"
+                      onClick={() => navigate(transactionsPath, { state: { filterType: "INWARD_PO" } })}
+                    >
+                      <ArrowUpRight className="h-3 w-3" />
+                      {formatCurrency(valueSummary.totalInwardValue)}
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex cursor-pointer items-center gap-1 font-medium text-red-600 hover:underline"
+                      onClick={() => navigate(transactionsPath, { state: { filterType: "OUTWARD_SALE" } })}
+                    >
+                      <ArrowDownRight className="h-3 w-3" />
+                      {formatCurrency(valueSummary.totalOutwardValue)}
+                    </button>
+                  </div>
+                )}
+                <Select value={valueRange} onValueChange={setValueRange}>
+                  <SelectTrigger className="h-7 w-32 rounded-lg border-slate-200 bg-white text-xs text-slate-700">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="7d">Last 7 Days</SelectItem>
+                    <SelectItem value="15d">Last 15 Days</SelectItem>
+                    <SelectItem value="30d">Last 30 Days</SelectItem>
+                    <SelectItem value="60d">Last 60 Days</SelectItem>
+                    <SelectItem value="90d">Last 90 Days</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  data-export-ignore
+                  className="h-7 w-7 text-slate-500 hover:text-slate-800"
+                  onClick={loadValueTrend}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${valueLoading ? "animate-spin" : ""}`} />
+                </Button>
+                <ReportDownloadButton
+                  label="Download inward/outward trend"
+                  onClick={() => png(trendRef, `inventory-${godownSlug}-movement-trend`)}
+                />
+              </>
+            }
+          >
+            {valueLoading ? (
+              <div className="flex h-48 items-center justify-center text-xs text-slate-400">
+                Loading chart…
+              </div>
+            ) : valueData.length === 0 ? (
+              <div className="flex h-48 items-center justify-center text-xs text-slate-400">
+                No transactions in this period
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height={200}>
+                <AreaChart data={valueData} margin={{ top: 6, right: 8, left: -10, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="inGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="outGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#ef4444" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="#eef2f6" vertical={false} />
+                  <XAxis
+                    dataKey="date"
+                    tickFormatter={fmtDate}
+                    tick={{ fontSize: 11, fill: "#94a3b8" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: "#94a3b8" }}
+                    tickFormatter={(v) => v.toFixed(1)}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip content={<CUSTOM_TOOLTIP />} />
+                  <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+                  <Area
+                    type="monotone"
+                    dataKey="inward"
+                    name="Inward Qty"
+                    stroke="#10b981"
+                    fill="url(#inGrad)"
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="outward"
+                    name="Outward Qty"
+                    stroke="#ef4444"
+                    fill="url(#outGrad)"
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </Section>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Section title={topSellingTitle} icon={ArrowUpRight} iconClass="text-green-500" actions={daysSelect}>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 [&>*]:min-w-0">
+        <Section
+          cardRef={topSellingRef}
+          title={topSellingTitle}
+          actions={renderSellingControls(
+            topSellingRef,
+            `inventory-${godownSlug}-top-selling`,
+            "Download top selling"
+          )}
+        >
           <SellingList
             rows={topLowData.top10 || []}
-            barClass="bg-green-500"
+            barClass="bg-emerald-500"
             emptyLabel="No sales data for this period"
             loading={topLowLoading}
             productGrain={sellingByProduct}
           />
         </Section>
 
-        <Section title={lowSellingTitle} icon={ArrowDownRight} iconClass="text-red-500" actions={daysSelect}>
+        <Section
+          cardRef={lowSellingRef}
+          title={lowSellingTitle}
+          actions={renderSellingControls(
+            lowSellingRef,
+            `inventory-${godownSlug}-low-selling`,
+            "Download low selling"
+          )}
+        >
           <SellingList
             rows={topLowData.low10 || []}
             barClass="bg-red-400"
@@ -466,17 +610,28 @@ export default function InventoryDashboard({ stats = {}, isLoading = false, onRe
         </Section>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-3 min-w-0">
-          <Section title="Inward vs SO Queue" icon={ShoppingCart} iconClass="text-blue-500">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-5 [&>*]:min-w-0">
+        <div className="min-w-0 lg:col-span-3">
+          <Section
+            cardRef={queueRef}
+            title="Inward vs SO Queue"
+            actions={
+              <ReportDownloadButton
+                label="Download queue split"
+                onClick={() => png(queueRef, `inventory-${godownSlug}-queue-split`)}
+              />
+            }
+          >
             {isLoading ? (
-              <div className="h-40 flex items-center justify-center text-sm text-muted-foreground">Loading…</div>
+              <div className="flex h-40 items-center justify-center text-xs text-slate-400">
+                Loading…
+              </div>
             ) : donutTotal === 0 ? (
-              <div className="h-40 flex items-center justify-center text-sm text-muted-foreground">
+              <div className="flex h-40 items-center justify-center text-xs text-slate-400">
                 No pending inwards or SO queue items
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+              <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
                 <ResponsiveContainer width="100%" height={200}>
                   <PieChart>
                     <Pie
@@ -500,7 +655,7 @@ export default function InventoryDashboard({ stats = {}, isLoading = false, onRe
                     <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
                   </PieChart>
                 </ResponsiveContainer>
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {queueBars.map((bar) => (
                     <button
                       key={bar.key}
@@ -508,16 +663,19 @@ export default function InventoryDashboard({ stats = {}, isLoading = false, onRe
                       className="w-full text-left"
                       onClick={() => openQueueTab(bar.tab)}
                     >
-                      <div className="flex justify-between text-xs mb-0.5">
-                        <span className="font-medium">{bar.name}</span>
-                        <span className="text-muted-foreground">
+                      <div className="mb-1 flex justify-between text-xs">
+                        <span className="font-medium text-slate-800">{bar.name}</span>
+                        <span className="text-slate-500">
                           {bar.value} · {Math.round(bar.pct * 100)}%
                         </span>
                       </div>
-                      <div className="w-full bg-muted rounded-full h-2">
+                      <div className="h-2 w-full rounded-full bg-slate-100">
                         <div
                           className="h-full rounded-full"
-                          style={{ width: `${Math.round(bar.pct * 100)}%`, backgroundColor: DONUT_COLORS[bar.key] }}
+                          style={{
+                            width: `${Math.round(bar.pct * 100)}%`,
+                            backgroundColor: DONUT_COLORS[bar.key],
+                          }}
                         />
                       </div>
                     </button>
@@ -528,10 +686,21 @@ export default function InventoryDashboard({ stats = {}, isLoading = false, onRe
           </Section>
         </div>
 
-        <div className="lg:col-span-2 min-w-0">
-          <Section title="Stock Summary" icon={Layers} iconClass="text-blue-500">
+        <div className="min-w-0 lg:col-span-2">
+          <Section
+            cardRef={summaryRef}
+            title="Stock Summary"
+            actions={
+              <ReportDownloadButton
+                label="Download stock summary"
+                onClick={() => png(summaryRef, `inventory-${godownSlug}-stock-summary`)}
+              />
+            }
+          >
             {isLoading ? (
-              <div className="h-40 flex items-center justify-center text-sm text-muted-foreground">Loading…</div>
+              <div className="flex h-40 items-center justify-center text-xs text-slate-400">
+                Loading…
+              </div>
             ) : (
               <div>
                 <SummaryRow label="Products" value={stats.productCount ?? 0} />
@@ -545,49 +714,56 @@ export default function InventoryDashboard({ stats = {}, isLoading = false, onRe
         </div>
       </div>
 
-      <button
-        type="button"
-        className="w-full text-left"
-        onClick={() => navigate(`${inventoryTabPath(godownSlug, "audit")}#cycle-count`)}
-      >
-        <Card className="hover:border-primary/40 transition-colors cursor-pointer">
-          <CardContent className="p-4">
+      <DashboardWhiteCard className="group relative overflow-visible p-3">
+        <ReportDownloadButton
+          floating
+          label="Download cycle count"
+          onClick={() => png(cycleRef, `inventory-${godownSlug}-cycle-count`)}
+        />
+        <div ref={cycleRef}>
+          <button
+            type="button"
+            className={cn(
+              "w-full rounded-2xl border p-4 text-left shadow-none",
+              DASHBOARD_CARD.blue,
+              DASHBOARD_CARD_INTERACTIVE
+            )}
+            onClick={() => navigate(`${inventoryTabPath(godownSlug, "audit")}#cycle-count`)}
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-medium text-muted-foreground">Cycle count</p>
+                <p className="text-xs font-bold text-slate-900">Cycle count</p>
                 {isLoading ? (
-                  <p className="text-xl font-bold mt-1">—</p>
+                  <p className="mt-1 text-lg font-semibold text-slate-900">—</p>
                 ) : (
                   <>
-                    <p className="text-xl font-bold mt-1">
+                    <p className="mt-1 text-lg font-semibold text-slate-900">
                       {stats.cycleCount?.completionPct ?? 0}% complete
-                      <span className="text-sm font-normal text-muted-foreground ml-2">
+                      <span className="ml-2 text-xs font-normal text-slate-500">
                         {stats.cycleCount?.accuracyPct == null
                           ? "Accuracy —"
                           : `${stats.cycleCount.accuracyPct}% accuracy`}
                       </span>
                     </p>
-                    <p className="text-xs text-muted-foreground mt-1">
+                    <p className="mt-1 text-[11px] text-slate-500">
                       Matched {stats.cycleCount?.matched ?? 0} · Variance {stats.cycleCount?.variance ?? 0} · Pending
                       recount {stats.cycleCount?.pendingRecount ?? 0}
                       {stats.cycleCount?.sessionNo ? ` · ${stats.cycleCount.sessionNo}` : ""}
                     </p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-[11px] text-slate-500">
                       Trays {stats.cycleCount?.traysCounted ?? 0}/{stats.cycleCount?.traysInScope ?? 0}
                     </p>
                   </>
                 )}
               </div>
-              <div className="h-9 w-9 rounded-lg flex items-center justify-center bg-muted/40 shrink-0">
-                <ClipboardList className="h-5 w-5 text-primary" />
-              </div>
+              <DashboardIconChip icon={ClipboardList} tone="blue" />
             </div>
-          </CardContent>
-        </Card>
-      </button>
+          </button>
+        </div>
+      </DashboardWhiteCard>
 
       <Dialog open={Boolean(alertPopup)} onOpenChange={(open) => { if (!open) setAlertPopup(null); }}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{alertPopup?.title || "Spec alerts"}</DialogTitle>
             <DialogDescription>

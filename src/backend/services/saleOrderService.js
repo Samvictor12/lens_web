@@ -8,7 +8,15 @@ import {
   logBusinessError
 } from '../utils/errorLogger.js';
 import saleOrderStatusService from './saleOrderStatusService.js';
-import { isSoLocked, SALE_ORDER_STATUSES, INVENTORY_QUEUE_STATUSES } from '../constants/saleOrderStatus.js';
+import {
+  isSoLocked,
+  SALE_ORDER_STATUSES,
+  buildIssuableQueueWhere,
+} from '../constants/saleOrderStatus.js';
+import {
+  batchGetIssueEyeReadiness,
+  applyEyeReadinessToSoftOrder,
+} from './issueEyeReadinessHelper.js';
 import { InventoryService } from './inventory.service.js';
 import {
   createClaimPool,
@@ -30,6 +38,194 @@ import {
 import { buildSaleOrderTextSearchOr } from '../utils/saleOrderSearch.js';
 import { generateNextSaleOrderNumber } from '../utils/orderNumberGenerator.js';
 const inventoryService = new InventoryService();
+
+const isProgressiveCategory = (categoryName) =>
+  String(categoryName || '').toLowerCase().includes('prog');
+
+export function isExactOrderInventoryMatch(saleOrder, item) {
+  if (!saleOrder || !item) return false;
+  const lensOk = !saleOrder.lens_id || item.lens_id === saleOrder.lens_id;
+  const coatingOk = !saleOrder.coating_id || item.coating_id === saleOrder.coating_id;
+  const categoryOk =
+    !saleOrder.category_id ||
+    item.category_id === saleOrder.category_id ||
+    item.category_id == null;
+  const godownOk =
+    !saleOrder.procurementType ||
+    !item.location?.godownType ||
+    item.location.godownType === saleOrder.procurementType;
+  return Boolean(lensOk && coatingOk && categoryOk && godownOk);
+}
+
+export const SOFT_CLAIM_ORDER_SELECT = {
+  id: true,
+  procurementType: true,
+  rightEye: true,
+  leftEye: true,
+  createdAt: true,
+  lens_id: true,
+  coating_id: true,
+  category_id: true,
+  category: { select: { id: true, name: true } },
+  rightSpherical: true,
+  rightCylindrical: true,
+  rightAdd: true,
+  leftSpherical: true,
+  leftCylindrical: true,
+  leftAdd: true,
+};
+
+export async function runInBatches(items, batchSize, worker) {
+  const results = new Array(items.length);
+  for (let i = 0; i < items.length; i += batchSize) {
+    const slice = items.slice(i, i + batchSize);
+    const batchOut = await Promise.all(
+      slice.map((item, offset) => worker(item, i + offset))
+    );
+    for (let offset = 0; offset < batchOut.length; offset++) {
+      results[i + offset] = batchOut[offset];
+    }
+  }
+  return results;
+}
+
+const applyProductIdentityWhere = (where, saleOrder) => {
+  if (saleOrder.lens_id) where.lens_id = saleOrder.lens_id;
+  if (saleOrder.coating_id) where.coating_id = saleOrder.coating_id;
+  if (saleOrder.category_id) {
+    if (saleOrder.lens_id) {
+      if (!where.AND) where.AND = [];
+      where.AND.push({
+        OR: [{ category_id: saleOrder.category_id }, { category_id: null }],
+      });
+    } else {
+      where.category_id = saleOrder.category_id;
+    }
+  }
+};
+
+const applyEyeSpecFilter = (where, { eyeType, saleOrder, isInventoryModel = false }) => {
+  const useAdd = categoryUsesAdd(saleOrder.category?.name);
+  const progressiveOnly = isProgressiveCategory(saleOrder.category?.name);
+
+  if (eyeType === 'right') {
+    addSpecMatch(where, 'rightSpherical', saleOrder.rightSpherical);
+    addSpecMatch(where, 'rightCylindrical', saleOrder.rightCylindrical);
+    if (useAdd) {
+      addSpecMatch(where, 'rightAdd', saleOrder.rightAdd);
+    }
+    if (!where.AND) where.AND = [];
+    where.AND.push({
+      NOT: { AND: [{ leftEye: true }, { rightEye: false }] },
+    });
+    return;
+  }
+
+  // Left eye: require left-slot ownership when matching left specs so right-only
+  // rows (leftSpherical/leftCylindrical = NULL) never wildcard-match 0/0 left powers.
+  const leftSpecWhere = {
+    OR: [
+      { leftEye: true },
+      { leftSpherical: { not: null } },
+      { leftCylindrical: { not: null } },
+      { leftAdd: { not: null } },
+    ],
+  };
+  addSpecMatch(leftSpecWhere, 'leftSpherical', saleOrder.leftSpherical);
+  addSpecMatch(leftSpecWhere, 'leftCylindrical', saleOrder.leftCylindrical);
+  if (useAdd) {
+    addSpecMatch(leftSpecWhere, 'leftAdd', saleOrder.leftAdd);
+  }
+
+  // Symmetric right-slot fallback (Single Vision / generic Bifocal), excluding
+  // left-only items and handed R-only Progressive blanks.
+  const rightSpecWhere = {
+    leftSpherical: null,
+    leftCylindrical: null,
+    leftAdd: null,
+    AND: [
+      { NOT: { AND: [{ leftEye: true }, { rightEye: false }] } },
+    ],
+  };
+  if (progressiveOnly) {
+    rightSpecWhere.AND.push({
+      NOT: { AND: [{ rightEye: true }, { leftEye: false }] },
+    });
+  } else if (isInventoryModel) {
+    rightSpecWhere.AND.push({
+      NOT: {
+        AND: [
+          { rightEye: true },
+          { leftEye: false },
+          { category: { name: { contains: 'prog', mode: 'insensitive' } } },
+        ],
+      },
+    });
+  }
+  addSpecMatch(rightSpecWhere, 'rightSpherical', saleOrder.leftSpherical);
+  addSpecMatch(rightSpecWhere, 'rightCylindrical', saleOrder.leftCylindrical);
+  if (useAdd) {
+    addSpecMatch(rightSpecWhere, 'rightAdd', saleOrder.leftAdd);
+  }
+
+  if (!where.AND) where.AND = [];
+  where.AND.push({
+    OR: [leftSpecWhere, rightSpecWhere],
+  });
+};
+
+async function excludeSoftClaimedMatches({
+  saleOrder,
+  saleOrderId,
+  procurementType = null,
+  softClaimAsNewest = false,
+  rightEyeMatches,
+  leftEyeMatches,
+  fetchOrderMatches,
+}) {
+  const earlierWhere = buildIssuableQueueWhere({
+    excludeOrderId: saleOrderId,
+    procurementType,
+    olderThanOrder:
+      !softClaimAsNewest && saleOrderId && saleOrder?.createdAt
+        ? { id: saleOrderId, createdAt: saleOrder.createdAt }
+        : null,
+  });
+
+  const earlierWaiting = await prisma.saleOrder.findMany({
+    where: earlierWhere,
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: SOFT_CLAIM_ORDER_SELECT,
+  });
+
+  if (earlierWaiting.length === 0) {
+    return { rightEyeMatches, leftEyeMatches };
+  }
+
+  const [readinessByOrderId, rawMatchesList] = await Promise.all([
+    batchGetIssueEyeReadiness(earlierWaiting),
+    runInBatches(earlierWaiting, 6, (earlier) => fetchOrderMatches(earlier)),
+  ]);
+  const pool = createClaimPool();
+  for (let i = 0; i < earlierWaiting.length; i++) {
+    const earlier = earlierWaiting[i];
+    const earlierMatches = rawMatchesList[i] || { rightEyeMatches: [], leftEyeMatches: [] };
+    const softOrder = applyEyeReadinessToSoftOrder(
+      earlier,
+      readinessByOrderId.get(earlier.id)
+    );
+    softAllocateOrder(
+      softOrder,
+      earlierMatches.rightEyeMatches || [],
+      earlierMatches.leftEyeMatches || [],
+      pool
+    );
+  }
+  return {
+    rightEyeMatches: filterMatchesByPool(rightEyeMatches, pool),
+    leftEyeMatches: filterMatchesByPool(leftEyeMatches, pool),
+  };
+}
 
 /** Generic string/number normalize (no null→0). Kept for non-optical specs (Axis/Dia). */
 const normalizeSpecValue = (value) => {
@@ -1512,36 +1708,8 @@ export class SaleOrderService {
         ];
       }
 
-      if (saleOrder.lens_id) where.lens_id = saleOrder.lens_id;
-      if (saleOrder.coating_id) where.coating_id = saleOrder.coating_id;
-      if (saleOrder.category_id) where.category_id = saleOrder.category_id;
-
-      if (eyeType === 'right') {
-        addSpecMatch(where, 'rightSpherical', saleOrder.rightSpherical);
-        addSpecMatch(where, 'rightCylindrical', saleOrder.rightCylindrical);
-        if (categoryUsesAdd(saleOrder.category?.name)) {
-          addSpecMatch(where, 'rightAdd', saleOrder.rightAdd);
-        }
-      } else {
-        const leftSpecWhere = {};
-        addSpecMatch(leftSpecWhere, 'leftSpherical', saleOrder.leftSpherical);
-        addSpecMatch(leftSpecWhere, 'leftCylindrical', saleOrder.leftCylindrical);
-        if (categoryUsesAdd(saleOrder.category?.name)) {
-          addSpecMatch(leftSpecWhere, 'leftAdd', saleOrder.leftAdd);
-        }
-
-        const rightSpecWhere = { leftSpherical: null };
-        addSpecMatch(rightSpecWhere, 'rightSpherical', saleOrder.leftSpherical);
-        addSpecMatch(rightSpecWhere, 'rightCylindrical', saleOrder.leftCylindrical);
-        if (categoryUsesAdd(saleOrder.category?.name)) {
-          addSpecMatch(rightSpecWhere, 'rightAdd', saleOrder.leftAdd);
-        }
-
-        if (!where.AND) where.AND = [];
-        where.AND.push({
-          OR: [leftSpecWhere, rightSpecWhere],
-        });
-      }
+      applyProductIdentityWhere(where, saleOrder);
+      applyEyeSpecFilter(where, { eyeType, saleOrder, isInventoryModel: true });
 
       return where;
     };
@@ -1562,50 +1730,32 @@ export class SaleOrderService {
         ];
       }
 
-      if (saleOrder.lens_id) poWhere.lens_id = saleOrder.lens_id;
-      if (saleOrder.coating_id) poWhere.coating_id = saleOrder.coating_id;
-      if (saleOrder.category_id) poWhere.category_id = saleOrder.category_id;
-
-      if (eyeType === 'right') {
-        addSpecMatch(poWhere, 'rightSpherical', saleOrder.rightSpherical);
-        addSpecMatch(poWhere, 'rightCylindrical', saleOrder.rightCylindrical);
-        if (categoryUsesAdd(saleOrder.category?.name)) {
-          addSpecMatch(poWhere, 'rightAdd', saleOrder.rightAdd);
-        }
-      } else {
-        const leftSpecWhere = {};
-        addSpecMatch(leftSpecWhere, 'leftSpherical', saleOrder.leftSpherical);
-        addSpecMatch(leftSpecWhere, 'leftCylindrical', saleOrder.leftCylindrical);
-        if (categoryUsesAdd(saleOrder.category?.name)) {
-          addSpecMatch(leftSpecWhere, 'leftAdd', saleOrder.leftAdd);
-        }
-
-        const rightSpecWhere = { leftSpherical: null };
-        addSpecMatch(rightSpecWhere, 'rightSpherical', saleOrder.leftSpherical);
-        addSpecMatch(rightSpecWhere, 'rightCylindrical', saleOrder.leftCylindrical);
-        if (categoryUsesAdd(saleOrder.category?.name)) {
-          addSpecMatch(rightSpecWhere, 'rightAdd', saleOrder.leftAdd);
-        }
-
-        if (!poWhere.AND) poWhere.AND = [];
-        poWhere.AND.push({
-          OR: [leftSpecWhere, rightSpecWhere],
-        });
-      }
+      applyProductIdentityWhere(poWhere, saleOrder);
+      applyEyeSpecFilter(poWhere, { eyeType, saleOrder, isInventoryModel: false });
 
       return poWhere;
     };
 
     const loadEyeMatches = async (eyeType) => {
-      const physical = await prisma.inventoryItem.findMany({
-        where: buildWhereClause(eyeType),
-        orderBy: { inwardDate: 'asc' },
-        include: {
-          location: { select: { id: true, name: true, godownType: true } },
-          tray: { select: { id: true, name: true, capacity: true } },
-          purchaseOrder: { select: { id: true, poNumber: true, saleOrderId: true } },
-        },
-      });
+      const [physical, receipts] = await Promise.all([
+        prisma.inventoryItem.findMany({
+          where: buildWhereClause(eyeType),
+          orderBy: { inwardDate: 'asc' },
+          include: {
+            location: { select: { id: true, name: true, godownType: true } },
+            tray: { select: { id: true, name: true, capacity: true } },
+            purchaseOrder: { select: { id: true, poNumber: true, saleOrderId: true } },
+          },
+        }),
+        prisma.purchaseOrderReceipt.findMany({
+          where: {
+            deleteStatus: false,
+            purchaseOrder: buildPoWhereClause(eyeType),
+          },
+          include: { purchaseOrder: true },
+          orderBy: { receivedDate: 'asc' },
+        }),
+      ]);
       const formattedPhysical = physical.map((item) => {
         const isRx =
           item.purchaseOrder?.saleOrderId !== null &&
@@ -1618,14 +1768,6 @@ export class SaleOrderService {
         };
       });
 
-      const receipts = await prisma.purchaseOrderReceipt.findMany({
-        where: {
-          deleteStatus: false,
-          purchaseOrder: buildPoWhereClause(eyeType),
-        },
-        include: { purchaseOrder: true },
-        orderBy: { receivedDate: 'asc' },
-      });
       const formattedReceipts = receipts
         .filter((r) => (r.totalReceivedQty || 0) > (r.inwardedQty || 0))
         .map((r) => {
@@ -1648,68 +1790,24 @@ export class SaleOrderService {
       return [...formattedPhysical, ...formattedReceipts];
     };
 
-    if (saleOrder.rightEye) {
-      results.rightEyeMatches = await loadEyeMatches('right');
-    }
-    if (saleOrder.leftEye) {
-      results.leftEyeMatches = await loadEyeMatches('left');
-    }
-
-    let rightEyeMatches = results.rightEyeMatches;
-    let leftEyeMatches = results.leftEyeMatches;
+    let [rightEyeMatches, leftEyeMatches] = await Promise.all([
+      saleOrder.rightEye ? loadEyeMatches('right') : Promise.resolve([]),
+      saleOrder.leftEye ? loadEyeMatches('left') : Promise.resolve([]),
+    ]);
+    results.rightEyeMatches = rightEyeMatches;
+    results.leftEyeMatches = leftEyeMatches;
 
     if (applySoftClaims) {
-      const earlierWhere = {
-        deleteStatus: false,
-        status: { in: INVENTORY_QUEUE_STATUSES },
-      };
-      if (saleOrderId) {
-        earlierWhere.id = { not: saleOrderId };
-      }
-      if (procurementType) {
-        earlierWhere.procurementType = procurementType;
-      }
-
-      if (!softClaimAsNewest && saleOrderId && saleOrder.createdAt) {
-        earlierWhere.OR = [
-          { createdAt: { lt: saleOrder.createdAt } },
-          {
-            AND: [
-              { createdAt: saleOrder.createdAt },
-              { id: { lt: saleOrderId } },
-            ],
-          },
-        ];
-      }
-
-      const earlierWaiting = await prisma.saleOrder.findMany({
-        where: earlierWhere,
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          rightEye: true,
-          leftEye: true,
-          createdAt: true,
-          procurementType: true,
-        },
-      });
-
-      if (earlierWaiting.length > 0) {
-        const pool = createClaimPool();
-        for (const earlier of earlierWaiting) {
-          const earlierMatches = await this.getMatchingInventoryFIFO(earlier.id, {
-            applySoftClaims: false,
-          });
-          softAllocateOrder(
-            earlier,
-            earlierMatches.rightEyeMatches || [],
-            earlierMatches.leftEyeMatches || [],
-            pool
-          );
-        }
-        rightEyeMatches = filterMatchesByPool(rightEyeMatches, pool);
-        leftEyeMatches = filterMatchesByPool(leftEyeMatches, pool);
-      }
+      ({ rightEyeMatches, leftEyeMatches } = await excludeSoftClaimedMatches({
+        saleOrder,
+        saleOrderId,
+        procurementType,
+        softClaimAsNewest,
+        rightEyeMatches,
+        leftEyeMatches,
+        fetchOrderMatches: (earlier) =>
+          this.findMatchingInventoryBySpecs(earlier, { applySoftClaims: false }),
+      }));
     }
 
     return {
@@ -1882,34 +1980,13 @@ export class SaleOrderService {
           quantity: { gt: 0 },
         };
 
-        if (eyeType === 'right') {
-          addSpecMatch(where, 'rightSpherical', saleOrder.rightSpherical);
-          addSpecMatch(where, 'rightCylindrical', saleOrder.rightCylindrical);
-          if (categoryUsesAdd(saleOrder.category?.name)) addSpecMatch(where, 'rightAdd', saleOrder.rightAdd);
-        } else {
-          const leftSpecWhere = {};
-          addSpecMatch(leftSpecWhere, 'leftSpherical', saleOrder.leftSpherical);
-          addSpecMatch(leftSpecWhere, 'leftCylindrical', saleOrder.leftCylindrical);
-          if (categoryUsesAdd(saleOrder.category?.name)) addSpecMatch(leftSpecWhere, 'leftAdd', saleOrder.leftAdd);
-
-          const rightSpecWhere = {
-            leftSpherical: null
-          };
-          addSpecMatch(rightSpecWhere, 'rightSpherical', saleOrder.leftSpherical);
-          addSpecMatch(rightSpecWhere, 'rightCylindrical', saleOrder.leftCylindrical);
-          if (categoryUsesAdd(saleOrder.category?.name)) addSpecMatch(rightSpecWhere, 'rightAdd', saleOrder.leftAdd);
-
-          if (!where.AND) where.AND = [];
-          where.AND.push({
-            OR: [leftSpecWhere, rightSpecWhere]
-          });
-        }
+        applyEyeSpecFilter(where, { eyeType, saleOrder, isInventoryModel: true });
 
         return where;
       };
 
       const identityInclude = {
-        location: { select: { id: true, name: true } },
+        location: { select: { id: true, name: true, godownType: true } },
         tray: { select: { id: true, name: true, capacity: true } },
         lensProduct: {
           select: {
@@ -1924,84 +2001,45 @@ export class SaleOrderService {
         purchaseOrder: { select: { id: true, poNumber: true, saleOrderId: true } },
       };
 
-      const results = { rightEyeMatches: [], leftEyeMatches: [] };
-
-      if (saleOrder.rightEye) {
+      const loadAlternateEye = async (eyeType) => {
         const physical = await prisma.inventoryItem.findMany({
-          where: buildAlternateWhereClause('right'),
+          where: buildAlternateWhereClause(eyeType),
           orderBy: { inwardDate: 'asc' },
           include: identityInclude,
         });
-        results.rightEyeMatches = physical.map((item) => {
+        const mapped = physical.map((item) => {
           const isRx = item.purchaseOrder?.saleOrderId !== null && item.purchaseOrder?.saleOrderId !== undefined;
+          const isExactMatch = isExactOrderInventoryMatch(saleOrder, item);
           return {
             ...item,
             id: `inv_${item.id}`,
             sourceType: isRx ? 'RX' : 'STOCK',
             poNumber: item.purchaseOrder?.poNumber || null,
-            isAlternate: true,
+            isAlternate: !isExactMatch,
+            isExactMatch,
           };
         });
-      }
+        const exact = mapped.filter((m) => m.isExactMatch);
+        const alternate = mapped.filter((m) => !m.isExactMatch);
+        return [...exact, ...alternate];
+      };
 
-      if (saleOrder.leftEye) {
-        const physical = await prisma.inventoryItem.findMany({
-          where: buildAlternateWhereClause('left'),
-          orderBy: { inwardDate: 'asc' },
-          include: identityInclude,
-        });
-        results.leftEyeMatches = physical.map((item) => {
-          const isRx = item.purchaseOrder?.saleOrderId !== null && item.purchaseOrder?.saleOrderId !== undefined;
-          return {
-            ...item,
-            id: `inv_${item.id}`,
-            sourceType: isRx ? 'RX' : 'STOCK',
-            poNumber: item.purchaseOrder?.poNumber || null,
-            isAlternate: true,
-          };
-        });
-      }
-
-      let { rightEyeMatches, leftEyeMatches } = results;
+      let [rightEyeMatches, leftEyeMatches] = await Promise.all([
+        saleOrder.rightEye ? loadAlternateEye('right') : Promise.resolve([]),
+        saleOrder.leftEye ? loadAlternateEye('left') : Promise.resolve([]),
+      ]);
 
       // Exclude units soft-claimed by earlier waiting SOs' own alternate matches
       // (display-only pool; no DB write) — mirrors getMatchingInventoryFIFO.
       if (applySoftClaims) {
-        const earlierWaiting = await prisma.saleOrder.findMany({
-          where: {
-            deleteStatus: false,
-            status: { in: INVENTORY_QUEUE_STATUSES },
-            id: { not: saleOrderId },
-            OR: [
-              { createdAt: { lt: saleOrder.createdAt } },
-              {
-                AND: [
-                  { createdAt: saleOrder.createdAt },
-                  { id: { lt: saleOrderId } },
-                ],
-              },
-            ],
-          },
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          select: { id: true, rightEye: true, leftEye: true, createdAt: true },
-        });
-
-        if (earlierWaiting.length > 0) {
-          const pool = createClaimPool();
-          for (const earlier of earlierWaiting) {
-            const earlierMatches = await this.getAlternateMatchingInventory(earlier.id, {
-              applySoftClaims: false,
-            });
-            softAllocateOrder(
-              earlier,
-              earlierMatches.rightEyeMatches || [],
-              earlierMatches.leftEyeMatches || [],
-              pool
-            );
-          }
-          rightEyeMatches = filterMatchesByPool(rightEyeMatches, pool);
-          leftEyeMatches = filterMatchesByPool(leftEyeMatches, pool);
-        }
+        ({ rightEyeMatches, leftEyeMatches } = await excludeSoftClaimedMatches({
+          saleOrder,
+          saleOrderId,
+          rightEyeMatches,
+          leftEyeMatches,
+          fetchOrderMatches: (earlier) =>
+            this.getAlternateMatchingInventory(earlier.id, { applySoftClaims: false }),
+        }));
       }
 
       return {

@@ -1127,7 +1127,7 @@ class PurchaseOrderService {
 
   /**
    * Export multiple Single POs into one compact Excel sheet (one row per PO).
-   * Columns: PO Number | Vendor | Customer Ref | Lens Name | Category |
+   * Columns: PO Number | Vendor | Customer Ref | Lens Name | Category | Coating |
    *          R.SPH | R.CYL | R.Axis | R.ADD | L.SPH | L.CYL | L.Axis | L.ADD |
    *          Qty | Total
    */
@@ -1138,6 +1138,7 @@ class PurchaseOrderService {
         vendor:      { select: { name: true } },
         lensProduct: { select: { lens_name: true, product_code: true } },
         category:    { select: { name: true } },
+        coating:     { select: { name: true } },
         saleOrder:   { select: { customerRefNo: true, orderNo: true } },
       },
       orderBy: { createdAt: "asc" },
@@ -1176,21 +1177,22 @@ class PurchaseOrderService {
 
     // ── Columns definition ────────────────────────────────────────────────────
     const HEADERS = [
-      { label: "PO Number",     key: "poNumber",     width: 14 },
-      { label: "Vendor",        key: "vendor",        width: 22 },
-      { label: "Customer Ref",  key: "customerRef",   width: 16 },
-      { label: "Lens Name",     key: "lensName",      width: 24 },
-      { label: "Category",      key: "category",      width: 16 },
-      { label: "R.SPH",         key: "rSph",          width: 9  },
-      { label: "R.CYL",         key: "rCyl",          width: 9  },
-      { label: "R.Axis",        key: "rAxis",         width: 9  },
-      { label: "R.ADD",         key: "rAdd",          width: 9  },
-      { label: "L.SPH",         key: "lSph",          width: 9  },
-      { label: "L.CYL",         key: "lCyl",          width: 9  },
-      { label: "L.Axis",        key: "lAxis",         width: 9  },
-      { label: "L.ADD",         key: "lAdd",          width: 9  },
-      { label: "Qty",           key: "qty",           width: 7  },
-      { label: "Total",         key: "total",         width: 14 },
+      { label: "PO Number",     key: "poNumber",     width: 14, align: "left"   },
+      { label: "Vendor",        key: "vendor",        width: 22, align: "left"   },
+      { label: "Customer Ref",  key: "customerRef",   width: 16, align: "left"   },
+      { label: "Lens Name",     key: "lensName",      width: 24, align: "left"   },
+      { label: "Category",      key: "category",      width: 16, align: "left"   },
+      { label: "Coating",       key: "coating",       width: 20, align: "left"   },
+      { label: "R.SPH",         key: "rSph",          width: 9,  align: "center" },
+      { label: "R.CYL",         key: "rCyl",          width: 9,  align: "center" },
+      { label: "R.Axis",        key: "rAxis",         width: 9,  align: "center" },
+      { label: "R.ADD",         key: "rAdd",          width: 9,  align: "center" },
+      { label: "L.SPH",         key: "lSph",          width: 9,  align: "center" },
+      { label: "L.CYL",         key: "lCyl",          width: 9,  align: "center" },
+      { label: "L.Axis",        key: "lAxis",         width: 9,  align: "center" },
+      { label: "L.ADD",         key: "lAdd",          width: 9,  align: "center" },
+      { label: "Qty",           key: "qty",           width: 7,  align: "right"  },
+      { label: "Total",         key: "total",         width: 14, align: "right", numFmt: "#,##0.00" },
     ];
 
     HEADERS.forEach((h, i) => {
@@ -1242,6 +1244,7 @@ class PurchaseOrderService {
         customerRef,
         po.lensProduct?.lens_name || "—",
         po.category?.name || "—",
+        po.coating?.name || "—",
         po.rightEye ? fmtLen(po.rightSpherical) : "—",
         po.rightEye ? fmtLen(po.rightCylindrical) : "—",
         po.rightEye ? (po.rightAxis || "—") : "—",
@@ -1255,19 +1258,18 @@ class PurchaseOrderService {
       ];
 
       values.forEach((val, ci) => {
+        const col = HEADERS[ci];
         const cell = ws.getCell(rowNum, ci + 1);
         cell.value = val;
         cell.fill = rowFill;
         cell.font = font("1A1A2E", 10);
         cell.border = border;
-        // Right-align Qty (13) and Total (14); center eye specs (5–12)
         cell.alignment = {
-          horizontal: ci >= 13 ? "right" : ci >= 5 && ci <= 12 ? "center" : "left",
+          horizontal: col.align,
           vertical: "middle",
         };
-        // Format Total as currency
-        if (ci === 14) {
-          cell.numFmt = "#,##0.00";
+        if (col.numFmt) {
+          cell.numFmt = col.numFmt;
         }
       });
     });

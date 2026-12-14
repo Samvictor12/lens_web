@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useRolePermissionsContextOptional } from "@/contexts/RolePermissionsContext";
 import { FormSelect } from "@/components/ui/form-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { getCustomersDropdown, getLensProductsDropdown } from "@/services/saleOrder";
@@ -77,7 +78,7 @@ export function appliedDashboardRange(searchParams, today = new Date(), _pane = 
   return { from: fallback.from, to: fallback.to, rejected: true };
 }
 
-function switchTabClass(selected) {
+export function switchTabClass(selected) {
   return `inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all sm:flex-none sm:px-3 ${
     selected
       ? "bg-white text-gray-900 shadow-sm border border-gray-200"
@@ -89,7 +90,11 @@ export function DashboardPaneSwitch() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
+  const roleCtx = useRolePermissionsContextOptional();
+  const canViewInventory = roleCtx ? roleCtx.has("inventory", "Screen") : true;
   const financial = pathname.startsWith("/accounts/finance-dashboard");
+  const inventory = pathname.startsWith("/inventory-dashboard");
+  const operations = !financial && !inventory;
 
   const go = (path) => {
     const next = new URLSearchParams();
@@ -118,12 +123,12 @@ export function DashboardPaneSwitch() {
       <button
         type="button"
         role="tab"
-        aria-selected={!financial}
+        aria-selected={operations}
         onClick={() => {
-          if (!financial) return;
+          if (operations) return;
           go("/dashboard");
         }}
-        className={switchTabClass(!financial)}
+        className={switchTabClass(operations)}
       >
         Operation Dashboard
       </button>
@@ -139,6 +144,20 @@ export function DashboardPaneSwitch() {
       >
         Financial Dashboard
       </button>
+      {canViewInventory ? (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inventory}
+          onClick={() => {
+            if (inventory) return;
+            go("/inventory-dashboard");
+          }}
+          className={switchTabClass(inventory)}
+        >
+          Inventory Dashboard
+        </button>
+      ) : null}
     </div>
   );
 }

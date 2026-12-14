@@ -60,6 +60,59 @@ export const INVENTORY_QUEUE_STATUSES = [
   'POST_QC_SCRAPPED',
 ];
 
+/**
+ * Subset of queue statuses that can actively issue stock from bins right now.
+ * Excludes PO_RAISED (awaiting vendor PO) and rejected/scrapped statuses
+ * (requiring SO reset confirm -> DRAFT before reissue).
+ */
+export const ISSUABLE_QUEUE_STATUSES = [
+  'DRAFT',
+  'PO_RECEIVED',
+  'PO_CANCELLED',
+];
+
+/**
+ * Shared Prisma `where` clause for SOs eligible to participate in queue FIFO
+ * soft-allocation (excludes non-issuable statuses and rejected Free Lens SOs).
+ */
+export function buildIssuableQueueWhere({
+  excludeOrderId = null,
+  procurementType = null,
+  olderThanOrder = null,
+} = {}) {
+  const where = {
+    deleteStatus: false,
+    status: { in: ISSUABLE_QUEUE_STATUSES },
+    // Rejected free-lens SOs cannot issue/raise PO unless re-approved or unchecked
+    NOT: {
+      AND: [
+        { freeLens: true },
+        { freeLensApprovalStatus: 'REJECTED' },
+      ],
+    },
+  };
+
+  if (excludeOrderId != null) {
+    where.id = { not: excludeOrderId };
+  }
+  if (procurementType === 'STOCK' || procurementType === 'RX') {
+    where.procurementType = procurementType;
+  }
+  if (olderThanOrder?.id != null && olderThanOrder?.createdAt) {
+    where.OR = [
+      { createdAt: { lt: olderThanOrder.createdAt } },
+      {
+        AND: [
+          { createdAt: olderThanOrder.createdAt },
+          { id: { lt: olderThanOrder.id } },
+        ],
+      },
+    ];
+  }
+
+  return where;
+}
+
 /** Statuses requiring SO person confirm reset → DRAFT */
 export const RESET_ELIGIBLE_STATUSES = [
   'PRE_QC_REJECTED',

@@ -639,6 +639,8 @@ export class InventoryService {
    * Ensure lens product type matches the target godown (STOCK ↔ STOCK, RX ↔ RX).
    */
   async assertLensProductMatchesGodown(lensId, godownTypeOrLocationId, { locationId } = {}) {
+    if (!lensId) return null;
+
     const gt =
       normalizeGodownType(godownTypeOrLocationId) ||
       (locationId
@@ -650,13 +652,13 @@ export class InventoryService {
           )?.godownType
         : null);
 
-    if (!gt || !lensId) return;
-
     const lens = await prisma.lensProductMaster.findFirst({
       where: { id: parseInt(lensId, 10), deleteStatus: false },
       select: {
         id: true,
         lens_name: true,
+        category_id: true,
+        type_id: true,
         type: { select: { id: true, name: true } },
       },
     });
@@ -665,13 +667,14 @@ export class InventoryService {
     }
 
     const lensTypeName = String(lens.type?.name || '').trim().toUpperCase();
-    if (lensTypeName && lensTypeName !== gt) {
+    if (gt && lensTypeName && lensTypeName !== gt) {
       throw new APIError(
         `Lens product "${lens.lens_name}" is ${lensTypeName} and cannot be added to ${gt} Godown`,
         400,
         'LENS_GODOWN_MISMATCH'
       );
     }
+    return lens;
   }
 
   /**
@@ -681,25 +684,56 @@ export class InventoryService {
    */
   async createInventoryItem(itemData) {
     try {
-      await this.assertLensProductMatchesGodown(itemData.lens_id, null, {
-        locationId: itemData.location_id,
+      let resolvedLocationId = itemData.location_id ? parseInt(itemData.location_id, 10) : null;
+      const resolvedTrayId = itemData.tray_id ? parseInt(itemData.tray_id, 10) : null;
+
+      if (resolvedTrayId) {
+        const tray = await prisma.trayMaster.findFirst({
+          where: { id: resolvedTrayId, deleteStatus: false },
+          select: { id: true, location_id: true },
+        });
+        if (!tray) {
+          throw new APIError('Tray not found', 404, 'TRAY_NOT_FOUND');
+        }
+        if (resolvedLocationId && tray.location_id && Number(tray.location_id) !== resolvedLocationId) {
+          throw new APIError(
+            'Selected bin/tray does not belong to the chosen rack/location',
+            400,
+            'TRAY_LOCATION_MISMATCH'
+          );
+        }
+        if (!resolvedLocationId && tray.location_id) {
+          resolvedLocationId = tray.location_id;
+        }
+      }
+
+      const lens = await this.assertLensProductMatchesGodown(itemData.lens_id, null, {
+        locationId: resolvedLocationId,
       });
 
+      const resolvedItemData = {
+        ...itemData,
+        location_id: resolvedLocationId,
+        tray_id: resolvedTrayId,
+        category_id: itemData.category_id ?? lens?.category_id ?? null,
+        Type_id: itemData.Type_id ?? lens?.type_id ?? null,
+      };
+
       return await prisma.$transaction(async (tx) => {
-        const isPoInward = !!itemData.purchaseOrderId;
+        const isPoInward = !!resolvedItemData.purchaseOrderId;
         const billedPoPrice = isPoInward
-          ? await resolveBilledPoUnitPrice(tx, itemData.purchaseOrderId, itemData.quantity)
+          ? await resolveBilledPoUnitPrice(tx, resolvedItemData.purchaseOrderId, resolvedItemData.quantity)
           : null;
         // PO receipt must not lock unit price; billed POs copy the billed unit price.
-        const itemCostPrice = isPoInward ? (billedPoPrice ?? 0) : itemData.costPrice;
-        const txUnitPrice = isPoInward ? billedPoPrice : itemData.costPrice;
+        const itemCostPrice = isPoInward ? (billedPoPrice ?? 0) : resolvedItemData.costPrice;
+        const txUnitPrice = isPoInward ? billedPoPrice : resolvedItemData.costPrice;
         const txTotalValue =
-          txUnitPrice != null ? itemData.quantity * txUnitPrice : null;
+          txUnitPrice != null ? resolvedItemData.quantity * txUnitPrice : null;
 
         const transactionNo = await this.generateTransactionNumber(tx);
 
         const inventoryItem = await tx.inventoryItem.create({
-          data: { ...itemData, costPrice: itemCostPrice },
+          data: { ...resolvedItemData, costPrice: itemCostPrice },
           include: {
             lensProduct: { select: { id: true, lens_name: true, product_code: true } },
             category: { select: { id: true, name: true } },
@@ -718,22 +752,23 @@ export class InventoryService {
             transactionNo,
             type: transactionType,
             inventoryItemId: inventoryItem.id,
-            quantity: itemData.quantity,
-            balanceAfter: itemData.quantity,
+            quantity: resolvedItemData.quantity,
+            balanceAfter: resolvedItemData.quantity,
             unitPrice: txUnitPrice,
             totalValue: txTotalValue,
-            toLocationId: itemData.location_id,
-            toTrayId: itemData.tray_id,
-            purchaseOrderId: itemData.purchaseOrderId,
-            vendorId: itemData.vendorId,
-            batchNo: itemData.batchNo,
+            toLocationId: resolvedItemData.location_id,
+            toTrayId: resolvedItemData.tray_id,
+            purchaseOrderId: resolvedItemData.purchaseOrderId,
+            vendorId: resolvedItemData.vendorId,
+            batchNo: resolvedItemData.batchNo,
+            notes: resolvedItemData.notes || null,
             reason: 'Initial inward entry',
-            createdBy: itemData.createdBy,
-            ...sourceLedgerFields(itemData.quantity),
+            createdBy: resolvedItemData.createdBy,
+            ...sourceLedgerFields(resolvedItemData.quantity),
           }
         });
 
-        await this.updateInventoryStock(inventoryItem, itemData.quantity, 'ADD', tx);
+        await this.updateInventoryStock(inventoryItem, resolvedItemData.quantity, 'ADD', tx);
 
         return {
           inventoryItem,
@@ -741,6 +776,7 @@ export class InventoryService {
         };
       });
     } catch (error) {
+      if (error instanceof APIError) throw error;
       console.error("Error creating inventory item:", error);
       throw new APIError(
         error.message || "Failed to create inventory item",

@@ -23,14 +23,14 @@ import {
 import { STATUS_LABELS } from '@/constants/saleOrderStatus';
 import { isFreeLensFulfillmentAllowed } from '@/pages/SaleOrder/SaleOrder.constants';
 
-import InventoryDashboard from './InventoryDashboard';
+// import InventoryDashboard from './InventoryDashboard';
 import InventoryInwardQueueTab from './InventoryInwardQueueTab';
 import InventoryRequestQueueTab from './InventoryRequestQueueTab';
 import InventoryTransactionsTab from './InventoryTransactionsTab';
 import InventoryStockTab from './InventoryStockTab';
 import InventoryAuditTab from './InventoryAuditTab';
 import StockPickModal from './StockPickModal';
-import { inventoryService } from '@/services/inventory';
+// import { inventoryService } from '@/services/inventory';
 import {
   parseInventoryPath,
   inventoryTabPath,
@@ -39,7 +39,7 @@ import {
 } from './inventoryGodown';
 
 const FEATURE_TAB_LABELS = {
-  dashboard: 'Dashboard',
+  // dashboard: 'Dashboard', // Moved to Dashboard -> Inventory Dashboard (3rd tab)
   inward: 'Inward Queue',
   requestQueue: 'SO Request Query',
   transactions: 'Transactions',
@@ -75,8 +75,8 @@ const InventoryMain = () => {
     [location.pathname]
   );
 
-  const [dashboardStats, setDashboardStats] = useState({});
-  const [dashboardLoading, setDashboardLoading] = useState(false);
+  // const [dashboardStats, setDashboardStats] = useState({});
+  // const [dashboardLoading, setDashboardLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [scanBusy, setScanBusy] = useState(false);
@@ -84,27 +84,27 @@ const InventoryMain = () => {
   const [issueBusy, setIssueBusy] = useState(false);
   const [scanError, setScanError] = useState(null);
 
-  useEffect(() => {
-    if (activeTab !== 'dashboard') return;
-
-    const loadDashboardStats = async () => {
-      try {
-        setDashboardLoading(true);
-        const res = await inventoryService.getInventoryDashboard({ godownType });
-        if (res.success) setDashboardStats(res.data || {});
-      } catch (error) {
-        toast({
-          title: 'Error',
-          description: error.message || 'Failed to load dashboard stats',
-          variant: 'destructive',
-        });
-      } finally {
-        setDashboardLoading(false);
-      }
-    };
-
-    loadDashboardStats();
-  }, [activeTab, refreshKey, toast, godownType]);
+  // useEffect(() => {
+  //   if (activeTab !== 'dashboard') return;
+  //
+  //   const loadDashboardStats = async () => {
+  //     try {
+  //       setDashboardLoading(true);
+  //       const res = await inventoryService.getInventoryDashboard({ godownType });
+  //       if (res.success) setDashboardStats(res.data || {});
+  //     } catch (error) {
+  //       toast({
+  //         title: 'Error',
+  //         description: error.message || 'Failed to load dashboard stats',
+  //         variant: 'destructive',
+  //       });
+  //     } finally {
+  //       setDashboardLoading(false);
+  //     }
+  //   };
+  //
+  //   loadDashboardStats();
+  // }, [activeTab, refreshKey, toast, godownType]);
 
   const bumpRefreshKey = () => setRefreshKey((key) => key + 1);
 
@@ -327,7 +327,7 @@ const InventoryMain = () => {
           </div>
         </div>
 
-        <TabsContent value="dashboard" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* <TabsContent value="dashboard" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
           <InventoryDashboard
             key={`dash-${godownType}`}
             stats={dashboardStats}
@@ -335,7 +335,7 @@ const InventoryMain = () => {
             onRefresh={handleRefresh}
             godownType={godownType}
           />
-        </TabsContent>
+        </TabsContent> */}
 
         <TabsContent value="inward" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
           <InventoryInwardQueueTab key={`inward-${godownType}`} refreshKey={refreshKey} godownType={godownType} />

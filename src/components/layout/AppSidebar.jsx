@@ -75,7 +75,7 @@ const navItems = [
     url: "/dashboard",
     icon: LayoutDashboard,
     key: "dashboard",
-    alsoActive: ["/accounts/finance-dashboard"],
+    alsoActive: ["/accounts/finance-dashboard", "/inventory-dashboard"],
   },
   {
     title: "Sale Orders",
@@ -91,7 +91,7 @@ const navItems = [
   },
   {
     title: "Inventory",
-    url: "/inventory/stock/dashboard",
+    url: "/inventory/stock/request-queue",
     icon: Package,
     key: "inventory",
     activePrefix: "/inventory",
