@@ -29,8 +29,8 @@ export default function FyTrendChart({ fyTrend = [], financialYear, loading, asO
 
   return (
     <Card ref={ref} className="shadow-none h-full min-w-0 overflow-hidden rounded-2xl border-slate-200/80 bg-white">
-      <CardHeader className="w-full items-center justify-between gap-2 pb-1 pt-3 px-4">
-        <CardTitle className="text-sm font-bold text-slate-900 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+      <CardHeader className="w-full flex-row flex-wrap items-center justify-between gap-2 pb-1 pt-3 px-3 sm:px-4">
+        <CardTitle className="text-sm font-bold text-slate-900 flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           <span>
             Sales, gross profit, and net profit
             {financialYear?.label && (

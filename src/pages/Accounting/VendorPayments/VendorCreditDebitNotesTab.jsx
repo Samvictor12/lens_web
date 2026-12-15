@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/table";
 import { Refresh } from "@/components/ui/Refresh";
 import { useToast } from "@/hooks/use-toast";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { useCompany } from "@/contexts/CompanyContext";
 import { getVendorCreditDebitNotes, cancelVendorCreditDebitNote } from "@/services/vendorCreditDebitNote";
 import { printCreditDebitNote } from "@/utils/creditDebitNotePrint";
@@ -33,6 +35,7 @@ export default function VendorCreditDebitNotesTab({
   onCreateOpenChange,
 }) {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const { company } = useCompany();
   const isCredit = type === "credit";
   const label = isCredit ? "Credit Note" : "Debit Note";
@@ -79,7 +82,7 @@ export default function VendorCreditDebitNotesTab({
   };
 
   return (
-    <div className="flex flex-col gap-2 min-h-0 flex-1">
+    <div className={cn("flex flex-col gap-2", !isMobile && "min-h-0 flex-1")}>
       <div className="flex items-center justify-between flex-wrap gap-2">
         <p className="text-xs text-muted-foreground">
           {isCredit
@@ -97,13 +100,13 @@ export default function VendorCreditDebitNotesTab({
         </div>
       </div>
 
-      <Card className="p-2 flex-1 min-h-0 overflow-y-auto">
+      <Card className={cn("p-2", !isMobile && "flex-1 min-h-0 overflow-y-auto")}>
         {loading ? (
           <p className="text-xs text-muted-foreground py-4 text-center">Loading...</p>
         ) : notes.length === 0 ? (
           <p className="text-xs text-muted-foreground py-8 text-center">No {label.toLowerCase()}s recorded</p>
         ) : (
-          <RawTable>
+          <RawTable className="min-w-[42rem]">
             <TableHeader>
               <TableRow>
                 <TableHead>Note No.</TableHead>

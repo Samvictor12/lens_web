@@ -14,6 +14,9 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { Refresh } from "@/components/ui/Refresh";
+import { MobileFilterBar, buildFilterSummaryText } from "@/components/ui/mobile-filter-bar";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { getBankStatement, markReconciled } from "@/services/bankReconciliation";
 import { getLedgers } from "@/services/ledger";
 import { STATUS_OPTIONS } from "./BankReconciliation.constants";
@@ -23,6 +26,7 @@ const fmt = (v) =>
 
 export default function BankReconciliationMain() {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
 
   // Filter state
   const [ledgers, setLedgers] = useState([]);
@@ -144,8 +148,21 @@ export default function BankReconciliationMain() {
     { label: "Selected", value: selected.size },
   ];
 
+  const selectedLedgerName = ledgers.find((l) => String(l.id) === String(selectedLedgerId))?.ledgerName;
+  const activeFilterCount = (selectedLedgerId ? 1 : 0) + (statusFilter !== "all" ? 1 : 0);
+  const filterSummary = buildFilterSummaryText([
+    selectedLedgerName || "No account selected",
+    `${fromDate} – ${toDate}`,
+    statusFilter !== "all" ? STATUS_OPTIONS.find((o) => o.value === statusFilter)?.label : "",
+  ]);
+
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden p-1 sm:p-1 md:p-3 gap-2 sm:gap-2">
+    <div
+      className={cn(
+        "flex flex-col gap-2 p-2 sm:p-2 md:p-3",
+        isMobile ? "min-h-0 pb-6" : "h-full min-h-0 overflow-hidden"
+      )}
+    >
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
@@ -158,10 +175,16 @@ export default function BankReconciliationMain() {
         </div>
       </div>
 
-      {/* Filter bar */}
-      <Card className="p-2 sm:p-2 flex-shrink-0">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex-1 min-w-40 space-y-1">
+      {/* Filter bar — collapsible on mobile */}
+      <MobileFilterBar
+        title="Filters"
+        summary={filterSummary}
+        activeCount={activeFilterCount}
+        defaultOpen={!selectedLedgerId}
+        actions={<Refresh onClick={handleRefresh} />}
+      >
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2 sm:gap-3">
+          <div className="col-span-2 sm:flex-1 sm:min-w-40 space-y-1">
             <Label className="text-xs">Bank / Cash Account</Label>
             <Select value={selectedLedgerId} onValueChange={setSelectedLedgerId}>
               <SelectTrigger className="h-8 text-sm">
@@ -180,7 +203,7 @@ export default function BankReconciliationMain() {
             <Label className="text-xs">From</Label>
             <Input
               type="date"
-              className="h-8 text-sm w-36"
+              className="h-8 text-sm w-full sm:w-36"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
             />
@@ -189,15 +212,15 @@ export default function BankReconciliationMain() {
             <Label className="text-xs">To</Label>
             <Input
               type="date"
-              className="h-8 text-sm w-36"
+              className="h-8 text-sm w-full sm:w-36"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
             />
           </div>
-          <div className="space-y-1">
+          <div className="col-span-2 sm:col-span-1 space-y-1">
             <Label className="text-xs">Status</Label>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-8 w-36 text-sm">
+              <SelectTrigger className="h-8 w-full sm:w-36 text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -209,9 +232,11 @@ export default function BankReconciliationMain() {
               </SelectContent>
             </Select>
           </div>
-          <Refresh onClick={handleRefresh} />
+          <span className="hidden md:inline-flex">
+            <Refresh onClick={handleRefresh} />
+          </span>
         </div>
-      </Card>
+      </MobileFilterBar>
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-shrink-0">
@@ -219,7 +244,7 @@ export default function BankReconciliationMain() {
           <Card key={c.label}>
             <CardContent className="p-3">
               <p className="text-xs text-muted-foreground">{c.label}</p>
-              <p className="text-lg font-bold mt-0.5">{c.value}</p>
+              <p className="text-base sm:text-lg font-bold mt-0.5 truncate">{c.value}</p>
             </CardContent>
           </Card>
         ))}
@@ -264,7 +289,7 @@ export default function BankReconciliationMain() {
       )}
 
       {/* Transaction rows */}
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div className={cn(!isMobile && "flex-1 min-h-0 overflow-auto")}>
         {!selectedLedgerId ? (
           <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
             Select a bank account to view transactions
@@ -278,56 +303,58 @@ export default function BankReconciliationMain() {
             No transactions found for the selected filters
           </div>
         ) : (
-          <div className="border rounded-md divide-y text-xs">
-            {/* Header */}
-            <div className="grid grid-cols-[auto_1fr_auto_auto_auto] gap-3 px-3 py-2 bg-muted/40 font-medium text-muted-foreground text-xs items-center">
-              <span className="w-4" />
-              <span>Description</span>
-              <span className="text-right w-28">Debit</span>
-              <span className="text-right w-28">Credit</span>
-              <span className="w-6 text-center">
-                <RefreshCw className="h-3 w-3 mx-auto" />
-              </span>
-            </div>
-            {transactions.map((t) => {
-              const debitAmt = t.entryType === "DEBIT" ? parseFloat(t.amount || 0) : 0;
-              const creditAmt = t.entryType === "CREDIT" ? parseFloat(t.amount || 0) : 0;
-              return (
-              <div
-                key={t.transactionId}
-                className={`grid grid-cols-[auto_1fr_auto_auto_auto] gap-3 px-3 py-2.5 items-center transition-colors ${
-                  selected.has(t.transactionId) ? "bg-primary/5" : "hover:bg-muted/20"
-                } ${t.isReconciled ? "opacity-60" : ""}`}
-              >
-                <Checkbox
-                  checked={selected.has(t.transactionId)}
-                  onCheckedChange={() => toggleRow(t.transactionId)}
-                  disabled={t.isReconciled}
-                  className="mt-0.5"
-                />
-                <div>
-                  <p className="font-medium">{t.description || "—"}</p>
-                  <p className="text-muted-foreground">
-                    {new Date(t.transactionDate).toLocaleDateString("en-IN")}
-                    {t.transactionNumber ? ` · ${t.transactionNumber}` : ""}
-                  </p>
-                </div>
-                <span className="text-right w-28 font-mono">
-                  {debitAmt > 0 ? fmt(debitAmt) : "—"}
-                </span>
-                <span className="text-right w-28 font-mono text-green-700">
-                  {creditAmt > 0 ? fmt(creditAmt) : "—"}
-                </span>
+          <div className="border rounded-md overflow-x-auto [-webkit-overflow-scrolling:touch]">
+            <div className="divide-y text-xs min-w-[34rem]">
+              {/* Header */}
+              <div className="grid grid-cols-[auto_1fr_auto_auto_auto] gap-3 px-3 py-2 bg-muted/40 font-medium text-muted-foreground text-xs items-center">
+                <span className="w-4" />
+                <span>Description</span>
+                <span className="text-right w-24 sm:w-28">Debit</span>
+                <span className="text-right w-24 sm:w-28">Credit</span>
                 <span className="w-6 text-center">
-                  {t.isReconciled ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-green-600 mx-auto" />
-                  ) : (
-                    <Circle className="h-3.5 w-3.5 text-muted-foreground mx-auto" />
-                  )}
+                  <RefreshCw className="h-3 w-3 mx-auto" />
                 </span>
               </div>
-            );
-            })}
+              {transactions.map((t) => {
+                const debitAmt = t.entryType === "DEBIT" ? parseFloat(t.amount || 0) : 0;
+                const creditAmt = t.entryType === "CREDIT" ? parseFloat(t.amount || 0) : 0;
+                return (
+                <div
+                  key={t.transactionId}
+                  className={`grid grid-cols-[auto_1fr_auto_auto_auto] gap-3 px-3 py-2.5 items-center transition-colors ${
+                    selected.has(t.transactionId) ? "bg-primary/5" : "hover:bg-muted/20"
+                  } ${t.isReconciled ? "opacity-60" : ""}`}
+                >
+                  <Checkbox
+                    checked={selected.has(t.transactionId)}
+                    onCheckedChange={() => toggleRow(t.transactionId)}
+                    disabled={t.isReconciled}
+                    className="mt-0.5"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-medium truncate">{t.description || "—"}</p>
+                    <p className="text-muted-foreground">
+                      {new Date(t.transactionDate).toLocaleDateString("en-IN")}
+                      {t.transactionNumber ? ` · ${t.transactionNumber}` : ""}
+                    </p>
+                  </div>
+                  <span className="text-right w-24 sm:w-28 font-mono whitespace-nowrap">
+                    {debitAmt > 0 ? fmt(debitAmt) : "—"}
+                  </span>
+                  <span className="text-right w-24 sm:w-28 font-mono text-green-700 whitespace-nowrap">
+                    {creditAmt > 0 ? fmt(creditAmt) : "—"}
+                  </span>
+                  <span className="w-6 text-center">
+                    {t.isReconciled ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-green-600 mx-auto" />
+                    ) : (
+                      <Circle className="h-3.5 w-3.5 text-muted-foreground mx-auto" />
+                    )}
+                  </span>
+                </div>
+              );
+              })}
+            </div>
           </div>
         )}
       </div>

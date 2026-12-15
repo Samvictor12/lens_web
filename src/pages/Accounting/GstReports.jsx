@@ -25,16 +25,16 @@ export default function GstReports() {
       </div>
 
       <Tabs defaultValue="monthly-sales">
-        <TabsList className="flex-wrap h-auto gap-1">
+        <TabsList scrollable className="h-auto gap-1">
           <TabsTrigger value="monthly-sales" className="gap-1.5 text-xs">
-            <TrendingUp className="h-3.5 w-3.5" /> Monthly Sales Report
+            <TrendingUp className="h-3.5 w-3.5 shrink-0" /> Monthly Sales Report
           </TabsTrigger>
           <TabsTrigger value="gst-collection" className="gap-1.5 text-xs">
-            <Wallet className="h-3.5 w-3.5" /> GST Collection Report
+            <Wallet className="h-3.5 w-3.5 shrink-0" /> GST Collection Report
           </TabsTrigger>
         </TabsList>
         <Card className="mt-3">
-          <CardContent className="p-4">
+          <CardContent className="p-2.5 sm:p-4">
             <TabsContent value="monthly-sales" className="mt-0">
               <MonthlySalesReport />
             </TabsContent>

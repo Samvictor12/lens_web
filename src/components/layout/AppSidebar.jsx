@@ -118,7 +118,7 @@ const navItems = [
     icon: Wrench,
     key: "fitting",
   },
-  
+
   {
     title: "Post-QC",
     url: "/quality/operator",
@@ -137,7 +137,7 @@ const navItems = [
     url: "/dispatch/window",
     icon: Package,
     key: "dispatch_window",
-  },  
+  },
   {
     title: "Accounting",
     icon: BookOpen,
@@ -325,7 +325,7 @@ const masterItems = [
 ];
 
 export const AppSidebar = () => {
-  const { state, toggleSidebar, isMobile } = useSidebar();
+  const { state, toggleSidebar, isMobile, setOpenMobile } = useSidebar();
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -336,15 +336,20 @@ export const AppSidebar = () => {
   const [settingsTab, setSettingsTab] = React.useState("profile");
 
   const isCollapsed = state === "collapsed" && !isMobile;
+  const closeMobileDrawer = () => {
+    if (isMobile) setOpenMobile(false);
+  };
   const appInitial =
     (company?.companyName || "Lens").trim().charAt(0).toUpperCase() || "L";
 
   const handleLogout = () => {
+    closeMobileDrawer();
     logout();
     navigate("/login");
   };
 
   const openSettings = (tab = "profile") => {
+    closeMobileDrawer();
     setSettingsTab(tab);
     setSettingsOpen(true);
   };
@@ -370,7 +375,7 @@ export const AppSidebar = () => {
           }
           return null;
         }
-        
+
         // Leaf item validation
         if (item.key && !has(item.key, "Screen")) {
           return null;
@@ -411,28 +416,25 @@ export const AppSidebar = () => {
               <button
                 type="button"
                 onClick={toggleSidebar}
-                className={`flex w-full items-center justify-center rounded-md outline-none transition-all hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring ${
-                  isCollapsed ? "h-10 p-0" : "min-h-[4.5rem] px-3 py-3"
-                }`}
+                className={`flex w-full items-center justify-center rounded-md outline-none transition-all hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring ${isCollapsed ? "h-10 p-0" : "min-h-[4.5rem] px-3 py-3"
+                  }`}
                 aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               >
                 {company?.logo ? (
                   <img
                     src={company.logo}
                     alt="Logo"
-                    className={`object-contain transition-all ${
-                      isCollapsed
-                        ? "h-4 w-4"
-                        : "h-14 w-full max-w-full"
-                    }`}
+                    className={`object-contain transition-all ${isCollapsed
+                      ? "h-4 w-4"
+                      : "h-14 w-full max-w-full"
+                      }`}
                   />
                 ) : (
                   <div
-                    className={`flex items-center justify-center rounded bg-primary font-semibold text-primary-foreground transition-all ${
-                      isCollapsed
-                        ? "h-4 w-4 text-[10px]"
-                        : "h-14 w-full text-2xl"
-                    }`}
+                    className={`flex items-center justify-center rounded bg-primary font-semibold text-primary-foreground transition-all ${isCollapsed
+                      ? "h-4 w-4 text-[10px]"
+                      : "h-14 w-full text-2xl"
+                      }`}
                   >
                     {appInitial}
                   </div>
@@ -450,7 +452,7 @@ export const AppSidebar = () => {
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupLabel
-              className={state === "collapsed" ? "hidden" : ""}
+              className={isCollapsed ? "hidden" : ""}
             >
               Main Menu
             </SidebarGroupLabel>
@@ -478,23 +480,22 @@ export const AppSidebar = () => {
                                   }
                                 >
                                   <item.icon className="h-4 w-4" />
-                                  {state !== "collapsed" && (
+                                  {!isCollapsed && (
                                     <>
                                       <span>{item.title}</span>
                                       <ChevronRight
-                                        className={`ml-auto h-4 w-4 transition-transform ${
-                                          openSubmenus[item.title] ||
+                                        className={`ml-auto h-4 w-4 transition-transform ${openSubmenus[item.title] ||
                                           isSubmenuActive(item.subItems)
-                                            ? "rotate-90"
-                                            : ""
-                                        }`}
+                                          ? "rotate-90"
+                                          : ""
+                                          }`}
                                       />
                                     </>
                                   )}
                                 </SidebarMenuButton>
                               </Collapsible.Trigger>
                             </TooltipTrigger>
-                            {state === "collapsed" && (
+                            {isCollapsed && (
                               <TooltipContent side="right" className="ml-2">
                                 {item.title}
                               </TooltipContent>
@@ -503,13 +504,14 @@ export const AppSidebar = () => {
                         </SidebarMenuItem>
 
                         <Collapsible.Content>
-                          {state !== "collapsed" && (
+                          {!isCollapsed && (
                             <SidebarMenu className="ml-4 border-l pl-2">
                               {item.subItems.map((subItem) => (
                                 <SidebarMenuItem key={subItem.title}>
                                   <SidebarMenuButton asChild>
                                     <NavLink
                                       to={subItem.url}
+                                      onClick={closeMobileDrawer}
                                       className={({ isActive }) =>
                                         isActive
                                           ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
@@ -542,6 +544,7 @@ export const AppSidebar = () => {
                             <SidebarMenuButton asChild>
                               <NavLink
                                 to={item.url}
+                                onClick={closeMobileDrawer}
                                 className={() =>
                                   isNavItemActive(item)
                                     ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
@@ -549,11 +552,11 @@ export const AppSidebar = () => {
                                 }
                               >
                                 <item.icon className="h-4 w-4" />
-                                {state !== "collapsed" && <span>{item.title}</span>}
+                                {!isCollapsed && <span>{item.title}</span>}
                               </NavLink>
                             </SidebarMenuButton>
                           </TooltipTrigger>
-                          {state === "collapsed" && (
+                          {isCollapsed && (
                             <TooltipContent side="right" className="ml-2">
                               {item.title}
                             </TooltipContent>
@@ -571,11 +574,11 @@ export const AppSidebar = () => {
             <SidebarGroup>
               <SidebarGroupLabel
                 className={
-                  state === "collapsed"
+                  isCollapsed
                     ? "hidden"
                     : isMasterActive
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
-                    : ""
+                      ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+                      : ""
                 }
               >
                 Masters
@@ -604,23 +607,22 @@ export const AppSidebar = () => {
                                     }
                                   >
                                     <item.icon className="h-4 w-4" />
-                                    {state !== "collapsed" && (
+                                    {!isCollapsed && (
                                       <>
                                         <span>{item.title}</span>
                                         <ChevronRight
-                                          className={`ml-auto h-4 w-4 transition-transform ${
-                                            openSubmenus[item.title] ||
+                                          className={`ml-auto h-4 w-4 transition-transform ${openSubmenus[item.title] ||
                                             isSubmenuActive(item.subItems)
-                                              ? "rotate-90"
-                                              : ""
-                                          }`}
+                                            ? "rotate-90"
+                                            : ""
+                                            }`}
                                         />
                                       </>
                                     )}
                                   </SidebarMenuButton>
                                 </Collapsible.Trigger>
                               </TooltipTrigger>
-                              {state === "collapsed" && (
+                              {isCollapsed && (
                                 <TooltipContent side="right" className="ml-2">
                                   {item.title}
                                 </TooltipContent>
@@ -629,13 +631,14 @@ export const AppSidebar = () => {
                           </SidebarMenuItem>
 
                           <Collapsible.Content>
-                            {state !== "collapsed" && (
+                            {!isCollapsed && (
                               <SidebarMenu className="ml-4 border-l pl-2">
                                 {item.subItems.map((subItem) => (
                                   <SidebarMenuItem key={subItem.title}>
                                     <SidebarMenuButton asChild>
                                       <NavLink
                                         to={subItem.url}
+                                        onClick={closeMobileDrawer}
                                         className={({ isActive }) =>
                                           isActive
                                             ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
@@ -668,6 +671,7 @@ export const AppSidebar = () => {
                               <SidebarMenuButton asChild>
                                 <NavLink
                                   to={item.url}
+                                  onClick={closeMobileDrawer}
                                   className={() =>
                                     isNavItemActive(item)
                                       ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
@@ -675,13 +679,13 @@ export const AppSidebar = () => {
                                   }
                                 >
                                   <item.icon className="h-4 w-4" />
-                                  {state !== "collapsed" && (
+                                  {!isCollapsed && (
                                     <span>{item.title}</span>
                                   )}
                                 </NavLink>
                               </SidebarMenuButton>
                             </TooltipTrigger>
-                            {state === "collapsed" && (
+                            {isCollapsed && (
                               <TooltipContent side="right" className="ml-2">
                                 {item.title}
                               </TooltipContent>
@@ -703,11 +707,10 @@ export const AppSidebar = () => {
               <Button
                 type="button"
                 variant="ghost"
-                className={`w-full hover:bg-sidebar-accent/50 ${
-                  isCollapsed
-                    ? "h-10 justify-center px-0"
-                    : "h-auto justify-start gap-2 px-2 py-2"
-                }`}
+                className={`w-full hover:bg-sidebar-accent/50 ${isCollapsed
+                  ? "h-10 justify-center px-0"
+                  : "h-auto justify-start gap-2 px-2 py-2"
+                  }`}
               >
                 <div className="h-8 w-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-semibold shrink-0 text-sm">
                   {user?.name?.charAt(0)?.toUpperCase() || "U"}

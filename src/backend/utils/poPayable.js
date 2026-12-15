@@ -40,10 +40,17 @@ export function requiredReceiveQty(po) {
   return parseFloat(po.quantity) || 1;
 }
 
-/** Revert PO status after removal from a vendor bill (based on received qty). */
+/** Revert PO status after removal from a vendor bill (based on received & inwarded qty). */
 export function poStatusAfterBillRemoval(po) {
   const received = parseFloat(po.receivedQty) || 0;
   if (received <= 0) return 'DRAFT';
+  if (Array.isArray(po.receipts) && po.receipts.length > 0) {
+    const totalInwarded = po.receipts.reduce((s, r) => s + (parseFloat(r.inwardedQty) || 0), 0);
+    const totalReceiptQty = po.receipts.reduce((s, r) => s + (parseFloat(r.totalReceivedQty) || 0), 0);
+    if (totalReceiptQty > 0 && totalInwarded + 0.001 >= totalReceiptQty) {
+      return 'CLOSED';
+    }
+  }
   const required = requiredReceiveQty(po);
   if (received >= required - 0.001) return 'RECEIVED';
   return 'PO_PARTIAL_RECEIVED';
@@ -52,11 +59,52 @@ export function poStatusAfterBillRemoval(po) {
 /** POs eligible for vendor payment (received, not yet fully paid to vendor). */
 export const PO_PAYMENT_ELIGIBLE_STATUSES = ['PO_PARTIAL_RECEIVED', 'RECEIVED', 'INVOICE_RECEIVED'];
 
-/** POs eligible for new Vendor Invoice registration (excludes INVOICE_RECEIVED / PAID). */
-export const PO_VENDOR_INVOICE_ELIGIBLE_STATUSES = ['PO_PARTIAL_RECEIVED', 'RECEIVED'];
+/** POs eligible for new Vendor Invoice registration (excludes INVOICE_RECEIVED / PAID / CANCELLED). */
+export const PO_VENDOR_INVOICE_ELIGIBLE_STATUSES = ['PO_PARTIAL_RECEIVED', 'RECEIVED', 'CLOSED'];
 
-/** List filter: POs not yet vendor-billed (Pending + Partial + Full Received). */
-export const PO_UNBILLED_LIST_STATUSES = ['DRAFT', 'PO_PARTIAL_RECEIVED', 'RECEIVED'];
+/** List filter: POs not yet vendor-billed (Pending + Partial + Full Received + Inwarded Closed). */
+export const PO_UNBILLED_LIST_STATUSES = ['DRAFT', 'PO_PARTIAL_RECEIVED', 'RECEIVED', 'CLOSED'];
+
+/** PO statuses where receipt editing is permanently blocked (billing registered, paid, or cancelled). */
+export const RECEIPT_EDIT_BLOCKED_STATUSES = ['INVOICE_RECEIVED', 'PAID', 'CANCELLED'];
+
+/** True when PO already has at least one non-cancelled VendorInvoice linked. */
+export async function hasActiveVendorInvoice(client, poId) {
+  if (!poId) return false;
+  const link = await client.vendorInvoiceItem.findFirst({
+    where: {
+      purchaseOrderId: poId,
+      vendorInvoice: { deleteStatus: false, status: { not: 'CANCELLED' } },
+    },
+    select: { id: true },
+  });
+  return Boolean(link);
+}
+
+/** Aggregate PO header pricing across active receipts. */
+export function summarizeReceiptsPricing(receipts = []) {
+  const totalReceivedQty = receipts.reduce(
+    (sum, r) => sum + (parseFloat(r.totalReceivedQty) || 0),
+    0
+  );
+  const subtotal = round2(
+    receipts.reduce((sum, r) => sum + (parseFloat(r.subtotal) || 0), 0)
+  );
+  const taxAmount = round2(
+    receipts.reduce((sum, r) => sum + (parseFloat(r.taxAmount) || 0), 0)
+  );
+  const totalValue = round2(
+    receipts.reduce((sum, r) => sum + (parseFloat(r.totalValue) || 0), 0)
+  );
+  const unitPrice = totalReceivedQty > 0 ? subtotal / totalReceivedQty : 0;
+  return {
+    totalReceivedQty,
+    subtotal,
+    taxAmount,
+    totalValue,
+    unitPrice,
+  };
+}
 
 /** True when PO already has a legacy/Excel supplier invoice mark. */
 export function hasSupplierInvoiceNo(po) {

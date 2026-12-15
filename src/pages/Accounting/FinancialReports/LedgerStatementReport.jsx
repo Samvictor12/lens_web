@@ -96,8 +96,8 @@ export default function LedgerStatementReport({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2 items-end">
-        <div className="space-y-1 w-64">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 items-end">
+        <div className="col-span-2 space-y-1 w-full sm:w-64">
           <Label className="text-xs">Ledger</Label>
           <FormSelect
             options={ledgers}
@@ -114,7 +114,7 @@ export default function LedgerStatementReport({
               <Label className="text-xs">From</Label>
               <Input
                 type="date"
-                className="h-8 w-36 text-sm"
+                className="h-8 w-full sm:w-36 text-sm"
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
               />
@@ -123,7 +123,7 @@ export default function LedgerStatementReport({
               <Label className="text-xs">To</Label>
               <Input
                 type="date"
-                className="h-8 w-36 text-sm"
+                className="h-8 w-full sm:w-36 text-sm"
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
               />
@@ -177,7 +177,7 @@ export default function LedgerStatementReport({
             </span>
           </div>
           <div className="overflow-x-auto rounded-md border">
-            <table className={`w-full ${compact ? "text-xs" : "text-sm"}`}>
+            <table className={`w-full min-w-[38rem] ${compact ? "text-xs" : "text-sm"}`}>
               <thead>
                 <tr className="bg-muted text-xs">
                   <th className="p-2 text-left">Date</th>

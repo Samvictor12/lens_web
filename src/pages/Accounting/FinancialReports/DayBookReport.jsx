@@ -93,19 +93,19 @@ export default function DayBookReport({ defaultDate, compact = false }) {
           {data.transactions.map((t, i) => (
             <Card key={i} className="overflow-hidden shadow-none">
               <div
-                className="flex items-center justify-between p-3 cursor-pointer hover:bg-muted/50"
+                className="flex flex-wrap items-center justify-between gap-2 p-3 cursor-pointer hover:bg-muted/50"
                 onClick={() => setExpanded(expanded === i ? null : i)}
               >
-                <div className={`flex items-center gap-3 ${compact ? "text-xs" : "text-sm"}`}>
+                <div className={`flex flex-wrap items-center gap-2 sm:gap-3 min-w-0 ${compact ? "text-xs" : "text-sm"}`}>
                   <span className="font-mono font-medium">{t.transactionNumber}</span>
                   <Badge variant="outline" className="text-xs">{t.transactionType}</Badge>
-                  <span className="text-muted-foreground">{t.description}</span>
+                  <span className="text-muted-foreground break-words">{t.description}</span>
                 </div>
-                <span className="font-semibold text-sm">{fmt(t.totalAmount)}</span>
+                <span className="font-semibold text-sm shrink-0">{fmt(t.totalAmount)}</span>
               </div>
               {expanded === i && (
-                <div className="border-t">
-                  <table className="w-full text-xs">
+                <div className="border-t overflow-x-auto">
+                  <table className="w-full min-w-[22rem] text-xs">
                     <thead>
                       <tr className="bg-muted/50">
                         <th className="p-2 text-left">Ledger</th>

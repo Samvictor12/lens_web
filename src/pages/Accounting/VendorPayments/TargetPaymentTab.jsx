@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Table } from "@/components/ui/table";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { getVendorPayments, getOutstandingVendorInvoices } from "@/services/vendorPayment";
 
 function fmt(n) {
@@ -11,6 +13,7 @@ function fmt(n) {
  * Target Payment tab — per-vendor target, paid in period, and balance to pay (like Collection tab).
  */
 export default function TargetPaymentTab({ filters, collectibleParams, refreshKey = 0 }) {
+  const isMobile = useIsMobile();
   const [payments, setPayments] = useState([]);
   const [collectGroups, setCollectGroups] = useState([]);
   const [loadingPayments, setLoadingPayments] = useState(false);
@@ -196,11 +199,13 @@ export default function TargetPaymentTab({ filters, collectibleParams, refreshKe
   }
 
   return (
-    <div className="min-h-0 flex-1 pb-4">
+    <div className={cn("pb-4", !isMobile && "min-h-0 flex-1")}>
       <Table
         data={rows}
         columns={columns}
         loading={loading}
+        pagination={false}
+        fillHeight={!isMobile}
         emptyMessage="No target payment rows for the selected period."
       />
     </div>

@@ -7,6 +7,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  RESPONSIVE_PANE_DIALOG_CLASS,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -80,7 +81,7 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
     queryFn: () => getDeliveredOrdersForCustomer(customerId, orderDateParams),
     enabled: !!customerId,
   });
-  const deliveredOrders = ordersRes?.data || [];
+  const deliveredOrders = useMemo(() => ordersRes?.data || [], [ordersRes?.data]);
 
   useEffect(() => {
     if (!open || !customerId || !billDate) return;
@@ -96,7 +97,10 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
 
   useEffect(() => {
     const ids = new Set(deliveredOrders.map((o) => o.id));
-    setSelectedOrderIds((prev) => prev.filter((id) => ids.has(id)));
+    setSelectedOrderIds((prev) => {
+      const next = prev.filter((id) => ids.has(id));
+      return next.length === prev.length ? prev : next;
+    });
   }, [deliveredOrders]);
 
   const mutation = useMutation({
@@ -165,14 +169,14 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
         if (!next) handleClose();
       }}
     >
-      <DialogContent className="!flex !flex-col !w-[75vw] !max-w-[75vw] !h-[88vh] !max-h-[88vh] overflow-hidden gap-0 p-0">
-        <DialogHeader className="shrink-0 px-6 pt-6 pb-3 pr-12">
+      <DialogContent className={RESPONSIVE_PANE_DIALOG_CLASS}>
+        <DialogHeader className="shrink-0 px-4 sm:px-6 pt-4 sm:pt-6 pb-3 pr-12">
           <DialogTitle>Create Invoice / Bill</DialogTitle>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,17.5rem)_minmax(0,1fr)] grid-rows-1 gap-0 overflow-hidden border-t">
+        <div className="min-h-0 flex-1 flex flex-col overflow-y-auto lg:grid lg:grid-cols-[minmax(0,17.5rem)_minmax(0,1fr)] lg:overflow-hidden gap-0 border-t">
           {/* Left — invoice details */}
-          <div className="min-h-0 h-full overflow-y-auto space-y-4 px-4 py-4 border-b lg:border-b-0 lg:border-r">
+          <div className="shrink-0 lg:min-h-0 lg:h-full lg:overflow-y-auto space-y-4 px-4 py-4 border-b lg:border-b-0 lg:border-r">
             <FormSelect
               label="Customer"
               name="customerId"
@@ -241,7 +245,7 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
           </div>
 
           {/* Right — sale order selection */}
-          <div className="min-h-0 h-full flex flex-col overflow-hidden px-6 py-4">
+          <div className="shrink-0 lg:min-h-0 lg:h-full flex flex-col lg:overflow-hidden px-4 sm:px-6 py-4">
             <div className="shrink-0 space-y-2 mb-3">
               <Label>
                 Sale Orders <span className="text-red-500">*</span>
@@ -250,8 +254,8 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
                 Delivered orders not yet invoiced. Filter by created date, then select orders to
                 include on this bill.
               </p>
-              <div className="flex flex-wrap items-end gap-2">
-                <span className="text-[10px] font-medium text-muted-foreground shrink-0 pb-2">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2">
+                <span className="col-span-2 sm:col-span-1 text-[10px] font-medium text-muted-foreground shrink-0 sm:pb-2">
                   Created Date
                 </span>
                 <Input
@@ -261,7 +265,7 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
                     setStartDate(e.target.value);
                     setSelectedOrderIds([]);
                   }}
-                  className="!h-8 min-w-[110px] max-w-[140px] text-xs px-1.5"
+                  className="!h-8 w-full sm:w-[140px] text-xs px-1.5"
                   title="Created from"
                   disabled={!customerId}
                 />
@@ -272,14 +276,14 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
                     setEndDate(e.target.value);
                     setSelectedOrderIds([]);
                   }}
-                  className="!h-8 min-w-[110px] max-w-[140px] text-xs px-1.5"
+                  className="!h-8 w-full sm:w-[140px] text-xs px-1.5"
                   title="Created to"
                   disabled={!customerId}
                 />
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto space-y-3 pr-1">
+            <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto space-y-3 pr-1">
               {!customerId ? (
                 <p className="text-xs text-muted-foreground py-2">Select a customer to load sale orders.</p>
               ) : ordersLoading ? (
@@ -353,8 +357,8 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
           </div>
         </div>
 
-        <DialogFooter className="shrink-0 px-6 py-4 border-t bg-background !flex-row !items-center !justify-between gap-3 flex-wrap">
-          <div className="text-xs sm:text-sm space-y-0.5 min-w-[10rem]">
+        <DialogFooter className="shrink-0 px-4 sm:px-6 py-3 sm:py-4 border-t bg-background !flex-col sm:!flex-row sm:!items-center sm:!justify-between gap-3">
+          <div className="text-xs sm:text-sm space-y-0.5 w-full sm:w-auto min-w-[10rem]">
             <div className="flex justify-between gap-6 text-muted-foreground">
               <span>Taxable</span>
               <span className="font-mono text-foreground">{fmt(taxBreakdown.taxableAmount)}</span>
@@ -372,7 +376,7 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
               <span className="font-mono">{fmt(taxBreakdown.totalAmount)}</span>
             </div>
           </div>
-          <div className="flex gap-2 ml-auto">
+          <div className="flex gap-2 w-full sm:w-auto justify-end sm:ml-auto">
             <Button variant="outline" onClick={handleClose} disabled={mutation.isPending}>
               Cancel
             </Button>

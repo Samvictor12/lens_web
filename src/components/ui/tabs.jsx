@@ -1,4 +1,5 @@
 import * as React from "react"
+import { cn } from "@/lib/utils"
 
 const TabsContext = React.createContext()
 
@@ -20,18 +21,22 @@ const Tabs = ({ value, defaultValue, onValueChange, children, className, ...prop
 
   return (
     <TabsContext.Provider value={{ activeTab, onTabChange: handleTabChange }}>
-      <div className={`w-full ${className || ''}`} {...props}>
+      <div className={cn("w-full", className)} {...props}>
         {children}
       </div>
     </TabsContext.Provider>
   )
 }
 
-const TabsList = React.forwardRef(({ className, children, ...props }, ref) => {
+const TabsList = React.forwardRef(({ className, children, scrollable = false, ...props }, ref) => {
   return (
     <div
       ref={ref}
-      className={`inline-flex h-10 items-center justify-center rounded-lg bg-gray-100 p-1 text-gray-500 w-full ${className || ''}`}
+      className={cn(
+        "inline-flex min-h-10 items-center justify-center rounded-lg bg-gray-100 p-1 text-gray-500 w-full",
+        scrollable && "flex justify-start overflow-x-auto no-scrollbar gap-1",
+        className
+      )}
       {...props}
     >
       {children}
@@ -50,7 +55,7 @@ const TabsTrigger = React.forwardRef(({ className, children, value, ...props }, 
   const { activeTab, onTabChange } = context
   const isActive = activeTab === value
 
-  const baseClasses = "inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium ring-offset-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 flex-1"
+  const baseClasses = "inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium ring-offset-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 flex-1 shrink-0"
   const activeClasses = isActive 
     ? "bg-white text-gray-900 shadow-sm border border-gray-200"
     : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
@@ -59,7 +64,7 @@ const TabsTrigger = React.forwardRef(({ className, children, value, ...props }, 
     <button
       ref={ref}
       type="button"
-      className={`${baseClasses} ${activeClasses} ${className || ''}`}
+      className={cn(baseClasses, activeClasses, className)}
       onClick={() => onTabChange(value)}
       {...props}
     >
@@ -85,7 +90,10 @@ const TabsContent = React.forwardRef(({ className, children, value, ...props }, 
   return (
     <div
       ref={ref}
-      className={`mt-2 ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${className || ''}`}
+      className={cn(
+        "mt-2 ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2",
+        className
+      )}
       {...props}
     >
       {children}

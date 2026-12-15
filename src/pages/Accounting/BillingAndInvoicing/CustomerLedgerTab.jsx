@@ -6,6 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { FormSelect } from "@/components/ui/form-select";
 import { useToast } from "@/hooks/use-toast";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { getLedgerStatement } from "@/services/financialReport";
 import { getCustomerById } from "@/services/customer";
 import {
@@ -23,6 +25,7 @@ function fmt(n) {
  */
 export default function CustomerLedgerTab({ customers = [], filters }) {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [customerId, setCustomerId] = useState(filters.customerId || "");
   const [from, setFrom] = useState(filters.startDate || "");
   const [to, setTo] = useState(filters.endDate || "");
@@ -97,10 +100,10 @@ export default function CustomerLedgerTab({ customers = [], filters }) {
   };
 
   return (
-    <div className="flex flex-col gap-3 min-h-0 flex-1 overflow-hidden">
+    <div className={cn("flex flex-col gap-3", !isMobile && "min-h-0 flex-1 overflow-hidden")}>
       <Card className="p-2 flex-shrink-0">
-        <div className="flex flex-wrap gap-2 items-end">
-          <div className="space-y-1 w-56">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 items-end">
+          <div className="col-span-2 space-y-1 w-full sm:w-56">
             <Label className="text-xs">Customer</Label>
             <FormSelect
               options={customers}
@@ -115,7 +118,7 @@ export default function CustomerLedgerTab({ customers = [], filters }) {
             <Label className="text-xs">From</Label>
             <Input
               type="date"
-              className="h-8 w-36 text-sm"
+              className="h-8 w-full sm:w-36 text-sm"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
             />
@@ -124,30 +127,32 @@ export default function CustomerLedgerTab({ customers = [], filters }) {
             <Label className="text-xs">To</Label>
             <Input
               type="date"
-              className="h-8 w-36 text-sm"
+              className="h-8 w-full sm:w-36 text-sm"
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
           </div>
-          <Button size="sm" className="h-8" onClick={load} disabled={loading}>
-            {loading ? "Loading…" : "Generate"}
-          </Button>
-          <ReportExportButtons
-            disabled={!data || loading}
-            onExcel={handleExportExcel}
-            onPdf={handleExportPdf}
-          />
+          <div className="col-span-2 flex flex-wrap items-center gap-2">
+            <Button size="sm" className="h-8" onClick={load} disabled={loading}>
+              {loading ? "Loading…" : "Generate"}
+            </Button>
+            <ReportExportButtons
+              disabled={!data || loading}
+              onExcel={handleExportExcel}
+              onPdf={handleExportPdf}
+            />
+          </div>
         </div>
       </Card>
 
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+      <div className={cn("pb-4", !isMobile && "min-h-0 flex-1 overflow-y-auto")}>
         {!data ? (
           <Card className="p-8 text-center text-sm text-muted-foreground">
             Select a customer and generate the ledger statement.
           </Card>
         ) : (
           <div className="space-y-2">
-            <div className="flex gap-4 text-sm px-1">
+            <div className="flex flex-wrap gap-4 text-sm px-1">
               <span>
                 <span className="text-muted-foreground">Opening: </span>
                 <strong>{fmt(data.openingBalance)}</strong>
@@ -158,7 +163,7 @@ export default function CustomerLedgerTab({ customers = [], filters }) {
               </span>
             </div>
             <div className="overflow-x-auto rounded-md border">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[38rem] text-sm">
                 <thead>
                   <tr className="bg-muted text-xs">
                     <th className="p-2 text-left">Date</th>

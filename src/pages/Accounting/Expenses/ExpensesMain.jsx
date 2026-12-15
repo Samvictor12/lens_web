@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { Refresh } from "@/components/ui/Refresh";
 import {
   getExpenses,
@@ -20,6 +22,7 @@ const fmt = (v) =>
 
 export default function ExpensesMain() {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
 
   // List state
   const [expenses, setExpenses] = useState([]);
@@ -136,7 +139,12 @@ export default function ExpensesMain() {
   ];
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden p-1 sm:p-1 md:p-3 gap-2 sm:gap-2">
+    <div
+      className={cn(
+        "flex flex-col gap-2 p-2 sm:p-2 md:p-3",
+        isMobile ? "min-h-0 pb-6" : "h-full min-h-0 overflow-hidden"
+      )}
+    >
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
@@ -145,9 +153,9 @@ export default function ExpensesMain() {
             Track and manage business expenses
           </p>
         </div>
-        <Button size="xs" className="gap-1.5 h-8" onClick={openCreate}>
+        <Button size="xs" className="gap-1.5 h-8 px-2.5" onClick={openCreate}>
           <Plus className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Add Expense</span>
+          <span>Add Expense</span>
         </Button>
       </div>
 
@@ -186,7 +194,7 @@ export default function ExpensesMain() {
       </Card>
 
       {/* Table */}
-      <div className="flex-1 min-h-0">
+      <div className={cn(!isMobile && "flex-1 min-h-0")}>
         <Table
           data={expenses}
           columns={columns}
@@ -202,6 +210,7 @@ export default function ExpensesMain() {
           sorting={sorting}
           setSorting={setSorting}
           pagination={true}
+          fillHeight={!isMobile}
           emptyMessage="No expenses found"
         />
       </div>

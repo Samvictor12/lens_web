@@ -219,19 +219,19 @@ export function DataTable({
         </div>
       </div>
 
-      {/* Pagination — pinned below scroll area */}
+      {/* Pagination — wraps cleanly on mobile */}
       {showPagination && totalCount > 0 && (
-        <div className="flex flex-shrink-0 items-center justify-between px-2 py-3 border-t bg-background">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <div className="flex flex-shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-2 py-2.5 border-t bg-background">
+          <div className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
             <span>
               Showing {startIndex} to {endIndex} of {totalCount} results
             </span>
           </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-5 w-full sm:w-auto">
             {/* Page Size Selector */}
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground whitespace-nowrap">Rows per page:</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs sm:text-sm text-muted-foreground whitespace-nowrap">Rows:</span>
               <Select
                 value={pageSize.toString()}
                 onValueChange={(value) => {
@@ -240,7 +240,7 @@ export function DataTable({
                   }
                 }}
               >
-                <SelectTrigger className="w-[70px] h-8">
+                <SelectTrigger className="w-[66px] h-8 text-xs sm:text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -255,7 +255,7 @@ export function DataTable({
 
             {/* Pagination Controls */}
             <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">
+              <span className="text-xs sm:text-sm text-muted-foreground whitespace-nowrap">
                 Page {currentPage} of {totalPages}
               </span>
               <div className="flex items-center gap-1">

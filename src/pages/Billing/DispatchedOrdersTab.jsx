@@ -30,7 +30,7 @@ import {
 function OrdersTable({ orders, onBillCustomer }) {
   const showBillAction = typeof onBillCustomer === "function";
   return (
-    <RawTable>
+    <RawTable className="min-w-[38rem]">
       <TableHeader>
         <TableRow>
           <TableHead>Order No</TableHead>

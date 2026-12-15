@@ -33,11 +33,11 @@ export const orderTotal = (o) => {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 export const STATUS_CONFIG = {
-  DRAFT:          { label: "Draft",          color: "bg-gray-100 text-gray-700 border-gray-300" },
-  ISSUED:         { label: "Issued",         color: "bg-blue-100 text-blue-700 border-blue-300" },
+  DRAFT: { label: "Draft", color: "bg-gray-100 text-gray-700 border-gray-300" },
+  ISSUED: { label: "Issued", color: "bg-blue-100 text-blue-700 border-blue-300" },
   PARTIALLY_PAID: { label: "Partially Paid", color: "bg-yellow-100 text-yellow-700 border-yellow-300" },
-  PAID:           { label: "Paid",           color: "bg-green-100 text-green-700 border-green-300" },
-  CANCELLED:      { label: "Cancelled",      color: "bg-red-100 text-red-700 border-red-300" },
+  PAID: { label: "Paid", color: "bg-green-100 text-green-700 border-green-300" },
+  CANCELLED: { label: "Cancelled", color: "bg-red-100 text-red-700 border-red-300" },
 };
 
 /** Invoices eligible for payment (Accounting Customer Payments deep-link). */
@@ -111,9 +111,35 @@ function goodsDescriptionLines(o) {
   return [name, coating, eyes.join(" ")].filter(Boolean);
 }
 
-/** HTML goods description for tax invoice. */
+/** HTML goods description (kept for Dispatch Challan). */
 export function formatGoodsDescription(o) {
   return goodsDescriptionLines(o).map(escapeHtml).join("<br/>");
+}
+
+/** Compact 2-line goods description for Tax Invoice: "Name · Coating" + "[R]/[L] specs". */
+export function formatInvoiceGoodsDescription(o) {
+  const product = o.lensProduct || {};
+  const name = product.lens_name || "Lens";
+  const coating = o.coating?.name || "";
+
+  const r = formatEyeSpecs("right", o);
+  const l = formatEyeSpecs("left", o);
+  const eyes = [r ? `[R] ${r}` : null, l ? `[L] ${l}` : null].filter(Boolean).join(" ");
+
+  const line1 = `<span class="desc-main">${escapeHtml(name)}</span>${coating ? ` · <span class="desc-coat">${escapeHtml(coating)}</span>` : ""
+    }`;
+  return eyes ? `${line1}<br/><span class="desc-specs">${escapeHtml(eyes)}</span>` : line1;
+}
+
+export const INVOICE_ROWS_PER_PAGE = 15;
+
+export function chunkArray(items, size) {
+  if (!items.length) return [[]];
+  const pages = [];
+  for (let i = 0; i < items.length; i += size) {
+    pages.push(items.slice(i, i + size));
+  }
+  return pages;
 }
 
 function formatGoodsDescriptionPlain(o) {
@@ -202,6 +228,7 @@ function readCompanyAttrs(company) {
   return {
     pan: attrs.pan || attrs.PAN || attrs.sellerPan || "",
     stateCode: attrs.stateCode || attrs.state_code || attrs.STATE_CODE || "",
+    hsn: attrs.hsn || attrs.defaultHsn || attrs.gstHsn || "",
     bankAccountNo: attrs.bankAccountNo || attrs.bankAcNo || attrs.bankAccount || attrs.bank_ac_no || "",
     bankName: attrs.bankName || attrs.bank_name || "",
     ifsc: attrs.ifsc || attrs.IFSC || "",
@@ -313,36 +340,34 @@ export function buildInvoiceHtml(invoice, companyOverride) {
   const courier = dash(invoice.courier || invoice.notes?.match?.(/courier[:\s]+([^,\n]+)/i)?.[1]);
   const destination = dash(
     invoice.destination ||
-      [customer.city, customer.state].filter(Boolean).join(", ") ||
-      null
+    [customer.city, customer.state].filter(Boolean).join(", ") ||
+    null
   );
 
   let lensGrossSubtotal = 0;
   let additionalSubtotal = 0;
   let discountSubtotal = 0;
 
-  const orderRows = orders
-    .map((o, idx) => {
-      const discAmt = lineDiscountAmount(o);
-      const additional = lineAdditionalCharges(o);
-      const billableAmount = lineLensAfterDiscount(o);
-      const lensRate = o.lensPrice || 0;
-      lensGrossSubtotal += lensRate;
-      additionalSubtotal += additional;
-      discountSubtotal += discAmt;
+  const orderRows = orders.map((o, idx) => {
+    const discAmt = lineDiscountAmount(o);
+    const additional = lineAdditionalCharges(o);
+    const billableAmount = lineLensAfterDiscount(o);
+    const lensRate = o.lensPrice || 0;
+    lensGrossSubtotal += lensRate;
+    additionalSubtotal += additional;
+    discountSubtotal += discAmt;
 
-      return `<tr>
-        <td class="c">${idx + 1}</td>
-        <td>${escapeHtml(dash(o.orderNo))}</td>
-        <td>${escapeHtml(dash(formatCustomerRefMrd(o.customerRefNo, o.mrdRefNo) || o.customerRefNo))}</td>
-        <td class="desc">${formatGoodsDescription(o)}</td>
-        <td class="r">${lensRate.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-        <td class="r">${additional > 0 ? additional.toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "0.00"}</td>
-        <td class="r">${discAmt > 0 ? discAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "0.00"}</td>
-        <td class="r">${billableAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-      </tr>`;
-    })
-    .join("");
+    return `<tr>
+      <td class="c num">${idx + 1}</td>
+      <td>${escapeHtml(dash(o.orderNo))}</td>
+      <td>${escapeHtml(dash(formatCustomerRefMrd(o.customerRefNo, o.mrdRefNo) || o.customerRefNo))}</td>
+      <td class="desc">${formatInvoiceGoodsDescription(o)}</td>
+      <td class="r num">${lensRate.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+      <td class="r num">${additional > 0 ? additional.toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "0.00"}</td>
+      <td class="r num">${discAmt > 0 ? discAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "0.00"}</td>
+      <td class="r num">${billableAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+    </tr>`;
+  });
 
   const fittingShown = Math.round(fittingChargesTotal(orders) * 100) / 100;
   const tintingShown = Math.round(tintingChargesTotal(orders) * 100) / 100;
@@ -373,116 +398,156 @@ export function buildInvoiceHtml(invoice, companyOverride) {
     ? `<img class="logo" src="${escapeHtml(company.logo)}" alt=""/>`
     : "";
 
-  // Single A4 tax invoice (no Original/Duplicate/Triplicate stack)
-  const sheetHtml = `
-    <div class="sheet">
-      <div class="sheet-body">
-        <header class="header">
-          <div class="brand">
-            ${logoHtml}
-            <div>
-              <div class="company-name">${companyName}</div>
-              ${company.tagline ? `<div class="tagline">${escapeHtml(company.tagline)}</div>` : ""}
-              <div class="muted">${sellerAddress || "—"}</div>
-              <div class="muted">
-                ${company.phone ? `Ph: ${escapeHtml(company.phone)}` : ""}
-                ${company.phone && company.email ? " · " : ""}
-                ${company.email ? `Email: ${escapeHtml(company.email)}` : ""}
-              </div>
-            </div>
-          </div>
-          <div class="inv-head">
-            <div class="doc-title">TAX INVOICE</div>
-            <div class="inv-meta">
-              <div><span class="lbl">Invoice No</span><strong>${escapeHtml(dash(invoice.invoiceNo))}</strong></div>
-              <div><span class="lbl">Date</span><strong>${invoiceDate}</strong></div>
-              <div><span class="lbl">Due Date</span><strong>${dueDateStr}</strong></div>
-            </div>
-          </div>
-        </header>
+  const buyerDisplayName = escapeHtml(dash(customer.shopname || customer.name));
+  const rowPages = chunkArray(orderRows, INVOICE_ROWS_PER_PAGE);
+  const totalPages = rowPages.length;
 
-        <section class="parties">
-          <div class="party">
-            <div class="party-title">Seller (Bill From)</div>
-            <div class="party-name">${companyName}</div>
-            <div class="muted">GSTIN: <strong>${escapeHtml(dash(company.gstin))}</strong></div>
-            <div class="muted">PAN: ${escapeHtml(dash(sellerAttrs.pan))}</div>
-            <div class="muted">State: ${escapeHtml(dash(company.state))} &nbsp; Code: ${escapeHtml(dash(sellerAttrs.stateCode))}</div>
-          </div>
-          <div class="party">
-            <div class="party-title">Buyer (Bill To)</div>
-            <div class="party-name">${escapeHtml(dash(customer.shopname || customer.name))}</div>
-            ${customer.shopname && customer.name ? `<div class="muted">${escapeHtml(customer.name)}</div>` : ""}
-            <div class="muted">${buyerAddress || "—"}</div>
-            ${customer.phone ? `<div class="muted">Ph: ${escapeHtml(customer.phone)}</div>` : ""}
-            <div class="muted">GSTIN: <strong>${escapeHtml(dash(customer.gstin))}</strong></div>
-            <div class="muted">State: ${escapeHtml(dash(customer.state))} &nbsp; Code: ${escapeHtml(dash(buyerAttrs.stateCode))}</div>
-          </div>
-        </section>
+  const renderItemsTable = (rowsHtml) => `
+    <table class="items">
+      <thead>
+        <tr>
+          <th class="c" style="width:3.5%">#</th>
+          <th style="width:12%">SO No</th>
+          <th style="width:11.5%">Cust Ref / MRD</th>
+          <th style="width:44%">Description of Goods</th>
+          <th class="r" style="width:7.5%">Rate</th>
+          <th class="r" style="width:6.5%">Addl.</th>
+          <th class="r" style="width:6.5%">Disc.</th>
+          <th class="r" style="width:8.5%">Billable Amt</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml || `<tr><td colspan="8" class="c muted">No sale orders</td></tr>`}
+      </tbody>
+    </table>`;
 
-        <div class="ship-row">
-          <div><span class="lbl">Courier</span> ${escapeHtml(courier)}</div>
-          <div><span class="lbl">Destination</span> ${escapeHtml(destination)}</div>
-        </div>
-
-        <table class="items">
-          <thead>
-            <tr>
-              <th class="c" style="width:6%">#</th>
-              <th style="width:14%">SO No</th>
-              <th style="width:12%">Customer Ref / MRD</th>
-              <th>Description of Goods</th>
-              <th class="r" style="width:12%">Rate</th>
-              <th class="r" style="width:14%">Additional</th>
-              <th class="r" style="width:12%">Discount</th>
-              <th class="r" style="width:12%">Billable Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${orderRows || `<tr><td colspan="8" class="c muted">No sale orders</td></tr>`}
-          </tbody>
-        </table>
-
-        <div class="totals-grid">
-          <div class="charges">
-            <div class="words"><strong>Amount in words:</strong> ${escapeHtml(amountInWords(netTotal))}</div>
-          </div>
-          <div class="totals">
-            <div class="t-row"><span>Subtotal</span><span>₹${subtotalShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
-            <div class="t-row"><span>Discount</span><span>${discountShown > 0 ? `-₹${discountShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}` : "₹0.00"}</span></div>
-            <div class="t-row"><span>Fitting Charges</span><span>₹${fittingShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
-            ${tintingShown > 0 ? `<div class="t-row"><span>Tinting Charges</span><span>₹${tintingShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>` : ""}
-            ${eyeExtrasShown > 0 ? `<div class="t-row"><span>Eye Extras</span><span>₹${eyeExtrasShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>` : ""}
-            <div class="t-row"><span>Taxable</span><span>₹${taxableShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
-            <div class="t-row"><span>GST (${sellerAttrs.gstPercent || 0}%)</span><span>₹${gstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
-            <div class="t-row"><span>SGST (${sellerAttrs.sgstPercent || 0}%)</span><span>₹${sgstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
-            <div class="t-row"><span>Round Off</span><span>${roundOff ? roundOff.toFixed(2) : "0.00"}</span></div>
-            <div class="t-row net"><span>Net Total</span><span>₹${netTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
+  const fullHeaderHtml = (pageNum) => `
+    <header class="header">
+      <div class="brand">
+        ${logoHtml}
+        <div>
+          <div class="company-name">${companyName}</div>
+          ${company.tagline ? `<div class="tagline">${escapeHtml(company.tagline)}</div>` : ""}
+          <div class="muted">${sellerAddress || "—"}</div>
+          <div class="muted">
+            ${company.phone ? `Ph: ${escapeHtml(company.phone)}` : ""}
+            ${company.phone && company.email ? " · " : ""}
+            ${company.email ? `Email: ${escapeHtml(company.email)}` : ""}
           </div>
         </div>
-
-        <div class="bank-strip">
-          <div><span class="lbl">Bank</span> ${escapeHtml(dash(sellerAttrs.bankName))}</div>
-          <div><span class="lbl">A/C No</span> ${escapeHtml(dash(sellerAttrs.bankAccountNo))}</div>
-          <div><span class="lbl">IFSC</span> ${escapeHtml(dash(sellerAttrs.ifsc))}</div>
-          <div><span class="lbl">E-Ref</span> ${escapeHtml(dash(sellerAttrs.electronicRefNo))}</div>
-        </div>
-
-        <div class="decl">
-          We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
-          GST charged (if any) is as per applicable rates under the GST Act.
-        </div>
-
-        <footer class="footer">
-          <div class="print-meta">Printed ${escapeHtml(printNow)}</div>
-          <div class="sign">
-            <div class="sign-line">For ${companyName}</div>
-            <div class="sign-box"></div>
-            <div class="sign-caption">Authorised Signatory</div>
-          </div>
-        </footer>
       </div>
+      <div class="inv-head">
+        <div class="doc-title">TAX INVOICE</div>
+        <div class="inv-meta">
+          <div><span class="lbl">Invoice No</span><strong>${escapeHtml(dash(invoice.invoiceNo))}</strong></div>
+          <div><span class="lbl">Date</span><strong>${invoiceDate}</strong></div>
+          <div><span class="lbl">Due Date</span><strong>${dueDateStr}</strong></div>
+          ${totalPages > 1 ? `<div><span class="lbl">Page</span><strong>${pageNum} of ${totalPages}</strong></div>` : ""}
+        </div>
+      </div>
+    </header>
+
+    <section class="parties">
+      <div class="party">
+        <div class="party-title">Seller (Bill From)</div>
+        <div class="party-name">${companyName}</div>
+        <div class="muted">GSTIN: <strong>${escapeHtml(dash(company.gstin))}</strong></div>
+        <div class="muted">PAN: ${escapeHtml(dash(sellerAttrs.pan))} &nbsp; HSN: ${escapeHtml(dash(sellerAttrs.hsn))}</div>
+        <div class="muted">State: ${escapeHtml(dash(company.state))} &nbsp; Code: ${escapeHtml(dash(sellerAttrs.stateCode))}</div>
+      </div>
+      <div class="party">
+        <div class="party-title">Buyer (Bill To)</div>
+        <div class="party-name">${buyerDisplayName}</div>
+        ${customer.shopname && customer.name ? `<div class="muted">${escapeHtml(customer.name)}</div>` : ""}
+        <div class="muted">${buyerAddress || "—"}</div>
+        ${customer.phone ? `<div class="muted">Ph: ${escapeHtml(customer.phone)}</div>` : ""}
+        <div class="muted">GSTIN: <strong>${escapeHtml(dash(customer.gstin))}</strong></div>
+        <div class="muted">State: ${escapeHtml(dash(customer.state))} &nbsp; Code: ${escapeHtml(dash(buyerAttrs.stateCode))}</div>
+      </div>
+    </section>
+
+    <div class="ship-row">
+      <div><span class="lbl">Courier</span> ${escapeHtml(courier)}</div>
+      <div><span class="lbl">Destination</span> ${escapeHtml(destination)}</div>
     </div>`;
+
+  const continuationHeaderHtml = (pageNum) => `
+    <header class="cont-header">
+      <div>
+        <span class="cont-company">${companyName}</span>
+        <span class="cont-badge">TAX INVOICE (Continued)</span>
+      </div>
+      <div class="cont-meta">
+        <span><span class="lbl">Invoice</span><strong>${escapeHtml(dash(invoice.invoiceNo))}</strong></span>
+        <span><span class="lbl">Date</span><strong>${invoiceDate}</strong></span>
+        <span><span class="lbl">Buyer</span><strong>${buyerDisplayName}</strong></span>
+        <span><span class="lbl">Page</span><strong>${pageNum} of ${totalPages}</strong></span>
+      </div>
+    </header>`;
+
+  const summaryAndFooterHtml = (pageNum) => `
+    <div class="totals-grid">
+      <div class="charges">
+        <div class="words"><strong>Amount in words:</strong> ${escapeHtml(amountInWords(netTotal))}</div>
+      </div>
+      <div class="totals">
+        <div class="t-row"><span>Subtotal</span><span>₹${subtotalShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
+        <div class="t-row"><span>Discount</span><span>${discountShown > 0 ? `-₹${discountShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}` : "₹0.00"}</span></div>
+        <div class="t-row"><span>Fitting Charges</span><span>₹${fittingShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
+        ${tintingShown > 0 ? `<div class="t-row"><span>Tinting Charges</span><span>₹${tintingShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>` : ""}
+        ${eyeExtrasShown > 0 ? `<div class="t-row"><span>Eye Extras</span><span>₹${eyeExtrasShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>` : ""}
+        <div class="t-row"><span>Taxable</span><span>₹${taxableShown.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
+        <div class="t-row"><span>GST (${sellerAttrs.gstPercent || 0}%)</span><span>₹${gstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
+        <div class="t-row"><span>SGST (${sellerAttrs.sgstPercent || 0}%)</span><span>₹${sgstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
+        <div class="t-row"><span>Round Off</span><span>${roundOff ? roundOff.toFixed(2) : "0.00"}</span></div>
+        <div class="t-row net"><span>Net Total</span><span>₹${netTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span></div>
+      </div>
+    </div>
+
+    <div class="bank-strip">
+      <div><span class="lbl">Bank</span> ${escapeHtml(dash(sellerAttrs.bankName))}</div>
+      <div><span class="lbl">A/C No</span> ${escapeHtml(dash(sellerAttrs.bankAccountNo))}</div>
+      <div><span class="lbl">IFSC</span> ${escapeHtml(dash(sellerAttrs.ifsc))}</div>
+      <div><span class="lbl">E-Ref</span> ${escapeHtml(dash(sellerAttrs.electronicRefNo))}</div>
+    </div>
+
+    <div class="decl">
+      We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
+      GST charged (if any) is as per applicable rates under the GST Act.
+    </div>
+
+    <footer class="footer">
+      <div class="print-meta">Printed ${escapeHtml(printNow)}${totalPages > 1 ? ` · Page ${pageNum} of ${totalPages}` : ""}</div>
+      <div class="sign">
+        <div class="sign-line">For ${companyName}</div>
+        <div class="sign-box"></div>
+        <div class="sign-caption">Authorised Signatory</div>
+      </div>
+    </footer>`;
+
+  // Paginated A4 tax invoice sheets (max 15 rows per sheet, totals/footer on final sheet)
+  const sheetsHtml = rowPages
+    .map((pageRows, pageIdx) => {
+      const pageNum = pageIdx + 1;
+      const isFirst = pageIdx === 0;
+      const isLast = pageIdx === totalPages - 1;
+      const bodyTop = isFirst ? fullHeaderHtml(pageNum) : continuationHeaderHtml(pageNum);
+      const bodyBottom = isLast
+        ? summaryAndFooterHtml(pageNum)
+        : `<div class="cont-footer">
+            <div class="print-meta">Printed ${escapeHtml(printNow)} · Page ${pageNum} of ${totalPages}</div>
+            <div class="cont-next">Continued on next page…</div>
+          </div>`;
+      return `
+        <div class="sheet">
+          <div class="sheet-body">
+            ${bodyTop}
+            ${renderItemsTable(pageRows.join(""))}
+            ${bodyBottom}
+          </div>
+        </div>`;
+    })
+    .join("");
 
   // A4 sheet geometry is identical for preview iframe and print:
   // each .sheet = 210mm × 297mm (clipped). Shell matches Dispatch Challan (ink-light).
@@ -496,9 +561,9 @@ export function buildInvoiceHtml(invoice, companyOverride) {
       html { height: 100%; }
       body {
         font-family: "Segoe UI", Arial, sans-serif;
-        font-size: 11px;
+        font-size: 9.5px;
         color: #0f172a;
-        line-height: 1.35;
+        line-height: 1.25;
         background: #cbd5e1;
         padding: 12px;
         min-height: 100%;
@@ -523,130 +588,187 @@ export function buildInvoiceHtml(invoice, companyOverride) {
         min-height: 0;
         display: flex;
         flex-direction: column;
-        padding: 14mm 16mm;
+        padding: 8mm 10mm;
       }
       .header {
         display: flex;
         justify-content: space-between;
-        gap: 16px;
+        gap: 12px;
         border-bottom: 1px solid #94a3b8;
-        padding-bottom: 10px;
-        margin-bottom: 12px;
+        padding-bottom: 6px;
+        margin-bottom: 7px;
         flex-shrink: 0;
       }
-      .brand { display: flex; gap: 10px; align-items: flex-start; max-width: 58%; }
-      .logo { max-height: 48px; max-width: 72px; object-fit: contain; }
-      .company-name { font-size: 16px; font-weight: 700; letter-spacing: .02em; }
-      .tagline { font-size: 9px; color: #64748b; margin-top: 2px; }
-      .muted { color: #475569; font-size: 10px; line-height: 1.35; margin-top: 2px; }
-      .inv-head { text-align: right; min-width: 140px; flex-shrink: 0; }
-      .doc-title {
-        font-size: 15px; font-weight: 800; letter-spacing: .08em;
-        color: #0f766e; margin-bottom: 6px;
+      .cont-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        border-bottom: 1px solid #94a3b8;
+        padding-bottom: 5px;
+        margin-bottom: 7px;
+        flex-shrink: 0;
       }
-      .inv-meta { display: grid; gap: 3px; text-align: right; }
+      .cont-company { font-size: 12px; font-weight: 700; margin-right: 8px; }
+      .cont-badge {
+        font-size: 9px; font-weight: 700; letter-spacing: .06em;
+        color: #0f766e; text-transform: uppercase;
+      }
+      .cont-meta { display: flex; gap: 10px; font-size: 9px; }
+      .brand { display: flex; gap: 8px; align-items: flex-start; max-width: 60%; }
+      .logo { max-height: 40px; max-width: 64px; object-fit: contain; }
+      .company-name { font-size: 14px; font-weight: 700; letter-spacing: .02em; }
+      .tagline { font-size: 8.5px; color: #64748b; margin-top: 1px; }
+      .muted { color: #475569; font-size: 9px; line-height: 1.25; margin-top: 1px; }
+      .inv-head {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        text-align: right;
+        min-width: 155px;
+        flex-shrink: 0;
+      }
+      .doc-title {
+        font-size: 13px; font-weight: 800; letter-spacing: .08em;
+        color: #0f766e; margin-bottom: 4px;
+      }
+      .inv-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        width: 100%;
+        font-size: 9.5px;
+      }
+      .inv-meta > div {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 14px;
+        white-space: nowrap;
+      }
       .inv-meta .lbl {
-        display: inline-block; min-width: 64px; text-align: left;
-        font-size: 8px; text-transform: uppercase; letter-spacing: .04em;
-        color: #64748b; margin-right: 6px;
+        text-align: left;
+        font-size: 7.5px; text-transform: uppercase; letter-spacing: .04em;
+        color: #64748b; margin-right: 0;
       }
       .lbl {
-        color: #64748b; font-size: 8px; text-transform: uppercase;
-        letter-spacing: .04em; margin-right: 5px;
+        color: #64748b; font-size: 7.5px; text-transform: uppercase;
+        letter-spacing: .04em; margin-right: 4px;
       }
       .parties {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 10px;
-        margin-bottom: 10px;
+        gap: 8px;
+        margin-bottom: 6px;
         flex-shrink: 0;
       }
       .party {
         border: 1px solid #e2e8f0;
         border-radius: 4px;
-        padding: 8px 10px;
+        padding: 5px 8px;
         background: #fff;
-        line-height: 1.4;
+        line-height: 1.3;
       }
       .party-title {
-        font-size: 8px; font-weight: 700; text-transform: uppercase;
-        letter-spacing: .06em; color: #64748b; margin-bottom: 4px;
+        font-size: 7.5px; font-weight: 700; text-transform: uppercase;
+        letter-spacing: .06em; color: #64748b; margin-bottom: 2px;
       }
-      .party-name { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+      .party-name { font-size: 11px; font-weight: 700; margin-bottom: 1px; }
       .ship-row {
-        display: flex; gap: 16px;
+        display: flex; gap: 14px;
         border: 1px solid #e2e8f0;
         border-radius: 4px;
-        padding: 6px 10px;
-        margin-bottom: 10px;
+        padding: 4px 8px;
+        margin-bottom: 6px;
+        font-size: 9.5px;
         flex-shrink: 0;
       }
       .ship-row > div { flex: 1; }
       table.items {
         width: 100%;
+        table-layout: fixed;
         border-collapse: collapse;
-        margin-bottom: 10px;
+        margin-bottom: 6px;
       }
       table.items th, table.items td {
         border: 1px solid #cbd5e1;
-        padding: 5px 6px;
+        padding: 2.5px 4px;
         vertical-align: top;
+        font-size: 8.5px;
+        line-height: 1.2;
+        overflow-wrap: break-word;
       }
       table.items th {
         background: #fff;
-        font-size: 9px;
+        font-size: 7.5px;
+        line-height: 1.15;
+        padding: 3.5px 4px;
         text-transform: uppercase;
-        letter-spacing: .04em;
+        letter-spacing: .03em;
         text-align: left;
         font-weight: 700;
       }
-      table.items td.desc { font-size: 10px; line-height: 1.35; }
+      table.items th.c, table.items td.c { text-align: center; }
+      table.items th.r, table.items td.r { text-align: right; }
+      table.items td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+      table.items td.desc { font-size: 8px; line-height: 1.2; }
+      table.items td.desc .desc-main { font-weight: 600; }
+      table.items td.desc .desc-coat { color: #334155; }
+      table.items td.desc .desc-specs { color: #475569; }
       .c { text-align: center; }
       .r { text-align: right; }
       .totals-grid {
-        display: flex; justify-content: space-between; gap: 12px;
-        margin-bottom: 10px; flex-shrink: 0;
+        display: flex; justify-content: space-between; gap: 10px;
+        margin-bottom: 6px; flex-shrink: 0;
       }
       .charges { flex: 1; }
-      .words { padding: 6px 0; line-height: 1.35; font-size: 10px; }
+      .words { padding: 3px 0; line-height: 1.3; font-size: 9px; }
       .totals {
-        width: 220px; flex-shrink: 0;
+        width: 205px; flex-shrink: 0;
         border: 1px solid #e2e8f0;
         border-radius: 4px;
-        padding: 4px 0;
+        padding: 2px 0;
+        font-size: 9.5px;
       }
-      .t-row { display: flex; justify-content: space-between; padding: 4px 10px; }
+      .t-row { display: flex; justify-content: space-between; padding: 2px 8px; line-height: 1.25; }
       .t-row.net {
-        font-weight: 700; font-size: 12px;
+        font-weight: 700; font-size: 10.5px;
         border-top: 1px solid #94a3b8;
-        margin-top: 2px; padding-top: 8px; padding-bottom: 8px;
+        margin-top: 2px; padding-top: 4px; padding-bottom: 4px;
       }
       .bank-strip {
         display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
         border: 1px solid #e2e8f0;
         border-radius: 4px;
-        padding: 8px 10px;
-        margin-bottom: 8px;
+        padding: 5px 8px;
+        margin-bottom: 5px;
+        font-size: 9px;
         flex-shrink: 0;
       }
       .decl {
-        font-size: 8.5px; color: #475569; line-height: 1.4;
-        margin-bottom: 8px; flex-shrink: 0;
+        font-size: 8px; color: #475569; line-height: 1.3;
+        margin-bottom: 5px; flex-shrink: 0;
       }
       .footer {
         display: flex; justify-content: space-between; align-items: flex-end;
-        gap: 12px; margin-top: auto; padding-top: 8px; flex-shrink: 0;
+        gap: 12px; margin-top: auto; padding-top: 4px; flex-shrink: 0;
       }
-      .print-meta { font-size: 8px; color: #94a3b8; }
-      .sign { width: 180px; text-align: center; }
-      .sign-line { font-size: 9px; margin-bottom: 3px; }
+      .cont-footer {
+        display: flex; justify-content: space-between; align-items: center;
+        margin-top: auto; padding-top: 6px; border-top: 1px dashed #cbd5e1;
+        flex-shrink: 0;
+      }
+      .cont-next { font-size: 8.5px; font-weight: 600; color: #475569; }
+      .print-meta { font-size: 7.5px; color: #94a3b8; }
+      .sign { width: 165px; text-align: center; }
+      .sign-line { font-size: 8.5px; margin-bottom: 2px; }
       .sign-box {
         border-bottom: 1px solid #94a3b8;
-        height: 42px;
-        margin-bottom: 3px;
+        height: 30px;
+        margin-bottom: 2px;
       }
       .sign-caption {
-        font-size: 8px; font-weight: 700;
+        font-size: 7.5px; font-weight: 700;
         text-transform: uppercase; letter-spacing: .04em;
       }
       @media print {
@@ -654,12 +776,18 @@ export function buildInvoiceHtml(invoice, companyOverride) {
         body { background: #fff; padding: 0; }
         .sheet {
           margin: 0; border: none; box-shadow: none;
-          width: 210mm; height: 297mm; max-height: 297mm;
+          width: 210mm; height: 296.5mm; max-height: 296.5mm;
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+        .sheet:not(:last-child) {
+          break-after: page;
+          page-break-after: always;
         }
       }
     </style>
   </head><body>
-    ${sheetHtml}
+    ${sheetsHtml}
   </body></html>`;
 }
 

@@ -35,17 +35,17 @@ function VendorAwaitingGroup({ group }) {
     <Card className="overflow-hidden">
       <button
         type="button"
-        className="w-full flex items-center justify-between gap-3 px-3 py-2.5 bg-muted/40 hover:bg-muted/70 transition-colors text-left"
+        className="w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-muted/40 hover:bg-muted/70 transition-colors text-left"
         onClick={() => setExpanded((v) => !v)}
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap flex-1">
           {expanded ? (
             <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
           ) : (
             <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
           )}
           <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-          <span className="text-sm font-semibold truncate">{group.vendorName}</span>
+          <span className="text-sm font-semibold break-words">{group.vendorName}</span>
           {group.vendorCode && (
             <span className="text-xs text-muted-foreground font-normal">({group.vendorCode})</span>
           )}
@@ -57,7 +57,7 @@ function VendorAwaitingGroup({ group }) {
       </button>
       {expanded && (
         <div className="border-t p-2 overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="w-full min-w-[24rem] text-xs">
             <thead>
               <tr className="text-muted-foreground border-b">
                 <th className="text-left py-1 pr-2">PO</th>

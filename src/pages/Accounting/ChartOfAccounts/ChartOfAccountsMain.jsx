@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { Refresh } from "@/components/ui/Refresh";
 import { getLedgers, createLedger, updateLedger, deleteLedger } from "@/services/ledger";
 import { getAccountGroupTree, flattenPostingGroups, flattenAccountGroups, createAccountGroup } from "@/services/accountGroup";
@@ -37,6 +39,7 @@ import { useChartOfAccountsColumns } from "./useChartOfAccountsColumns";
 
 export default function ChartOfAccountsMain() {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const navigate = useNavigate();
 
   const [viewMode, setViewMode] = useState("tree");
@@ -255,7 +258,12 @@ export default function ChartOfAccountsMain() {
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden p-1 sm:p-1 md:p-3 gap-2 sm:gap-2">
+    <div
+      className={cn(
+        "flex flex-col gap-2 p-2 sm:p-2 md:p-3",
+        isMobile ? "min-h-0 pb-6" : "h-full min-h-0 overflow-hidden"
+      )}
+    >
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
@@ -266,7 +274,7 @@ export default function ChartOfAccountsMain() {
             Manage general ledger accounts
           </p>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <Button
             size="xs"
             variant={viewMode === "tree" ? "default" : "outline"}
@@ -283,20 +291,20 @@ export default function ChartOfAccountsMain() {
           >
             <Table2 className="h-3.5 w-3.5" /> Table
           </Button>
-          <Button size="xs" variant="outline" className="gap-1.5 h-8" onClick={openCreateGroup}>
+          <Button size="xs" variant="outline" className="gap-1.5 h-8 px-2.5" onClick={openCreateGroup}>
             <FolderPlus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">New Group</span>
+            <span>New Group</span>
           </Button>
-          <Button size="xs" className="gap-1.5 h-8" onClick={openCreate}>
+          <Button size="xs" className="gap-1.5 h-8 px-2.5" onClick={openCreate}>
             <Plus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">New Ledger</span>
+            <span>New Ledger</span>
           </Button>
         </div>
       </div>
 
       {/* Type summary cards — clickable filters */}
       {typeSummary.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 flex-shrink-0">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 flex-shrink-0">
           {typeSummary.map((g) => (
             <Card
               key={g.type}
@@ -327,9 +335,9 @@ export default function ChartOfAccountsMain() {
       )}
 
       {/* Search + filter bar */}
-      <Card className="p-1 sm:p-1 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
+      <Card className="p-2 flex-shrink-0">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               placeholder="Search ledgers..."
@@ -341,33 +349,35 @@ export default function ChartOfAccountsMain() {
               className="pl-9 h-8 text-sm"
             />
           </div>
-          <Select
-            value={typeFilter}
-            onValueChange={(v) => {
-              setTypeFilter(v);
-              setPageIndex(0);
-            }}
-          >
-            <SelectTrigger className="h-8 w-36 text-sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
-              {LEDGER_TYPES.map((t) => (
-                <SelectItem key={t} value={t}>
-                  {t}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Refresh onClick={handleRefresh} />
+          <div className="flex items-center gap-2">
+            <Select
+              value={typeFilter}
+              onValueChange={(v) => {
+                setTypeFilter(v);
+                setPageIndex(0);
+              }}
+            >
+              <SelectTrigger className="h-8 flex-1 sm:w-36 text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Types</SelectItem>
+                {LEDGER_TYPES.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {t}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Refresh onClick={handleRefresh} />
+          </div>
         </div>
       </Card>
 
       {/* Tree or Table */}
-      <div className="flex-1 min-h-0">
+      <div className={cn(!isMobile && "flex-1 min-h-0")}>
         {viewMode === "tree" ? (
-          <Card className="h-full overflow-auto p-1">
+          <Card className={cn("p-1", !isMobile && "h-full overflow-auto")}>
             <ChartOfAccountsTree
               tree={groupTree}
               typeFilter={typeFilter}
@@ -393,6 +403,7 @@ export default function ChartOfAccountsMain() {
           sorting={sorting}
           setSorting={setSorting}
           pagination={true}
+          fillHeight={!isMobile}
           emptyMessage="No ledgers found"
         />
         )}
@@ -434,7 +445,7 @@ export default function ChartOfAccountsMain() {
                 </Select>
               </div>
             )}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Ledger Code</Label>
                 <Input

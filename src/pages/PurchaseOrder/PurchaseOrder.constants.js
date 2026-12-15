@@ -82,7 +82,8 @@ export const activeStatusOptions = [
   { value: false, label: "Inactive" },
 ];
 
-import { getPoStageLabel } from "@/constants/purchaseOrderStatus";
+import { getPoStageLabel } from "../../constants/purchaseOrderStatus.js";
+import { isAdminUserRole } from "../SaleOrder/SaleOrder.constants.js";
 
 // Status display labels (pipeline: Pending → Partial Received → Full Received → Paid)
 export const getStatusLabel = (status) => getPoStageLabel(status);
@@ -114,7 +115,21 @@ export const getStatusColor = (status) => {
 export const UNBILLED_STATUS = "unbilled";
 export const ALL_STATUS = "all";
 export const PENDING_STATUS = "pending";
-export const VENDOR_BILL_ELIGIBLE_STATUSES = ["PO_PARTIAL_RECEIVED", "RECEIVED"];
+export const VENDOR_BILL_ELIGIBLE_STATUSES = ["PO_PARTIAL_RECEIVED", "RECEIVED", "CLOSED"];
+export const RECEIPT_EDIT_BLOCKED_STATUSES = ["INVOICE_RECEIVED", "PAID", "CANCELLED"];
+
+export function isReceiptEditBlocked({ po, hasVendorInvoice = false } = {}) {
+  if (!po) return true;
+  if (RECEIPT_EDIT_BLOCKED_STATUSES.includes(po.status)) return true;
+  return Boolean(hasVendorInvoice || po.hasVendorInvoice);
+}
+
+/** Allow Admin editing in View Receipt only before a Vendor Invoice is registered (including CLOSED). */
+export function canAdminEditReceipt({ po, user, receipt, hasVendorInvoice = false } = {}) {
+  if (!isAdminUserRole(user)) return false;
+  if (!po || !receipt) return false;
+  return !isReceiptEditBlocked({ po, hasVendorInvoice });
+}
 
 export const statusFilterOptions = [
   { value: ALL_STATUS, label: "All" },

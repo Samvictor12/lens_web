@@ -49,7 +49,7 @@ export default function CustomerPaymentDetailDialog({ open, onOpenChange, paymen
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="flex flex-wrap items-center gap-2">
             Receipt — {payment.receiptNumber}
             {isCancelled && (
               <Badge variant="outline" className="text-xs border-red-300 text-red-700 bg-red-50">
@@ -59,7 +59,7 @@ export default function CustomerPaymentDetailDialog({ open, onOpenChange, paymen
           </DialogTitle>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm py-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm py-2">
           <div>
             <p className="text-xs text-muted-foreground">Customer</p>
             <p className="font-medium">{payment.customer?.name || "—"}</p>

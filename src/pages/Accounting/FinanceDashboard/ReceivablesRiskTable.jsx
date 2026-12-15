@@ -26,11 +26,11 @@ export default function ReceivablesRiskTable({ rows = [], loading, asOf }) {
 
   return (
     <Card className="shadow-none h-full min-w-0 overflow-hidden rounded-2xl border-slate-200/80 bg-white">
-      <CardHeader className="pb-1 pt-3 px-4">
-        <CardTitle className="text-sm font-bold text-slate-900 flex w-full items-center justify-between gap-2">
-          <span className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-orange-500" />
-            Receivables &gt;90 days
+      <CardHeader className="pb-1 pt-3 px-3 sm:px-4">
+        <CardTitle className="text-sm font-bold text-slate-900 flex w-full flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-orange-500" />
+            <span className="truncate">Receivables &gt;90 days</span>
           </span>
           <ReportDownloadButton label="Download Excel" onClick={exportRows} />
         </CardTitle>
@@ -44,7 +44,7 @@ export default function ReceivablesRiskTable({ rows = [], loading, asOf }) {
           </div>
         ) : (
           <div className="overflow-x-auto max-h-56 overflow-y-auto">
-            <table className="w-full text-xs">
+            <table className="w-full min-w-[28rem] text-xs">
               <thead className="sticky top-0 bg-background">
                 <tr className="bg-muted/80 text-left">
                   <th className="p-2">Customer</th>

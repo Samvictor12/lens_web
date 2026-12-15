@@ -241,12 +241,14 @@ export default function PurchaseOrderForm() {
 
   // Fetch purchase order data for view/edit modes
   useEffect(() => {
+    let active = true;
     const fetchPurchaseOrder = async () => {
       if (id && (mode === "view" || mode === "edit")) {
         try {
           setIsLoading(true);
           const response = await getPurchaseOrderById(parseInt(id));
 
+          if (!active) return;
           if (response.success) {
             const po = response.data;
             // Convert backend bulk selection format to frontend format
@@ -384,17 +386,21 @@ export default function PurchaseOrderForm() {
                 );
                 const latest = sorted[0];
                 setLatestReceiptId(latest.id);
-                if (latest.unitPrice != null) poData.unitPrice = latest.unitPrice;
-                if (latest.subtotal != null) {
-                  poData.subtotal = latest.subtotal;
-                  poData.totalPrice = latest.subtotal;
-                }
-                if (latest.taxAmount != null) poData.taxAmount = latest.taxAmount;
-                if (latest.totalValue != null) poData.totalValue = latest.totalValue;
-                if (latest.subtotal > 0 && latest.taxAmount != null) {
-                  poData.taxPercentage =
-                    Math.round((parseFloat(latest.taxAmount) / parseFloat(latest.subtotal)) * 10000) / 100;
-                  poData.taxType = "Percent";
+                if (rcpRes.data.receipts.length === 1) {
+                  if (latest.unitPrice != null) poData.unitPrice = latest.unitPrice;
+                  if (latest.subtotal != null) {
+                    poData.subtotal = latest.subtotal;
+                    poData.totalPrice = latest.subtotal;
+                  }
+                  if (latest.taxAmount != null) poData.taxAmount = latest.taxAmount;
+                  if (latest.totalValue != null) poData.totalValue = latest.totalValue;
+                  if (latest.subtotal > 0 && latest.taxAmount != null) {
+                    poData.taxPercentage =
+                      Math.round((parseFloat(latest.taxAmount) / parseFloat(latest.subtotal)) * 10000) / 100;
+                    poData.taxType = "Percent";
+                  }
+                } else if (po.subtotal != null) {
+                  poData.totalPrice = po.subtotal;
                 }
                 if (latest.supplierInvoiceNo) poData.supplierInvoiceNo = latest.supplierInvoiceNo;
                 if (latest.purchaseType) poData.purchaseType = latest.purchaseType;
@@ -408,15 +414,17 @@ export default function PurchaseOrderForm() {
               // receipts optional for view
             }
 
+            if (!active) return;
+
             // Set current order type from existing data
             setCurrentOrderType(po.orderType || "Single");
 
             // Hide tabs in view/edit mode - show only the form for existing order type
             setShowTabs(false);
 
-            // If PO is received, partially received, or cancelled, do not allow editing
+            // If PO is received, partially received, inwarded, billed, or cancelled, do not allow PO-header editing
             if (
-              ["RECEIVED", "PARTIALLY_RECEIVED", "PO_PARTIAL_RECEIVED", "CANCELLED"].includes(po.status) ||
+              ["RECEIVED", "PARTIALLY_RECEIVED", "PO_PARTIAL_RECEIVED", "CLOSED", "INVOICE_RECEIVED", "PAID", "CANCELLED"].includes(po.status) ||
               (po.receivedQty || 0) > 0
             ) {
               setIsEditing(false);
@@ -441,12 +449,27 @@ export default function PurchaseOrderForm() {
           });
           closeAppOrNavigate(navigate, "/masters/purchase-orders");
         } finally {
-          setIsLoading(false);
+          if (active) setIsLoading(false);
         }
       }
     };
 
+    const handleReceiptMessage = (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (
+        event.data?.type === "PO_RECEIPT_UPDATED" &&
+        Number(event.data?.poId) === parseInt(id, 10)
+      ) {
+        fetchPurchaseOrder();
+      }
+    };
+
     fetchPurchaseOrder();
+    window.addEventListener("message", handleReceiptMessage);
+    return () => {
+      active = false;
+      window.removeEventListener("message", handleReceiptMessage);
+    };
   }, [id, mode, navigate]);
 
   // Reactively load filtered lens products when Type + Category both selected (same as SaleOrderForm)
@@ -489,9 +512,12 @@ export default function PurchaseOrderForm() {
     }
   };
 
-  // Calculate pricing when relevant fields change (create/edit — not overwriting received view totals)
+  // Calculate pricing when relevant fields change (create/edit — not overwriting received/closed/billed view totals)
   useEffect(() => {
-    if (["RECEIVED", "PO_PARTIAL_RECEIVED", "PARTIALLY_RECEIVED"].includes(formData.status)) {
+    if (
+      (formData.receivedQty || 0) > 0 ||
+      ["RECEIVED", "PO_PARTIAL_RECEIVED", "PARTIALLY_RECEIVED", "CLOSED", "INVOICE_RECEIVED", "PAID"].includes(formData.status)
+    ) {
       return;
     }
     const quantity = parseFloat(formData.quantity) || 0;
@@ -833,28 +859,33 @@ export default function PurchaseOrderForm() {
     (formData.quantity || 0) > (formData.receivedQty || 0);
 
   const isFullyReceived =
-    formData.status === "RECEIVED" ||
+    ["RECEIVED", "CLOSED", "INVOICE_RECEIVED", "PAID"].includes(formData.status) ||
     ((formData.receivedQty || 0) > 0 &&
       (formData.receivedQty || 0) >= (formData.quantity || 0));
 
-  const canViewReceived =
-    mode === "view" && !isEditing && isFullyReceived && latestReceiptId;
+  const hasAnyReceiptSummary =
+    isFullyReceived ||
+    (formData.receivedQty || 0) > 0 ||
+    ["PO_PARTIAL_RECEIVED", "PARTIALLY_RECEIVED", "RECEIVED", "CLOSED", "INVOICE_RECEIVED", "PAID"].includes(formData.status);
 
-  // Once PO is received or paid, Cancel PO action should not be available
+  const canViewReceived =
+    mode === "view" && !isEditing && hasAnyReceiptSummary && latestReceiptId;
+
+  // Once PO is received, closed, or billed, Cancel PO action should not be available
   const canCancelPo =
     mode === "view" &&
     !isEditing &&
     formData.saleOrderId &&
     !isFullyReceived &&
-    !["PO_PARTIAL_RECEIVED", "RECEIVED", "INVOICE_RECEIVED", "PAID", "PARTIALLY_RECEIVED", "CANCELLED"].includes(formData.status) &&
+    !["PO_PARTIAL_RECEIVED", "RECEIVED", "CLOSED", "INVOICE_RECEIVED", "PAID", "PARTIALLY_RECEIVED", "CANCELLED"].includes(formData.status) &&
     (formData.receivedQty || 0) === 0;
 
-  // No Edit when fully received — only View Receipt
+  // No Edit on PO header when received/inwarded — Admin uses View Receipt to edit pricing
   const canEditPo =
     mode === "view" &&
     !isFullyReceived &&
     !canViewReceived &&
-    !["PO_PARTIAL_RECEIVED", "RECEIVED", "INVOICE_RECEIVED", "PAID", "PARTIALLY_RECEIVED", "CANCELLED"].includes(formData.status) &&
+    !["PO_PARTIAL_RECEIVED", "RECEIVED", "CLOSED", "INVOICE_RECEIVED", "PAID", "PARTIALLY_RECEIVED", "CANCELLED"].includes(formData.status) &&
     (formData.receivedQty || 0) === 0;
 
   const handleCancelPo = async () => {
@@ -1008,8 +1039,8 @@ export default function PurchaseOrderForm() {
           </CardContent>
         </Card>
 
-        {/* Pricing + Supplier Invoice — show when fully received (read-only) */}
-        {isFullyReceived && (
+        {/* Pricing + Supplier Invoice — show when received/inwarded/billed (read-only; edit via View Receipt) */}
+        {hasAnyReceiptSummary && (
           <>
             {renderPricingDetails()}
             {renderSupplierInvoiceDetails()}
@@ -1237,8 +1268,8 @@ export default function PurchaseOrderForm() {
           </CardContent>
         </Card>
 
-        {/* Pricing + Supplier Invoice — show when fully received (read-only) */}
-        {isFullyReceived && (
+        {/* Pricing + Supplier Invoice — show when received/inwarded/billed (read-only; edit via View Receipt) */}
+        {hasAnyReceiptSummary && (
           <>
             {renderPricingDetails()}
             {renderSupplierInvoiceDetails()}

@@ -125,7 +125,7 @@ export default function BankAccountsMain() {
   };
 
   return (
-    <div className="flex flex-col gap-3 p-4 h-full">
+    <div className="flex flex-col gap-3 p-2 sm:p-4 min-h-0 pb-6">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
           <h1 className="text-lg font-semibold">Bank Accounts</h1>
@@ -229,7 +229,7 @@ export default function BankAccountsMain() {
                     onChange={(e) => setForm((f) => ({ ...f, accountNumber: e.target.value }))}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <Label>IFSC</Label>
                     <Input

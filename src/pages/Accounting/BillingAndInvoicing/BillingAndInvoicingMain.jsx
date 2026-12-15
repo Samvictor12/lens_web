@@ -21,6 +21,9 @@ import { Table } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FormSelect } from "@/components/ui/form-select";
 import { Refresh } from "@/components/ui/Refresh";
+import { MobileFilterBar, buildFilterSummaryText } from "@/components/ui/mobile-filter-bar";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { getInvoiceStats } from "@/services/invoice";
 import {
@@ -71,6 +74,7 @@ function matchesInvoiceSearch(inv, q, group) {
 
 export default function BillingAndInvoicingMain() {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
   const monthDefaults = useMemo(() => currentMonthRange(), []);
 
@@ -437,33 +441,61 @@ export default function BillingAndInvoicingMain() {
     [products]
   );
 
+  const selectedCustomerName = useMemo(
+    () => customers.find((c) => String(c.id ?? c.value) === String(filters.customerId))?.name,
+    [customers, filters.customerId]
+  );
+  const selectedProductName = useMemo(
+    () => productOptions.find((p) => String(p.id) === String(filters.productId))?.name,
+    [productOptions, filters.productId]
+  );
+  const hasCustomDates =
+    filters.startDate !== monthDefaults.startDate || filters.endDate !== monthDefaults.endDate;
+  const activeFilterCount =
+    (filters.customerId ? 1 : 0) + (filters.productId ? 1 : 0) + (hasCustomDates ? 1 : 0);
+  const filterSummary = buildFilterSummaryText([
+    filters.startDate && filters.endDate ? `${filters.startDate} – ${filters.endDate}` : "",
+    selectedCustomerName,
+    selectedProductName,
+  ]);
+
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden p-1 sm:p-1 md:p-3 gap-2">
+    <div
+      className={cn(
+        "flex flex-col gap-2 p-2 sm:p-2 md:p-3",
+        isMobile ? "min-h-0 pb-6" : "h-full min-h-0 overflow-hidden"
+      )}
+    >
       <div className="flex items-center justify-between flex-wrap gap-2 flex-shrink-0">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-lg sm:text-xl md:text-2xl font-bold">Billing and invoicing</h1>
           <p className="text-xs text-muted-foreground mt-0.5">
             Invoices · collections · credit notes · customer ledger
           </p>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex gap-1.5 shrink-0">
           {headerAction && (
-            <Button size="xs" className="gap-1.5 h-8" onClick={headerAction.onClick}>
+            <Button size="xs" className="gap-1.5 h-8 px-2.5" onClick={headerAction.onClick}>
               <headerAction.icon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{headerAction.label}</span>
+              <span>{headerAction.label}</span>
             </Button>
           )}
         </div>
       </div>
 
-      {/* Shared filters */}
-      <Card className="p-2 flex-shrink-0">
-        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-end gap-2">
+      {/* Shared filters — collapsible on mobile */}
+      <MobileFilterBar
+        title="Filters"
+        summary={filterSummary}
+        activeCount={activeFilterCount}
+        actions={<Refresh onClick={handleRefresh} />}
+      >
+        <div className="grid grid-cols-2 sm:flex sm:flex-row flex-wrap items-stretch sm:items-end gap-2">
           <div className="space-y-1">
             <Label className="text-xs">From</Label>
             <Input
               type="date"
-              className="h-8 w-36 text-sm"
+              className="h-8 w-full sm:w-36 text-sm"
               value={filters.startDate}
               onChange={(e) => setFilters((f) => ({ ...f, startDate: e.target.value }))}
             />
@@ -472,12 +504,12 @@ export default function BillingAndInvoicingMain() {
             <Label className="text-xs">To</Label>
             <Input
               type="date"
-              className="h-8 w-36 text-sm"
+              className="h-8 w-full sm:w-36 text-sm"
               value={filters.endDate}
               onChange={(e) => setFilters((f) => ({ ...f, endDate: e.target.value }))}
             />
           </div>
-          <div className="space-y-1 w-full sm:w-48">
+          <div className="col-span-2 space-y-1 w-full sm:w-48">
             <Label className="text-xs">Customer</Label>
             <FormSelect
               options={customers}
@@ -490,7 +522,7 @@ export default function BillingAndInvoicingMain() {
               isClearable
             />
           </div>
-          <div className="space-y-1 w-full sm:w-48">
+          <div className="col-span-2 space-y-1 w-full sm:w-48">
             <Label className="text-xs">Product</Label>
             <FormSelect
               options={productOptions}
@@ -503,7 +535,7 @@ export default function BillingAndInvoicingMain() {
               isClearable
             />
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="col-span-2 flex items-center justify-end sm:justify-start gap-1.5">
             <Button
               variant="ghost"
               size="xs"
@@ -520,10 +552,12 @@ export default function BillingAndInvoicingMain() {
               <X className="h-3.5 w-3.5" />
               Reset
             </Button>
-            <Refresh onClick={handleRefresh} />
+            <span className="hidden md:inline-flex">
+              <Refresh onClick={handleRefresh} />
+            </span>
           </div>
         </div>
-      </Card>
+      </MobileFilterBar>
 
       <BillingAndInvoicingKpis
         stats={stats}
@@ -534,47 +568,62 @@ export default function BillingAndInvoicingMain() {
       <Tabs
         value={activeTab}
         onValueChange={handleTabChange}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        className={cn(
+          "flex flex-col",
+          !isMobile && "min-h-0 flex-1 overflow-hidden"
+        )}
       >
-        <TabsList className="grid w-full grid-cols-3 lg:grid-cols-6 mb-2 flex-shrink-0 h-auto gap-1">
-          <TabsTrigger value="awaiting" className="gap-1 text-xs sm:text-sm">
-            <PackageCheck className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Awaiting</span>
+        <TabsList
+          scrollable
+          className="flex w-full overflow-x-auto no-scrollbar lg:grid lg:grid-cols-6 mb-2 flex-shrink-0 h-auto gap-1"
+        >
+          <TabsTrigger value="awaiting" className="gap-1.5 text-xs sm:text-sm px-3">
+            <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>Awaiting</span>
           </TabsTrigger>
-          <TabsTrigger value="invoices" className="gap-1 text-xs sm:text-sm">
-            <Receipt className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Invoices</span>
+          <TabsTrigger value="invoices" className="gap-1.5 text-xs sm:text-sm px-3">
+            <Receipt className="h-3.5 w-3.5 shrink-0" />
+            <span>Invoices</span>
           </TabsTrigger>
-          <TabsTrigger value="payments" className="gap-1 text-xs sm:text-sm">
-            <History className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Payments</span>
+          <TabsTrigger value="payments" className="gap-1.5 text-xs sm:text-sm px-3">
+            <History className="h-3.5 w-3.5 shrink-0" />
+            <span>Payments</span>
           </TabsTrigger>
-          <TabsTrigger value="creditNotes" className="gap-1 text-xs sm:text-sm">
-            <FileText className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Credit Notes</span>
+          <TabsTrigger value="creditNotes" className="gap-1.5 text-xs sm:text-sm px-3">
+            <FileText className="h-3.5 w-3.5 shrink-0" />
+            <span>Credit Notes</span>
           </TabsTrigger>
-          <TabsTrigger value="collection" className="gap-1 text-xs sm:text-sm">
-            <Wallet className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Collection</span>
+          <TabsTrigger value="collection" className="gap-1.5 text-xs sm:text-sm px-3">
+            <Wallet className="h-3.5 w-3.5 shrink-0" />
+            <span>Collection</span>
           </TabsTrigger>
-          <TabsTrigger value="ledger" className="gap-1 text-xs sm:text-sm">
-            <BookOpen className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Customer Ledger</span>
+          <TabsTrigger value="ledger" className="gap-1.5 text-xs sm:text-sm px-3">
+            <BookOpen className="h-3.5 w-3.5 shrink-0" />
+            <span>Customer Ledger</span>
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="awaiting" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="overflow-y-auto flex-1 pb-4">
+        <TabsContent
+          value="awaiting"
+          className={cn(
+            "mt-0 flex flex-col",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
+        >
+          <div className={cn(!isMobile && "overflow-y-auto flex-1", "pb-4")}>
             <DispatchedOrdersTab sharedFilters={awaitingFilters} />
           </div>
         </TabsContent>
 
         <TabsContent
           value="invoices"
-          className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden gap-2"
+          className={cn(
+            "mt-0 flex flex-col gap-2",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
         >
-          <Card className="p-1 flex-shrink-0">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <Card className="p-2 flex-shrink-0">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
               <div className="relative flex-1 min-w-0">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <Input
@@ -584,47 +633,56 @@ export default function BillingAndInvoicingMain() {
                   className="pl-9 h-8 text-sm"
                 />
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
-                  Group by:
-                </span>
-                <div className="w-36">
-                  <FormSelect
-                    name="groupBy"
-                    options={[
-                      { id: null, name: "No Grouping" },
-                      { id: "customer", name: "Customer" },
-                    ]}
-                    value={groupBy}
-                    onChange={(value) => setGroupBy(value ?? null)}
-                    placeholder="None"
-                    isSearchable={false}
-                    isClearable={false}
-                  />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 flex-1 min-w-[9.5rem] sm:flex-none">
+                  <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
+                    Group:
+                  </span>
+                  <div className="flex-1 sm:w-36">
+                    <FormSelect
+                      name="groupBy"
+                      options={[
+                        { id: null, name: "No Grouping" },
+                        { id: "customer", name: "Customer" },
+                      ]}
+                      value={groupBy}
+                      onChange={(value) => setGroupBy(value ?? null)}
+                      placeholder="None"
+                      isSearchable={false}
+                      isClearable={false}
+                    />
+                  </div>
                 </div>
-                <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
-                  Status:
-                </span>
-                <div className="w-40">
-                  <FormSelect
-                    name="invoiceStatus"
-                    options={INVOICE_LIST_STATUS_FILTER_OPTIONS}
-                    value={invoiceStatus}
-                    onChange={(value) => setInvoiceStatus(value ?? "OPEN")}
-                    placeholder="Status"
-                    isSearchable={false}
-                    isClearable={false}
-                  />
+                <div className="flex items-center gap-1.5 flex-1 min-w-[9.5rem] sm:flex-none">
+                  <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
+                    Status:
+                  </span>
+                  <div className="flex-1 sm:w-40">
+                    <FormSelect
+                      name="invoiceStatus"
+                      options={INVOICE_LIST_STATUS_FILTER_OPTIONS}
+                      value={invoiceStatus}
+                      onChange={(value) => setInvoiceStatus(value ?? "OPEN")}
+                      placeholder="Status"
+                      isSearchable={false}
+                      isClearable={false}
+                    />
+                  </div>
                 </div>
+                <Refresh onClick={handleRefresh} />
               </div>
-              <Refresh onClick={handleRefresh} />
             </div>
           </Card>
-          <Card className="p-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <Card
+            className={cn(
+              "p-2 flex flex-col",
+              !isMobile && "min-h-0 flex-1 overflow-hidden"
+            )}
+          >
             {loadingOutstanding ? (
               <p className="text-xs text-muted-foreground py-4 text-center">Loading…</p>
             ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className={cn(!isMobile && "min-h-0 flex-1 overflow-y-auto")}>
                 <OutstandingInvoicesQueue
                   groups={filteredGroups}
                   flatInvoices={filteredFlatInvoices}
@@ -638,8 +696,11 @@ export default function BillingAndInvoicingMain() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="payments" className="mt-0 flex-1 min-h-0 flex flex-col gap-2">
-          <Card className="p-1 flex-shrink-0">
+        <TabsContent
+          value="payments"
+          className={cn("mt-0 flex flex-col gap-2", !isMobile && "flex-1 min-h-0")}
+        >
+          <Card className="p-2 flex-shrink-0">
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
               <Input
@@ -653,7 +714,7 @@ export default function BillingAndInvoicingMain() {
               />
             </div>
           </Card>
-          <div className="flex-1 min-h-0">
+          <div className={cn(!isMobile && "flex-1 min-h-0")}>
             <Table
               data={payments}
               columns={columns}
@@ -669,6 +730,7 @@ export default function BillingAndInvoicingMain() {
               sorting={sorting}
               setSorting={setSorting}
               pagination
+              fillHeight={!isMobile}
               emptyMessage="No customer payments found"
               expandedRowIds={expandedPaymentIds}
               renderExpandedRow={(p) => (
@@ -678,7 +740,10 @@ export default function BillingAndInvoicingMain() {
           </div>
         </TabsContent>
 
-        <TabsContent value="creditNotes" className="mt-0 flex-1 min-h-0 flex flex-col gap-2">
+        <TabsContent
+          value="creditNotes"
+          className={cn("mt-0 flex flex-col gap-2", !isMobile && "flex-1 min-h-0")}
+        >
           <CreditDebitNotesTab
             type="credit"
             customers={customers}
@@ -687,7 +752,10 @@ export default function BillingAndInvoicingMain() {
           />
         </TabsContent>
 
-        <TabsContent value="collection" className="mt-0 flex-1 min-h-0 overflow-y-auto">
+        <TabsContent
+          value="collection"
+          className={cn("mt-0", !isMobile && "flex-1 min-h-0 overflow-y-auto")}
+        >
           <CollectionTab
             filters={filters}
             collectibleParams={{
@@ -699,7 +767,13 @@ export default function BillingAndInvoicingMain() {
           />
         </TabsContent>
 
-        <TabsContent value="ledger" className="mt-0 flex-1 min-h-0 flex flex-col overflow-hidden">
+        <TabsContent
+          value="ledger"
+          className={cn(
+            "mt-0 flex flex-col",
+            !isMobile && "flex-1 min-h-0 overflow-hidden"
+          )}
+        >
           <CustomerLedgerTab customers={customers} filters={filters} />
         </TabsContent>
       </Tabs>

@@ -25,7 +25,7 @@ function fmt(n) {
  */
 function InvoicesTable({ invoices, selectedIds, selectedVendorId, getVendorId, onToggleInvoice }) {
   return (
-    <RawTable>
+    <RawTable className="min-w-[46rem]">
       <TableHeader>
         <TableRow>
           <TableHead className="w-10" />
@@ -113,7 +113,7 @@ function VendorGroupCard({ group, selectedIds, selectedVendorId, onToggleGroup, 
       <div className="flex items-stretch border-b bg-muted/30">
         <button
           type="button"
-          className="flex-1 flex items-center justify-between gap-3 px-3 py-3 text-left hover:bg-muted/50 transition-colors"
+          className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 sm:py-3 text-left hover:bg-muted/50 transition-colors"
           onClick={() => setExpanded((v) => !v)}
         >
           <div className="flex items-start gap-2 min-w-0">
@@ -122,17 +122,17 @@ function VendorGroupCard({ group, selectedIds, selectedVendorId, onToggleGroup, 
             ) : (
               <ChevronRight className="h-4 w-4 mt-0.5 shrink-0 text-muted-foreground" />
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                <span className="font-semibold text-sm truncate">{displayName}</span>
+                <span className="font-semibold text-sm break-words">{displayName}</span>
                 {group.vendorCode && (
                   <span className="text-xs text-muted-foreground font-normal">({group.vendorCode})</span>
                 )}
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 pl-6 sm:pl-0 shrink-0">
             <Badge className="text-[10px] h-5 bg-orange-100 text-orange-800 hover:bg-orange-100 border-orange-200 font-semibold">
               Total Outstanding: {fmt(totalOutstanding)}
             </Badge>

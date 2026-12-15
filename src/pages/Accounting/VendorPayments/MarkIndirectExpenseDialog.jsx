@@ -145,7 +145,7 @@ export default function MarkIndirectExpenseDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="!w-[75vw] !max-w-[75vw] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-0.75rem)] sm:w-[92vw] lg:w-[75vw] max-w-[1100px] max-h-[92dvh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle>Mark Indirect Expense</DialogTitle>
         </DialogHeader>
