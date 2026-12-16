@@ -62,4 +62,5 @@
 | KB-055 | Financial dashboard section filters | PRD-4.32, DD-2.1, FD-2.4, req-049 |
 | KB-056 | Operations dashboard three clocks | PRD-4.33, DD-2.2, FD-2.6, req-051 |
 | KB-057 | Operations header date, customer, and product | PRD-4.34, DD-2.2, FD-2.6, req-052 |
+| KB-058 | Raise vendor outstanding from awaiting bills | PRD-4.36, PRD-4.4, DD-2.1, req-054 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |

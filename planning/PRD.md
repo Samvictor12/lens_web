@@ -5,7 +5,7 @@ requirements:
   - {id: PRD-4.1, title: "Billing and invoicing merge", status: shipped, module: accounting, line: 48, end: 65, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
   - {id: PRD-4.2, title: "Income and loans workspace", status: shipped, module: accounting, line: 66, end: 76, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
   - {id: PRD-4.3, title: "Customer 360 view", status: shipped, module: accounting, line: 77, end: 87, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.3]}
-  - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 88, end: 102, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
+  - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 105, end: 119, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
   - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 103, end: 115, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
   - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 129, end: 142, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
   - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 164, end: 171, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
@@ -37,7 +37,8 @@ requirements:
   - {id: PRD-4.32, title: "Financial dashboard month, year, and customer filters", status: shipped, module: accounting, line: 585, end: 610, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-049"}
   - {id: PRD-4.33, title: "Operations dashboard section filters and layout", status: shipped, module: sales, line: 610, end: 687, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-051"}
   - {id: PRD-4.34, title: "Operations header date, customer, and product", status: shipped, module: sales, line: 689, end: 709, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-052"}
-  - {id: PRD-4.35, title: "Operations date defaults to the current month", status: shipped, module: sales, line: 710, end: 727, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-053"}
+  - {id: PRD-4.35, title: "Operations date defaults to the current month", status: shipped, module: sales, line: 711, end: 728, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-053"}
+  - {id: PRD-4.36, title: "Raise vendor outstanding from awaiting bills", status: shipped, module: accounting, line: 729, end: 747, tsd: [], dd: [DD-2.1], sd: [], fd: [], note: "req-054"}
 ---
 
 # Project Requirements Document
@@ -724,6 +725,25 @@ When the summary is asked for with both dates omitted, it uses that same current
 - A chosen date range survives a tab switch.
 - A summary with both dates omitted uses the current calendar month.
 - Customer, Product, sales performance, stock, and the today sections stay as they are.
+
+## PRD-4.36 Raise vendor outstanding from awaiting bills
+
+**Status:** shipped (`req-054`, 2026-12-14). Extends PRD-4.4.
+
+Vendor & payments → Awaiting Bills can raise a vendor bill the same way Billing raises a customer invoice from an awaiting order, and the same way Purchase Orders raises a vendor bill.
+
+Each awaiting vendor group and each purchase order in that group has a Raise action. Raise opens the existing Create Vendor Invoice dialog with the vendor locked and those purchase orders preselected (dialog title Raise Vendor Bill). Saving registers the vendor invoice and that amount becomes vendor outstanding.
+
+The Awaiting Bills header Register Bill still opens the dialog with no vendor or purchase orders locked. Vendor Bills Record Payment is unchanged. Purchase Orders Raise Vendor Bill is unchanged.
+
+### Acceptance
+
+- Awaiting Bills shows Raise on each vendor group and on each purchase order row.
+- Raise on a purchase order opens Create Vendor Invoice with that vendor locked and that purchase order selected.
+- Raise on a vendor group opens Create Vendor Invoice with that vendor locked and every awaiting purchase order in the group selected.
+- Saving the bill creates a vendor invoice that shows as outstanding on Vendor Bills, and billed purchase orders leave Awaiting Bills.
+- Register Bill on the Awaiting Bills header still opens an unlocked dialog.
+- Vendor Bills Record Payment and Purchase Orders Raise Vendor Bill stay as they are.
 
 ## Shipped index (legacy)
 

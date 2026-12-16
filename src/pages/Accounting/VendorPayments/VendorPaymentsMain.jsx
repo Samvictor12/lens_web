@@ -82,6 +82,7 @@ export default function VendorPaymentsMain() {
 
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false);
   const [createForVendor, setCreateForVendor] = useState("");
+  const [createForPoIds, setCreateForPoIds] = useState([]);
   const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
   const [paymentPreselectedVendorId, setPaymentPreselectedVendorId] = useState("");
   const [paymentPreselectedInvoiceIds, setPaymentPreselectedInvoiceIds] = useState([]);
@@ -312,6 +313,22 @@ export default function VendorPaymentsMain() {
     toast,
   ]);
 
+  const openCreateInvoice = useCallback((vendorId = "", poIds = []) => {
+    setCreateForVendor(vendorId ? String(vendorId) : "");
+    setCreateForPoIds(
+      Array.isArray(poIds) ? poIds.filter((id) => id != null && id !== "") : []
+    );
+    setCreateInvoiceOpen(true);
+  }, []);
+
+  const closeCreateInvoice = useCallback((open) => {
+    setCreateInvoiceOpen(open);
+    if (!open) {
+      setCreateForVendor("");
+      setCreateForPoIds([]);
+    }
+  }, []);
+
   const headerActions = useMemo(() => {
     switch (activeTab) {
       case "awaiting":
@@ -319,10 +336,7 @@ export default function VendorPaymentsMain() {
           {
             label: "Register Bill",
             icon: Plus,
-            onClick: () => {
-              setCreateForVendor(filters.vendorId || "");
-              setCreateInvoiceOpen(true);
-            },
+            onClick: () => openCreateInvoice("", []),
           },
         ];
       case "bills":
@@ -357,7 +371,7 @@ export default function VendorPaymentsMain() {
       default:
         return [];
     }
-  }, [activeTab, filters.vendorId, openRecordPayment]);
+  }, [activeTab, openCreateInvoice, openRecordPayment]);
 
   const handleViewPayment = async (p) => {
     setLoadingDetail(true);
@@ -582,7 +596,11 @@ export default function VendorPaymentsMain() {
 
         <TabsContent value="awaiting" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="overflow-y-auto flex-1 pb-4">
-            <AwaitingVendorBillsTab filters={filters} refreshKey={refreshKey} />
+            <AwaitingVendorBillsTab
+              filters={filters}
+              refreshKey={refreshKey}
+              onRaise={({ vendorId, poIds }) => openCreateInvoice(vendorId, poIds)}
+            />
           </div>
         </TabsContent>
 
@@ -714,9 +732,10 @@ export default function VendorPaymentsMain() {
 
       <CreateVendorInvoiceDialog
         open={createInvoiceOpen}
-        onOpenChange={setCreateInvoiceOpen}
+        onOpenChange={closeCreateInvoice}
         vendors={vendors}
         initialVendorId={createForVendor}
+        initialPoIds={createForPoIds}
         onCreated={() => {
           setRefreshKey((k) => k + 1);
           fetchOutstanding();

@@ -14,13 +14,13 @@ Single primary action in `VendorPaymentsMain` header per tab:
 | Debit Notes | New Debit Note |
 | Payments / Target / Ledger | (none) |
 
-No duplicate flow triggers in tab bodies.
+Awaiting Bills also has Raise on each vendor group and each purchase-order row (PRD-4.36). Other tabs do not repeat the header action in the body.
 
 ## Dialogs
 
 - **Record Payment** — `CreateVendorPaymentFromInvoicesDialog` in-page (75vw, two-column like Register Bill). Vendor change → `GET outstanding-invoices?vendorId&groupBy=flat`. Checkbox invoice picker + FIFO allocation.
 - **Mark Expense** — `MarkIndirectExpenseDialog` (extracted from `IndirectExpensesTab`).
-- **Register Bill** — unchanged `CreateVendorInvoiceDialog`; header prefills `filters.vendorId`.
+- **Register Bill** — `CreateVendorInvoiceDialog`. Header opens it with an empty vendor and no purchase orders, even when the page vendor filter is set (PRD-4.36). Awaiting Bills Raise passes that vendor and the selected purchase-order ids into the same dialog.
 
 ## Vendor Bills selection
 
