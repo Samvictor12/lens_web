@@ -2,12 +2,20 @@ import prisma from "../config/prisma.js";
 import { APIError } from "../middleware/errorHandler.js";
 import InventoryService from "./inventory.service.js";
 import ExcelJS from "exceljs";
-import { PO_UNBILLED_LIST_STATUSES } from "../utils/poPayable.js";
+import {
+  PO_UNBILLED_LIST_STATUSES,
+  RECEIPT_EDIT_BLOCKED_STATUSES,
+  round2,
+  summarizeReceiptsPricing,
+  hasActiveVendorInvoice,
+} from "../utils/poPayable.js";
+import { isAdminUser } from "../utils/freeLensApproval.js";
 import {
   resolveReceivedItemPowers,
   buildInventoryEyeFields,
   buildInwardedByReceiptKey,
   parseReceiptItemKey,
+  RECEIPT_INWARD_ITEM_SELECT,
 } from "../utils/poInwardInventory.js";
 import { generateNextPurchaseOrderNumber } from "../utils/orderNumberGenerator.js";
 
@@ -1431,7 +1439,11 @@ class PurchaseOrderService {
         throw new APIError("Purchase order not found", 404, "PO_NOT_FOUND");
       }
 
-      return this.formatPurchaseOrderResponse(purchaseOrder);
+      const hasVendorInvoice = await hasActiveVendorInvoice(prisma, id);
+      return {
+        ...this.formatPurchaseOrderResponse(purchaseOrder),
+        hasVendorInvoice,
+      };
     } catch (error) {
       if (error instanceof APIError) {
         throw error;
@@ -1716,20 +1728,31 @@ class PurchaseOrderService {
           },
         });
 
+        const updatedReceipts = [
+          ...po.receipts,
+          {
+            id: created.id,
+            totalReceivedQty,
+            subtotal,
+            taxAmount,
+            totalValue,
+          },
+        ];
+        const poPricing = summarizeReceiptsPricing(updatedReceipts);
+
         await tx.purchaseOrder.update({
           where: { id: poId },
           data: {
             receivedQty: newCumulativeReceived,
             status: newPOStatus,
-            ...(unitPrice >= 0 && {
-              unitPrice,
+            ...(poPricing.unitPrice >= 0 && {
+              unitPrice: poPricing.unitPrice,
             }),
-            ...(totalValue > 0.01 && {
-              totalValue,
-              subtotal: subtotal || totalValue - taxAmount,
-              taxAmount,
+            ...(poPricing.totalValue > 0.01 && {
+              totalValue: poPricing.totalValue,
+              subtotal: poPricing.subtotal || poPricing.totalValue - poPricing.taxAmount,
+              taxAmount: poPricing.taxAmount,
             }),
-            ...(receiptData.supplierInvoiceNo && { supplierInvoiceNo: receiptData.supplierInvoiceNo }),
             ...(receiptData.purchaseType && { purchaseType: receiptData.purchaseType }),
             ...(receiptData.placeOfSupply && { placeOfSupply: receiptData.placeOfSupply }),
             ...(receiptData.itemDescription && { itemDescription: receiptData.itemDescription }),
@@ -1788,53 +1811,184 @@ class PurchaseOrderService {
    */
   async updateReceipt(poId, receiptId, receiptData) {
     try {
+      if (!isAdminUser(receiptData.user)) {
+        throw new APIError("Only Admin can edit a receipt", 403, "FORBIDDEN");
+      }
+
       const po = await prisma.purchaseOrder.findUnique({
         where: { id: poId, deleteStatus: false },
         include: { receipts: { where: { deleteStatus: false } } },
       });
       if (!po) throw new APIError("Purchase order not found", 404, "PO_NOT_FOUND");
 
+      if (RECEIPT_EDIT_BLOCKED_STATUSES.includes(po.status)) {
+        throw new APIError(
+          "Cannot edit receipt once Vendor Invoice is registered, Paid, or Cancelled",
+          400,
+          "PO_RECEIPT_LOCKED"
+        );
+      }
+
+      if (await hasActiveVendorInvoice(prisma, poId)) {
+        throw new APIError(
+          "Cannot edit receipt after Vendor Invoice is registered",
+          400,
+          "PO_ALREADY_INVOICED"
+        );
+      }
+
       const existing = po.receipts.find((r) => r.id === receiptId);
       if (!existing) throw new APIError("Receipt not found", 404, "RECEIPT_NOT_FOUND");
 
-      // New totals from updated items
-      const newTotalQty = receiptData.receivedItems.reduce(
-        (sum, item) => sum + (parseFloat(item.receivedQty) || 0), 0
-      );
-      const newTotalValue = parseFloat(receiptData.totalValue) ||
-        receiptData.receivedItems.reduce(
-          (sum, item) => sum + ((parseFloat(item.receivedQty) || 0) * (parseFloat(item.unitPrice) || 0)), 0
+      const existingItems = Array.isArray(existing.receivedItems) ? existing.receivedItems : [];
+      const existingTotalQty =
+        parseFloat(existing.totalReceivedQty) ||
+        existingItems.reduce((sum, item) => sum + (parseFloat(item.receivedQty) || 0), 0);
+
+      // Receiving quantities are locked on existing receipts; reject any attempted qty mutation.
+      if (Array.isArray(receiptData.receivedItems) && receiptData.receivedItems.length > 0) {
+        const submittedTotalQty = receiptData.receivedItems.reduce(
+          (sum, item) => sum + (parseFloat(item.receivedQty) || 0),
+          0
         );
+        if (Math.abs(submittedTotalQty - existingTotalQty) > 0.001) {
+          throw new APIError(
+            "Receiving quantities cannot be edited",
+            400,
+            "RECEIPT_QTY_LOCKED"
+          );
+        }
+        const existingKeyMap = new Map();
+        for (const item of existingItems) {
+          if (item?.key) {
+            existingKeyMap.set(
+              item.key,
+              (existingKeyMap.get(item.key) || 0) + (parseFloat(item.receivedQty) || 0)
+            );
+          }
+        }
+        if (existingKeyMap.size > 0 && receiptData.receivedItems.every((item) => item?.key)) {
+          const submittedKeyMap = new Map();
+          for (const item of receiptData.receivedItems) {
+            submittedKeyMap.set(
+              item.key,
+              (submittedKeyMap.get(item.key) || 0) + (parseFloat(item.receivedQty) || 0)
+            );
+          }
+          if (existingKeyMap.size !== submittedKeyMap.size) {
+            throw new APIError(
+              "Receiving quantities cannot be edited",
+              400,
+              "RECEIPT_QTY_LOCKED"
+            );
+          }
+          for (const [k, qty] of existingKeyMap.entries()) {
+            if (Math.abs((submittedKeyMap.get(k) || 0) - qty) > 0.001) {
+              throw new APIError(
+                "Receiving quantities cannot be edited",
+                400,
+                "RECEIPT_QTY_LOCKED"
+              );
+            }
+          }
+        }
+      }
 
-      // Recalculate cumulative: subtract old receipt qty, add new
-      const otherReceiptsQty = po.receipts
-        .filter((r) => r.id !== receiptId)
-        .reduce((sum, r) => sum + (r.totalReceivedQty || 0), 0);
-      const newCumulativeReceived = otherReceiptsQty + newTotalQty;
+      const parseNonNegativeNumber = (value, fallback, fieldLabel) => {
+        if (value === undefined || value === null || value === "") return fallback;
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          throw new APIError(`${fieldLabel} must be a non-negative number`, 400, "VALIDATION_ERROR");
+        }
+        return round2(parsed);
+      };
 
+      const subtotal = parseNonNegativeNumber(receiptData.subtotal, existing.subtotal || 0, "Subtotal");
+      const taxAmount = parseNonNegativeNumber(receiptData.taxAmount, existing.taxAmount || 0, "Tax amount");
+      const totalValue = parseNonNegativeNumber(
+        receiptData.totalValue,
+        round2(subtotal + taxAmount),
+        "Total value"
+      );
+      const unitPrice = existingTotalQty > 0 ? subtotal / existingTotalQty : 0;
+
+      const updatedReceivedItems = existingItems.map((item) => ({
+        ...item,
+        unitPrice,
+      }));
+
+      const newCumulativeReceived = po.receipts.reduce(
+        (sum, r) => sum + (parseFloat(r.totalReceivedQty) || 0),
+        0
+      );
       const requiredQty = requiredReceiveQty(po);
-      const receiptStatus = newCumulativeReceived >= requiredQty ? "COMPLETE" : "PARTIAL";
-      // Any receipt (even partial) keeps PO as RECEIVED; only revert to DRAFT if all qty removed
-      const newPOStatus = newCumulativeReceived <= 0 ? "DRAFT" : "RECEIVED";
+      const receiptStatus = newCumulativeReceived >= requiredQty - 0.001 ? "COMPLETE" : "PARTIAL";
+      const newPOStatus =
+        po.status === "CLOSED"
+          ? "CLOSED"
+          : newCumulativeReceived <= 0
+            ? "DRAFT"
+            : newCumulativeReceived >= requiredQty - 0.001
+              ? "RECEIVED"
+              : "PO_PARTIAL_RECEIVED";
 
-      // Run in a transaction: update receipt, update PO, create log
-      const [updatedReceipt, , log] = await prisma.$transaction([
+      const resolvedActualDeliveryDate = receiptData.actualDeliveryDate
+        ? new Date(receiptData.actualDeliveryDate)
+        : existing.actualDeliveryDate;
+      const cleanOptionalString = (val, fallback) => {
+        if (val === undefined) return fallback;
+        const trimmed = val == null ? "" : String(val).trim();
+        return trimmed ? trimmed : null;
+      };
+      const resolvedSupplierInvoiceNo = cleanOptionalString(
+        receiptData.supplierInvoiceNo,
+        existing.supplierInvoiceNo
+      );
+      const resolvedPurchaseType = cleanOptionalString(
+        receiptData.purchaseType,
+        existing.purchaseType
+      );
+      const resolvedPlaceOfSupply = cleanOptionalString(
+        receiptData.placeOfSupply,
+        existing.placeOfSupply
+      );
+      const resolvedItemDescription = cleanOptionalString(
+        receiptData.itemDescription,
+        existing.itemDescription
+      );
+      const resolvedNotes = cleanOptionalString(receiptData.notes, existing.notes);
+
+      const mergedReceipts = po.receipts.map((r) =>
+        r.id === receiptId
+          ? {
+              ...r,
+              totalReceivedQty: existingTotalQty,
+              subtotal,
+              taxAmount,
+              totalValue,
+            }
+          : r
+      );
+      const poPricing = summarizeReceiptsPricing(mergedReceipts);
+
+      // Run in a transaction: update receipt, sync PO pricing (without touching supplierInvoiceNo or inventory cost), create log
+      const [updatedReceipt] = await prisma.$transaction([
         prisma.purchaseOrderReceipt.update({
           where: { id: receiptId },
           data: {
             receivedDate: receiptData.receivedDate ? new Date(receiptData.receivedDate) : existing.receivedDate,
-            receivedItems: receiptData.receivedItems,
-            totalReceivedQty: newTotalQty,
-            totalValue: newTotalValue,
-            actualDeliveryDate: receiptData.actualDeliveryDate ? new Date(receiptData.actualDeliveryDate) : existing.actualDeliveryDate,
-            unitPrice: parseFloat(receiptData.unitPrice) || 0,
-            subtotal: parseFloat(receiptData.subtotal) || 0,
-            taxAmount: parseFloat(receiptData.taxAmount) || 0,
-            supplierInvoiceNo: receiptData.supplierInvoiceNo || null,
-            purchaseType: receiptData.purchaseType || null,
-            placeOfSupply: receiptData.placeOfSupply || null,
-            itemDescription: receiptData.itemDescription || null,
-            notes: receiptData.notes || null,
+            receivedItems: updatedReceivedItems,
+            totalReceivedQty: existingTotalQty,
+            totalValue,
+            actualDeliveryDate: resolvedActualDeliveryDate,
+            unitPrice,
+            subtotal,
+            taxAmount,
+            supplierInvoiceNo: resolvedSupplierInvoiceNo,
+            purchaseType: resolvedPurchaseType,
+            placeOfSupply: resolvedPlaceOfSupply,
+            itemDescription: resolvedItemDescription,
+            notes: resolvedNotes,
             status: receiptStatus,
             updatedBy: receiptData.updatedBy,
           },
@@ -1844,7 +1998,14 @@ class PurchaseOrderService {
           data: {
             receivedQty: newCumulativeReceived,
             status: newPOStatus,
-            ...(receiptData.actualDeliveryDate && { actualDeliveryDate: new Date(receiptData.actualDeliveryDate) }),
+            unitPrice: poPricing.unitPrice,
+            subtotal: poPricing.subtotal,
+            taxAmount: poPricing.taxAmount,
+            totalValue: poPricing.totalValue,
+            purchaseType: resolvedPurchaseType,
+            placeOfSupply: resolvedPlaceOfSupply,
+            itemDescription: resolvedItemDescription,
+            ...(resolvedActualDeliveryDate && { actualDeliveryDate: resolvedActualDeliveryDate }),
             updatedBy: receiptData.updatedBy,
           },
         }),
@@ -1853,8 +2014,8 @@ class PurchaseOrderService {
             receiptNumber: existing.receiptNumber,
             purchaseOrderId: poId,
             purchaseReceiptId: receiptId,
-            receivedItems: receiptData.receivedItems,
-            totalReceivedQty: newTotalQty,
+            receivedItems: updatedReceivedItems,
+            totalReceivedQty: existingTotalQty,
             createdBy: receiptData.updatedBy,
             createdAt: new Date(),
             status: receiptStatus,
@@ -1895,6 +2056,7 @@ class PurchaseOrderService {
       });
 
       const totalReceived = receipts.reduce((sum, r) => sum + (r.totalReceivedQty || 0), 0);
+      const hasVendorInvoice = await hasActiveVendorInvoice(prisma, poId);
 
       return {
         receipts,
@@ -1902,6 +2064,7 @@ class PurchaseOrderService {
         totalReceivedQty: totalReceived,
         pendingQty: Math.max(0, po.quantity - totalReceived),
         poStatus: po.status,
+        hasVendorInvoice,
       };
     } catch (error) {
       if (error instanceof APIError) throw error;
@@ -1988,27 +2151,19 @@ class PurchaseOrderService {
 
       const receivedItems = Array.isArray(receipt.receivedItems) ? receipt.receivedItems : [];
 
-      // Fetch existing inventory items created from this receipt (include eye + ADD)
-      const existingItems = await prisma.inventoryItem.findMany({
-        where: { purchaseReceiptId: receiptId, deleteStatus: false },
+      // Fetch all receipt-created inventory items (including RESERVED qty=0 and dispatched
+      // deleteStatus=true) with INWARD_PO txns so auto-inwarded units count accurately.
+      const allReceiptItems = await prisma.inventoryItem.findMany({
+        where: { purchaseReceiptId: receiptId },
         select: {
-          id: true,
-          quantity: true,
-          rightEye: true,
-          leftEye: true,
-          rightSpherical: true,
-          rightCylindrical: true,
-          rightAdd: true,
-          leftSpherical: true,
-          leftCylindrical: true,
-          leftAdd: true,
+          ...RECEIPT_INWARD_ITEM_SELECT,
           location: { select: { id: true, name: true } },
           tray: { select: { id: true, name: true } },
         },
       });
 
-      // Key by receipt item key (supports Progressive R/L + ADD)
-      const inwardedByRow = buildInwardedByReceiptKey(existingItems, receivedItems);
+      const inwardedByRow = buildInwardedByReceiptKey(allReceiptItems, receivedItems);
+      const existingItems = allReceiptItems.filter((item) => !item.deleteStatus);
 
       return { receipt, inwardedByRow, existingItems };
     } catch (error) {
@@ -2062,20 +2217,10 @@ class PurchaseOrderService {
         receivedMap[k] = ri;
       }
 
-      // 4. Already-inwarded quantities keyed by receipt item key (R/L + ADD aware)
+      // 4. Already-inwarded quantities keyed by receipt item key (uses INWARD_PO txns)
       const existingItems = await prisma.inventoryItem.findMany({
-        where: { purchaseReceiptId: receiptId, deleteStatus: false },
-        select: {
-          quantity: true,
-          rightEye: true,
-          leftEye: true,
-          rightSpherical: true,
-          rightCylindrical: true,
-          rightAdd: true,
-          leftSpherical: true,
-          leftCylindrical: true,
-          leftAdd: true,
-        },
+        where: { purchaseReceiptId: receiptId },
+        select: RECEIPT_INWARD_ITEM_SELECT,
       });
       const alreadyInwardedByKey = buildInwardedByReceiptKey(existingItems, receivedItems);
 

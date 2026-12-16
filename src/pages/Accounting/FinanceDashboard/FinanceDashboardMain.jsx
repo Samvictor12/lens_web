@@ -98,7 +98,7 @@ export default function FinanceDashboardMain({ headerSwitch = null }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2 [&>*]:min-w-0">
         <FyTrendChart
           fyTrend={dashboard?.fyTrend}
           financialYear={{ label: financialYear.label, start: financialYear.from, end: financialYear.to }}
@@ -124,7 +124,7 @@ export default function FinanceDashboardMain({ headerSwitch = null }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-5 [&>*]:min-w-0">
         <div className="col-span-1 lg:col-span-2">
           <ExpenseBreakupChart expenseBreakup={dashboard?.expenseBreakup} loading={loading} asOf={asOfLabel} />
         </div>

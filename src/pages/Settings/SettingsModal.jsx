@@ -358,7 +358,7 @@ function CompanyTab() {
     companyName: "", gstin: "", logo: "", address: "",
     city: "", state: "", pincode: "", phone: "", email: "", website: "", tagline: "",
     gstRates: DEFAULT_GST_RATES,
-    pan: "", stateCode: "", bankAccountNo: "", bankName: "", ifsc: "", electronicRefNo: "",
+    pan: "", stateCode: "", hsn: "", bankAccountNo: "", bankName: "", ifsc: "", electronicRefNo: "",
     gstPercent: "0",
     sgstPercent: "0",
   });
@@ -376,6 +376,7 @@ function CompanyTab() {
         gstRates: Array.isArray(rates) && rates.length > 0 ? rates : DEFAULT_GST_RATES,
         pan: attrs.pan || "",
         stateCode: attrs.stateCode || "",
+        hsn: attrs.hsn || attrs.defaultHsn || attrs.gstHsn || "",
         bankAccountNo: attrs.bankAccountNo || "",
         bankName: attrs.bankName || "",
         ifsc: attrs.ifsc || "",
@@ -418,7 +419,7 @@ function CompanyTab() {
     setSaving(true);
     try {
       const {
-        gstRates, pan, stateCode, bankAccountNo, bankName, ifsc, electronicRefNo,
+        gstRates, pan, stateCode, hsn, bankAccountNo, bankName, ifsc, electronicRefNo,
         gstPercent, sgstPercent,
         ...companyFields
       } = form;
@@ -428,6 +429,7 @@ function CompanyTab() {
           gstRates,
           pan: (pan || "").trim(),
           stateCode: (stateCode || "").trim(),
+          hsn: (hsn || "").trim(),
           bankAccountNo: (bankAccountNo || "").trim(),
           bankName: (bankName || "").trim(),
           ifsc: (ifsc || "").trim().toUpperCase(),
@@ -529,7 +531,7 @@ function CompanyTab() {
       <div className="space-y-3 border rounded-lg p-4">
         <Label className="text-sm font-medium">Tax Invoice — Seller details</Label>
         <p className="text-xs text-muted-foreground">
-          Shown on invoice preview/print (PAN, state code, bank footer). Stored in company custom attributes.
+          Shown on invoice preview/print (PAN, state code, HSN, bank footer). Stored in company custom attributes.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <FieldRow label="PAN">
@@ -545,6 +547,13 @@ function CompanyTab() {
               value={form.stateCode || ""}
               onChange={set("stateCode")}
               placeholder="e.g. 33"
+            />
+          </FieldRow>
+          <FieldRow label="HSN Code" hint="Shown in Seller details on Tax Invoice (e.g. 90015000)">
+            <Input
+              value={form.hsn || ""}
+              onChange={set("hsn")}
+              placeholder="e.g. 90015000"
             />
           </FieldRow>
           <FieldRow label="Bank A/C No">

@@ -23,8 +23,8 @@ export default function CollectionByCustomerTable({ rows, loading, asOf }) {
 
   return (
     <Card className="shadow-none h-full rounded-2xl border-slate-200/80 bg-white">
-      <CardHeader className="pb-1 pt-3 px-4">
-        <CardTitle className="text-sm font-bold text-slate-900 flex w-full items-center justify-between gap-2">
+      <CardHeader className="pb-1 pt-3 px-3 sm:px-4">
+        <CardTitle className="text-sm font-bold text-slate-900 flex w-full flex-wrap items-center justify-between gap-2">
           <span>Collection — Target vs Actual</span>
           <ReportDownloadButton
             label="Download Excel"
@@ -45,12 +45,12 @@ export default function CollectionByCustomerTable({ rows, loading, asOf }) {
           />
         </CardTitle>
       </CardHeader>
-      <CardContent className="px-4 pb-4">
+      <CardContent className="px-3 sm:px-4 pb-4">
         {loading ? (
           <div className="h-56 flex items-center justify-center text-sm text-muted-foreground">Loading…</div>
         ) : (
           <div className="max-h-72 overflow-auto">
-            <table className="w-full text-sm border-separate border-spacing-0">
+            <table className="w-full min-w-[28rem] text-xs sm:text-sm border-separate border-spacing-0">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-muted text-xs">
                   <th className="p-2 text-left bg-muted">Customer</th>

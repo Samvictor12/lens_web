@@ -158,8 +158,16 @@ All colors MUST be HSL.
   }
 
   #root {
-    min-height: 100vh;
+    min-height: 100dvh;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @keyframes finance-panel-in {

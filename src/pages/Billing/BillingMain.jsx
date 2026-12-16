@@ -16,6 +16,8 @@ import { ViewToggle } from "@/components/ui/view-toggle";
 import { CardGrid } from "@/components/ui/card-grid";
 import { Refresh } from "@/components/ui/Refresh";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { getInvoices, getInvoiceStats } from "@/services/invoice";
 
@@ -150,6 +152,7 @@ function useBillingColumns(onView, onPay) {
 // ─── Main component ───────────────────────────────────────────────────────────
 export default function BillingMain() {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState("dashboard");
   const [createOpen, setCreateOpen] = useState(false);
@@ -296,7 +299,12 @@ export default function BillingMain() {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden p-1 sm:p-1 md:p-3 gap-2">
+    <div
+      className={cn(
+        "flex flex-col gap-2 p-2 sm:p-2 md:p-3",
+        isMobile ? "min-h-0 pb-6" : "h-full min-h-0 overflow-hidden"
+      )}
+    >
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
@@ -308,11 +316,11 @@ export default function BillingMain() {
         <div className="flex gap-1.5">
           <Button
             size="xs"
-            className="gap-1.5 h-8"
+            className="gap-1.5 h-8 px-2.5"
             onClick={() => setCreateOpen(true)}
           >
             <Plus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Create Invoice</span>
+            <span>Create Invoice</span>
           </Button>
         </div>
       </div>
@@ -321,32 +329,35 @@ export default function BillingMain() {
       <Tabs
         value={activeTab}
         onValueChange={setActiveTab}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        className={cn("flex flex-col", !isMobile && "min-h-0 flex-1 overflow-hidden")}
       >
-        <TabsList className="grid w-full grid-cols-3 mb-4 flex-shrink-0">
+        <TabsList
+          scrollable
+          className="flex w-full overflow-x-auto no-scrollbar sm:grid sm:grid-cols-3 mb-3 flex-shrink-0"
+        >
           <TabsTrigger value="dashboard" className="gap-1.5">
-            <LayoutDashboard className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Dashboard</span>
-            <span className="sm:hidden">Dash</span>
+            <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
+            <span>Dashboard</span>
           </TabsTrigger>
           <TabsTrigger value="dispatched" className="gap-1.5">
-            <PackageCheck className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Awaiting Invoice</span>
-            <span className="sm:hidden">Awaiting Inv.</span>
+            <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>Awaiting Invoice</span>
           </TabsTrigger>
           <TabsTrigger value="invoices" className="gap-1.5">
-            <Receipt className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Invoices</span>
-            <span className="sm:hidden">Invoices</span>
+            <Receipt className="h-3.5 w-3.5 shrink-0" />
+            <span>Invoices</span>
           </TabsTrigger>
         </TabsList>
 
         {/* ── Dashboard Tab ─────────────────────────────────────────────────── */}
         <TabsContent
           value="dashboard"
-          className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden"
+          className={cn(
+            "mt-0 flex flex-col",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
         >
-          <div className="overflow-y-auto flex-1 pb-4">
+          <div className={cn(!isMobile && "overflow-y-auto flex-1", "pb-4")}>
             <BillingDashboard
               stats={stats}
               statsLoading={statsLoading}
@@ -360,9 +371,12 @@ export default function BillingMain() {
         {/* ── Dispatch Orders Tab ───────────────────────────────────────────── */}
         <TabsContent
           value="dispatched"
-          className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden"
+          className={cn(
+            "mt-0 flex flex-col",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
         >
-          <div className="overflow-y-auto flex-1 pb-4">
+          <div className={cn(!isMobile && "overflow-y-auto flex-1", "pb-4")}>
             <DispatchedOrdersTab
               onBillCustomer={(customerId) => {
                 setCreateForCustomer(customerId);
@@ -375,10 +389,13 @@ export default function BillingMain() {
         {/* ── Invoices Tab ──────────────────────────────────────────────────── */}
         <TabsContent
           value="invoices"
-          className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden"
+          className={cn(
+            "mt-0 flex flex-col",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
         >
           {/* Search + View + Filter bar */}
-          <Card className="p-1 sm:p-1 flex-shrink-0 mb-4">
+          <Card className="p-2 flex-shrink-0 mb-3">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <div className="relative flex-1">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
@@ -400,7 +417,7 @@ export default function BillingMain() {
                 }}
                 options={INVOICE_GROUP_OPTIONS}
               />
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <Refresh onClick={handleRefresh} />
                 {!groupBy && <ViewToggle view={view} onViewChange={setView} />}
                 <BillingFilter
@@ -420,7 +437,7 @@ export default function BillingMain() {
 
           {/* Grouped view */}
           {groupBy ? (
-            <div className="flex-1 min-h-0 overflow-y-auto pb-4">
+            <div className={cn(!isMobile && "flex-1 min-h-0 overflow-y-auto", "pb-4")}>
               {isLoading ? (
                 <Card className="p-8 text-center text-sm text-muted-foreground">
                   Loading invoices…
@@ -445,7 +462,7 @@ export default function BillingMain() {
             <>
               {/* Table View */}
               {view === "table" && (
-                <div className="flex-1 min-h-0">
+                <div className={cn(!isMobile && "flex-1 min-h-0")}>
                   <Table
                     data={invoices}
                     columns={columns}
@@ -461,6 +478,7 @@ export default function BillingMain() {
                     sorting={sorting}
                     setSorting={setSorting}
                     pagination={true}
+                    fillHeight={!isMobile}
                     emptyMessage="No invoices found"
                   />
                 </div>
@@ -468,7 +486,7 @@ export default function BillingMain() {
 
               {/* Card View */}
               {view === "card" && (
-                <div className="flex-1 min-h-0">
+                <div className={cn(!isMobile && "flex-1 min-h-0")}>
                   <CardGrid
                     items={invoices}
                     renderCard={(inv) => (

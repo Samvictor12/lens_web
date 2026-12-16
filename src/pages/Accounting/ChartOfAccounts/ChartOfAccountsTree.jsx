@@ -49,31 +49,33 @@ function GroupNode({ group, depth, onEditLedger, onViewSummary, onViewStatement 
     (group.childGroups?.length > 0) || (group.ledgers?.length > 0);
 
   return (
-    <div className={cn(depth > 0 && "ml-4 border-l pl-2")}>
-      <div className="flex items-center gap-2 py-1.5 text-sm">
+    <div className={cn(depth > 0 && "ml-2 sm:ml-4 border-l pl-2")}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-sm">
         {hasChildren ? (
           <button type="button" onClick={() => setOpen((v) => !v)} className="shrink-0">
             {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
           </button>
         ) : (
-          <span className="w-3.5" />
+          <span className="w-3.5 shrink-0" />
         )}
         <FolderTree className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-        <span className="font-medium flex-1">{group.groupName}</span>
-        <Badge variant="outline" className={cn("text-[10px]", TYPE_BADGE[group.nature])}>
-          {group.nature}
-        </Badge>
-        {group.pnlClassification && group.pnlClassification !== "NOT_APPLICABLE" && (
-          <Badge variant="secondary" className="text-[10px]">
-            {group.pnlClassification.replace(/_/g, " ")}
+        <span className="font-medium min-w-[7rem] flex-1">{group.groupName}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="outline" className={cn("text-[10px]", TYPE_BADGE[group.nature])}>
+            {group.nature}
           </Badge>
-        )}
-        <span className="font-mono text-xs text-muted-foreground">{group.groupCode}</span>
-        {onViewSummary && (
-          <Button variant="ghost" size="xs" className="h-6 text-xs" onClick={() => onViewSummary(group)}>
-            Summary
-          </Button>
-        )}
+          {group.pnlClassification && group.pnlClassification !== "NOT_APPLICABLE" && (
+            <Badge variant="secondary" className="text-[10px]">
+              {group.pnlClassification.replace(/_/g, " ")}
+            </Badge>
+          )}
+          <span className="font-mono text-xs text-muted-foreground">{group.groupCode}</span>
+          {onViewSummary && (
+            <Button variant="ghost" size="xs" className="h-6 text-xs" onClick={() => onViewSummary(group)}>
+              Summary
+            </Button>
+          )}
+        </div>
       </div>
 
       {open && (
@@ -81,24 +83,26 @@ function GroupNode({ group, depth, onEditLedger, onViewSummary, onViewStatement 
           {(group.ledgers || []).map((l) => (
             <div
               key={l.id}
-              className="flex items-center gap-2 py-1 pl-6 text-xs hover:bg-muted/40 rounded"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 pl-4 sm:pl-6 text-xs hover:bg-muted/40 rounded"
             >
               <BookOpen className="h-3 w-3 text-muted-foreground shrink-0" />
-              <span className="font-mono text-muted-foreground">{l.ledgerCode}</span>
-              <span className="flex-1">{l.ledgerName}</span>
-              {l.isGroupLedger && (
-                <Badge variant="outline" className="text-[10px]">Control</Badge>
-              )}
-              {!l.isGroupLedger && onEditLedger && (
-                <Button variant="ghost" size="xs" className="h-6" onClick={() => onEditLedger(l)}>
-                  Edit
-                </Button>
-              )}
-              {!l.isGroupLedger && onViewStatement && (
-                <Button variant="ghost" size="xs" className="h-6" onClick={() => onViewStatement(l)}>
-                  Statement
-                </Button>
-              )}
+              <span className="font-mono text-muted-foreground shrink-0">{l.ledgerCode}</span>
+              <span className="min-w-[8rem] flex-1">{l.ledgerName}</span>
+              <div className="flex items-center gap-1">
+                {l.isGroupLedger && (
+                  <Badge variant="outline" className="text-[10px]">Control</Badge>
+                )}
+                {!l.isGroupLedger && onEditLedger && (
+                  <Button variant="ghost" size="xs" className="h-6" onClick={() => onEditLedger(l)}>
+                    Edit
+                  </Button>
+                )}
+                {!l.isGroupLedger && onViewStatement && (
+                  <Button variant="ghost" size="xs" className="h-6" onClick={() => onViewStatement(l)}>
+                    Statement
+                  </Button>
+                )}
+              </div>
             </div>
           ))}
           {(group.childGroups || []).map((cg) => (

@@ -621,7 +621,19 @@ export class VendorInvoiceService {
     const invoice = await prisma.vendorInvoice.findFirst({
       where: { id: invoiceId, deleteStatus: false },
       include: {
-        items: { include: { purchaseOrder: { select: PO_PAYABLE_SELECT } } },
+        items: {
+          include: {
+            purchaseOrder: {
+              select: {
+                ...PO_PAYABLE_SELECT,
+                receipts: {
+                  where: { deleteStatus: false },
+                  select: { inwardedQty: true, totalReceivedQty: true },
+                },
+              },
+            },
+          },
+        },
       },
     });
     if (!invoice) throw new APIError('Vendor invoice not found', 404, 'NOT_FOUND');

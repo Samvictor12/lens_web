@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import prisma from '../../config/prisma.js';
 import saleOrderWorkflowService, {
   computeQueueSoftAllocation,
 } from '../../services/saleOrderWorkflowService.js';
 import SaleOrderService from '../../services/saleOrderService.js';
 import InventoryService from '../../services/inventory.service.js';
+import purchaseOrderService from '../../services/purchaseOrderService.js';
 import {
   getSoQueueStockStatus,
   getQueueEyeBadgeInfo,
@@ -49,22 +50,33 @@ describe('FIFO stock matching & soft-allocation regressions', () => {
   let progCategory;
   let type;
 
-  beforeEach(async () => {
-    user = await prisma.user.findFirst({ where: { delete_status: false } });
-    customer = await prisma.customer.findFirst({ where: { delete_status: false } });
-    location = await prisma.locationMaster.findFirst({ where: { deleteStatus: false } });
+  beforeAll(async () => {
+    [
+      user,
+      customer,
+      location,
+      lens,
+      coating,
+      svCategory,
+      progCategory,
+      type,
+    ] = await Promise.all([
+      prisma.user.findFirst({ where: { delete_status: false } }),
+      prisma.customer.findFirst({ where: { delete_status: false } }),
+      prisma.locationMaster.findFirst({ where: { deleteStatus: false } }),
+      prisma.lensProductMaster.findFirst({ where: { deleteStatus: false } }),
+      prisma.lensCoatingMaster.findFirst({ where: { deleteStatus: false } }),
+      prisma.lensCategoryMaster.findFirst({
+        where: { deleteStatus: false, name: { contains: 'Single', mode: 'insensitive' } },
+      }),
+      prisma.lensCategoryMaster.findFirst({
+        where: { deleteStatus: false, name: { contains: 'Prog', mode: 'insensitive' } },
+      }),
+      prisma.lensTypeMaster.findFirst({ where: { deleteStatus: false } }),
+    ]);
     tray = await prisma.trayMaster.findFirst({
       where: { location_id: location.id, deleteStatus: false },
     });
-    lens = await prisma.lensProductMaster.findFirst({ where: { deleteStatus: false } });
-    coating = await prisma.lensCoatingMaster.findFirst({ where: { deleteStatus: false } });
-    svCategory = await prisma.lensCategoryMaster.findFirst({
-      where: { deleteStatus: false, name: { contains: 'Single', mode: 'insensitive' } },
-    });
-    progCategory = await prisma.lensCategoryMaster.findFirst({
-      where: { deleteStatus: false, name: { contains: 'Prog', mode: 'insensitive' } },
-    });
-    type = await prisma.lensTypeMaster.findFirst({ where: { deleteStatus: false } });
   });
 
   it('0/0 SO does not wildcard-match non-zero right-slot items via NULL left columns, and enforces Progressive eye handedness', async () => {
@@ -1015,5 +1027,233 @@ describe('FIFO stock matching & soft-allocation regressions', () => {
     });
     expect(initialTwo.rightEyeItemId).toBe('inv_2');
     expect(initialTwo.leftEyeItemId).toBe('inv_2');
+  });
+
+  it('RX Bifocal pair PO shows 1 RE + 1 LE (not 2 each) and auto-inwarding 1+1 from 2+2 received leaves exactly 1+1 pending in Inward to Inventory', { timeout: 15000 }, async () => {
+    const bifocalCat = await prisma.lensCategoryMaster.findFirst({
+      where: { deleteStatus: false, name: { contains: 'Bifocal', mode: 'insensitive' } },
+    });
+    const rxLens = await prisma.lensProductMaster.findFirst({
+      where: {
+        deleteStatus: false,
+        category_id: bifocalCat.id,
+        type: { name: 'RX' },
+      },
+      include: { type: true },
+    });
+    const vendor = await prisma.vendor.findFirst({ where: { delete_status: false } });
+    const locationTray = await prisma.locationTrayMaster.findFirst({
+      where: { deleteStatus: false, activeStatus: true },
+    });
+    expect(bifocalCat).toBeTruthy();
+    expect(rxLens).toBeTruthy();
+    expect(vendor).toBeTruthy();
+    expect(locationTray).toBeTruthy();
+
+    const ts = Date.now();
+    const rxLocation = await prisma.locationMaster.create({
+      data: {
+        name: `TEST-RX-LOC-${ts}`,
+        godownType: 'RX',
+        createdBy: user.id,
+      },
+    });
+    const tempTray = await prisma.trayMaster.create({
+      data: {
+        name: `TEST-RCPT-TRAY-${ts}`,
+        location_id: rxLocation.id,
+        capacity: 50,
+        createdBy: user.id,
+      },
+    });
+
+    const so = await prisma.saleOrder.create({
+      data: {
+        orderNo: `TEST-RX-RCPT-${ts}`,
+        customerId: customer.id,
+        status: 'PO_RECEIVED',
+        procurementType: 'RX',
+        rightEye: true,
+        leftEye: true,
+        lens_id: rxLens.id,
+        category_id: bifocalCat.id,
+        coating_id: coating?.id ?? null,
+        Type_id: rxLens.type_id ?? type?.id ?? null,
+        rightSpherical: '0.75',
+        rightCylindrical: '-0.50',
+        rightAdd: '3.00',
+        leftSpherical: '-1.75',
+        leftCylindrical: '-2.25',
+        leftAdd: '3.00',
+        createdBy: user.id,
+      },
+    });
+
+    const po = await prisma.purchaseOrder.create({
+      data: {
+        poNumber: `TEST-PO-RCPT-${ts}`,
+        saleOrderId: so.id,
+        vendorId: vendor.id,
+        orderType: 'Single',
+        status: 'RECEIVED',
+        lens_id: rxLens.id,
+        category_id: bifocalCat.id,
+        coating_id: coating?.id ?? null,
+        Type_id: rxLens.type_id ?? type?.id ?? null,
+        rightEye: true,
+        leftEye: true,
+        rightSpherical: '0.75',
+        rightCylindrical: '-0.50',
+        rightAdd: '3.00',
+        leftSpherical: '-1.75',
+        leftCylindrical: '-2.25',
+        leftAdd: '3.00',
+        quantity: 2,
+        unitPrice: 100,
+        subtotal: 200,
+        totalValue: 200,
+        receivedQty: 4,
+        createdBy: user.id,
+      },
+    });
+
+    // Simulate receiving 2 RE + 2 LE (1 extra each over ordered 1 RE + 1 LE)
+    const receipt = await prisma.purchaseOrderReceipt.create({
+      data: {
+        receiptNumber: `TEST-REC-${ts}`,
+        purchaseOrderId: po.id,
+        receivedDate: new Date(),
+        receivedItems: [
+          { key: 'single_R', eye: 'R', spherical: '0.75', cylindrical: '-0.50', add: 3, orderedQty: 1, receivedQty: 2, unitPrice: 100 },
+          { key: 'single_L', eye: 'L', spherical: '-1.75', cylindrical: '-2.25', add: 3, orderedQty: 1, receivedQty: 2, unitPrice: 100 },
+        ],
+        totalReceivedQty: 4,
+        totalValue: 400,
+        unitPrice: 100,
+        subtotal: 400,
+        taxAmount: 0,
+        inwardedQty: 0,
+        status: 'COMPLETE',
+        createdBy: user.id,
+      },
+    });
+
+    // Snapshot InventoryStock rows for bifocal + rxLens + coating across existing locations
+    const existingStocksBefore = await prisma.inventoryStock.findMany({
+      where: { lens_id: rxLens.id, category_id: bifocalCat.id, coating_id: coating?.id ?? null },
+    });
+    const beforeStockMap = new Map(existingStocksBefore.map((s) => [s.id, { ...s }]));
+
+    try {
+      // 1) Stock Pick initially shows per-eye qty = 2 (for 2 RE and 2 LE), NOT 4 combined
+      const fifo1 = await saleOrderService.getMatchingInventoryFIFO(so.id, { applySoftClaims: false });
+      expect(fifo1.rightEyeMatches.length).toBeGreaterThanOrEqual(1);
+      expect(fifo1.leftEyeMatches.length).toBeGreaterThanOrEqual(1);
+      const rRec1 = fifo1.rightEyeMatches.find((m) => m.id === `rec_${receipt.id}:single_R`);
+      const lRec1 = fifo1.leftEyeMatches.find((m) => m.id === `rec_${receipt.id}:single_L`);
+      expect(rRec1?.quantity).toBe(2);
+      expect(lRec1?.quantity).toBe(2);
+
+      // 2) Issue 1 RE + 1 LE directly to Pre-QC (auto-inwards 1+1 -> RESERVED with quantity=0)
+      const issued = await saleOrderWorkflowService.issueToPreQc(so.id, user.id, {
+        rightItemId: rRec1.id,
+        leftItemId: lRec1.id,
+        locationTrayId: locationTray.id,
+      });
+      expect(issued.status).toBe('PRE_QC');
+
+      // 3) Check Inward to Inventory status: MUST report 1 RE and 1 LE already inwarded -> 1+1 remaining (not 2+2!)
+      const inwardStatus = await purchaseOrderService.getReceiptInwardStatus(po.id, receipt.id);
+      expect(inwardStatus.inwardedByRow.single_R).toBe(1);
+      expect(inwardStatus.inwardedByRow.single_L).toBe(1);
+
+      // Stock Pick for another order / check sees only 1 remaining per eye
+      const fifo2 = await saleOrderService.findMatchingInventoryBySpecs(
+        {
+          id: null,
+          procurementType: 'RX',
+          rightEye: true,
+          leftEye: true,
+          lens_id: rxLens.id,
+          category_id: bifocalCat.id,
+          coating_id: coating?.id ?? null,
+          category: { name: bifocalCat.name },
+          rightSpherical: '0.75',
+          rightCylindrical: '-0.50',
+          rightAdd: '3.00',
+          leftSpherical: '-1.75',
+          leftCylindrical: '-2.25',
+          leftAdd: '3.00',
+        },
+        { applySoftClaims: false }
+      );
+      expect(fifo2.rightEyeMatches.find((m) => m.id === `rec_${receipt.id}:single_R`)?.quantity).toBe(1);
+      expect(fifo2.leftEyeMatches.find((m) => m.id === `rec_${receipt.id}:single_L`)?.quantity).toBe(1);
+
+      // 4) Trying to inward 2 RE manually must fail with OVER_INWARD because only 1 RE remains
+      await expect(
+        purchaseOrderService.inwardReceiptToInventory(
+          po.id,
+          receipt.id,
+          [{ key: 'single_R', splits: [{ location_id: rxLocation.id, tray_id: tempTray.id, qty: 2 }] }],
+          user.id
+        )
+      ).rejects.toThrow(/exceeds pending qty \(1\.00\)/);
+
+      // 5) Inwarding remaining 1 RE + 1 LE succeeds cleanly and finishes receipt (inwardedQty = 4)
+      await purchaseOrderService.inwardReceiptToInventory(
+        po.id,
+        receipt.id,
+        [
+          { key: 'single_R', splits: [{ location_id: rxLocation.id, tray_id: tempTray.id, qty: 1 }] },
+          { key: 'single_L', splits: [{ location_id: rxLocation.id, tray_id: tempTray.id, qty: 1 }] },
+        ],
+        user.id
+      );
+      const updatedReceipt = await prisma.purchaseOrderReceipt.findUnique({ where: { id: receipt.id } });
+      expect(updatedReceipt.inwardedQty).toBe(4);
+    } finally {
+      const createdItems = await prisma.inventoryItem.findMany({
+        where: { OR: [{ purchaseReceiptId: receipt.id }, { saleOrderId: so.id }] },
+        select: { id: true },
+      });
+      const createdItemIds = createdItems.map((i) => i.id);
+      if (createdItemIds.length) {
+        await prisma.inventoryTransaction.deleteMany({
+          where: { OR: [{ inventoryItemId: { in: createdItemIds } }, { saleOrderId: so.id }, { purchaseOrderId: po.id }] },
+        });
+        await prisma.inventoryItem.deleteMany({ where: { id: { in: createdItemIds } } });
+      }
+      const afterStocks = await prisma.inventoryStock.findMany({
+        where: {
+          OR: [
+            { lens_id: rxLens.id, category_id: bifocalCat.id, coating_id: coating?.id ?? null },
+            { location_id: rxLocation.id },
+          ],
+        },
+      });
+      for (const st of afterStocks) {
+        const snap = beforeStockMap.get(st.id);
+        if (snap) {
+          await prisma.inventoryStock.update({
+            where: { id: st.id },
+            data: {
+              totalStock: snap.totalStock,
+              availableStock: snap.availableStock,
+              reservedStock: snap.reservedStock,
+              damagedStock: snap.damagedStock,
+            },
+          });
+        } else {
+          await prisma.inventoryStock.delete({ where: { id: st.id } }).catch(() => {});
+        }
+      }
+      await prisma.trayMaster.delete({ where: { id: tempTray.id } }).catch(() => {});
+      await prisma.locationMaster.delete({ where: { id: rxLocation.id } }).catch(() => {});
+      await prisma.purchaseOrderReceipt.delete({ where: { id: receipt.id } }).catch(() => {});
+      await prisma.purchaseOrder.delete({ where: { id: po.id } }).catch(() => {});
+      await prisma.saleOrderStatusLog.deleteMany({ where: { saleOrderId: so.id } }).catch(() => {});
+      await prisma.saleOrder.delete({ where: { id: so.id } }).catch(() => {});
+    }
   });
 });

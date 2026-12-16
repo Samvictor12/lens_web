@@ -389,12 +389,14 @@ class PurchaseOrderController {
         purchaseType,
         placeOfSupply,
         itemDescription,
+        priceAndInvoiceOnly,
       } = req.body;
 
       if (
-        !receivedItems ||
+        !priceAndInvoiceOnly &&
+        (!receivedItems ||
         !Array.isArray(receivedItems) ||
-        receivedItems.length === 0
+        receivedItems.length === 0)
       ) {
         return res.status(400).json({
           success: false,
@@ -418,6 +420,8 @@ class PurchaseOrderController {
           purchaseType,
           placeOfSupply,
           itemDescription,
+          priceAndInvoiceOnly: Boolean(priceAndInvoiceOnly),
+          user: req.user,
           updatedBy: userId,
         },
       );

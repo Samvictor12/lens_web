@@ -10,6 +10,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FormSelect } from "@/components/ui/form-select";
 import { useToast } from "@/hooks/use-toast";
 import { Refresh } from "@/components/ui/Refresh";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import {
   getCustomerPayments,
   getCustomerPaymentById,
@@ -50,6 +52,7 @@ function matchesInvoiceSearch(inv, q, group) {
 
 export default function CustomerPaymentsMain() {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [activeTab, setActiveTab] = useState("outstanding");
@@ -253,7 +256,12 @@ export default function CustomerPaymentsMain() {
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden p-1 sm:p-1 md:p-3 gap-2 sm:gap-2">
+    <div
+      className={cn(
+        "flex flex-col gap-2 p-2 sm:p-2 md:p-3",
+        isMobile ? "min-h-0 pb-6" : "h-full min-h-0 overflow-hidden"
+      )}
+    >
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-lg sm:text-xl md:text-2xl font-bold">Customer Payments</h1>
@@ -266,31 +274,44 @@ export default function CustomerPaymentsMain() {
             <Button
               size="xs"
               variant="outline"
-              className="gap-1.5 h-8"
+              className="gap-1.5 h-8 px-2.5"
               onClick={handleRecordPayment}
             >
               <CreditCard className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Record Payment</span>
+              <span>Record Payment</span>
             </Button>
           )}
           {!hasInvoiceSelection && (
-            <Button size="xs" className="gap-1.5 h-8" onClick={handleNewPayment}>
+            <Button size="xs" className="gap-1.5 h-8 px-2.5" onClick={handleNewPayment}>
               <Plus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">New Payment</span>
+              <span>New Payment</span>
             </Button>
           )}
         </div>
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <TabsList className="grid w-full grid-cols-3 mb-4 flex-shrink-0">
+      <Tabs
+        value={activeTab}
+        onValueChange={setActiveTab}
+        className={cn("flex flex-col", !isMobile && "min-h-0 flex-1 overflow-hidden")}
+      >
+        <TabsList
+          scrollable
+          className="flex w-full overflow-x-auto no-scrollbar sm:grid sm:grid-cols-3 mb-3 flex-shrink-0"
+        >
           <TabsTrigger value="outstanding">Outstanding Invoices</TabsTrigger>
           <TabsTrigger value="history">Payment History</TabsTrigger>
           <TabsTrigger value="creditNotes">Credit Notes</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="outstanding" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden gap-2">
-          <Card className="p-1 sm:p-1 flex-shrink-0">
+        <TabsContent
+          value="outstanding"
+          className={cn(
+            "mt-0 flex flex-col gap-2",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
+        >
+          <Card className="p-2 flex-shrink-0">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <div className="relative flex-1 min-w-0">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
@@ -301,11 +322,11 @@ export default function CustomerPaymentsMain() {
                   className="pl-9 h-8 text-sm"
                 />
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 min-w-0">
                 <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
                   Group by:
                 </span>
-                <div className="w-40">
+                <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
                   <FormSelect
                     name="groupBy"
                     options={OUTSTANDING_GROUP_OPTIONS}
@@ -332,11 +353,11 @@ export default function CustomerPaymentsMain() {
             </div>
           </Card>
 
-          <Card className="p-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <Card className={cn("p-2 flex flex-col", !isMobile && "min-h-0 flex-1 overflow-hidden")}>
             {loadingOutstanding ? (
               <p className="text-xs text-muted-foreground py-4 text-center">Loading...</p>
             ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className={cn(!isMobile && "min-h-0 flex-1 overflow-y-auto")}>
                 <OutstandingInvoicesQueue
                   groups={filteredGroups}
                   flatInvoices={filteredFlatInvoices}
@@ -349,8 +370,11 @@ export default function CustomerPaymentsMain() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="history" className="mt-0 flex-1 min-h-0 flex flex-col gap-2">
-          <Card className="p-1 sm:p-1 flex-shrink-0">
+        <TabsContent
+          value="history"
+          className={cn("mt-0 flex flex-col gap-2", !isMobile && "flex-1 min-h-0")}
+        >
+          <Card className="p-2 flex-shrink-0">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <div className="relative flex-1 min-w-0">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
@@ -364,21 +388,21 @@ export default function CustomerPaymentsMain() {
                   className="pl-9 h-8 text-sm"
                 />
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Label className="text-xs text-muted-foreground whitespace-nowrap">From</Label>
+              <div className="grid grid-cols-2 sm:flex items-center gap-1.5 shrink-0">
                 <Input
                   type="date"
-                  className="h-8 w-36 text-sm"
+                  aria-label="From"
+                  className="h-8 w-full sm:w-36 text-sm"
                   value={historyFrom}
                   onChange={(e) => {
                     setHistoryFrom(e.target.value);
                     setPageIndex(0);
                   }}
                 />
-                <Label className="text-xs text-muted-foreground whitespace-nowrap">To</Label>
                 <Input
                   type="date"
-                  className="h-8 w-36 text-sm"
+                  aria-label="To"
+                  className="h-8 w-full sm:w-36 text-sm"
                   value={historyTo}
                   onChange={(e) => {
                     setHistoryTo(e.target.value);
@@ -403,7 +427,7 @@ export default function CustomerPaymentsMain() {
               <Refresh onClick={handleRefresh} />
             </div>
           </Card>
-          <div className="flex-1 min-h-0">
+          <div className={cn(!isMobile && "flex-1 min-h-0")}>
             <Table
               data={payments}
               columns={columns}
@@ -419,6 +443,7 @@ export default function CustomerPaymentsMain() {
               sorting={sorting}
               setSorting={setSorting}
               pagination
+              fillHeight={!isMobile}
               emptyMessage="No customer payments found"
               expandedRowIds={expandedPaymentIds}
               renderExpandedRow={(p) => (
@@ -428,7 +453,10 @@ export default function CustomerPaymentsMain() {
           </div>
         </TabsContent>
 
-        <TabsContent value="creditNotes" className="mt-0 flex-1 min-h-0 flex flex-col gap-2">
+        <TabsContent
+          value="creditNotes"
+          className={cn("mt-0 flex flex-col gap-2", !isMobile && "flex-1 min-h-0")}
+        >
           <CreditDebitNotesTab type="credit" customers={customers} />
         </TabsContent>
       </Tabs>

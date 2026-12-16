@@ -296,7 +296,7 @@ export default function Customer360Tabs({
     <div className="space-y-2 pb-4 min-h-[360px]">
       <h2 className="text-sm font-semibold text-muted-foreground">Documents & ledger</h2>
       <Tabs value={tab} onValueChange={setTab} className="w-full min-h-[320px]">
-        <TabsList className="w-full justify-start flex-wrap h-auto">
+        <TabsList scrollable className="w-full justify-start h-auto">
           <TabsTrigger value="invoices" className="text-xs">Outstanding invoices</TabsTrigger>
           <TabsTrigger value="payments" className="text-xs">Payments</TabsTrigger>
           <TabsTrigger value="notes" className="text-xs">Credit notes</TabsTrigger>
@@ -433,12 +433,12 @@ export default function Customer360Tabs({
 
         <TabsContent value="ledger" className="mt-2 min-h-[280px] space-y-2">
           <Card className="p-2">
-            <div className="flex flex-wrap gap-2 items-end">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 items-end">
               <div className="space-y-1">
                 <Label className="text-xs">From</Label>
                 <Input
                   type="date"
-                  className="h-8 w-36 text-sm"
+                  className="h-8 w-full sm:w-36 text-sm"
                   value={ledgerFrom}
                   onChange={(e) => setLedgerFrom(e.target.value)}
                 />
@@ -447,15 +447,17 @@ export default function Customer360Tabs({
                 <Label className="text-xs">To</Label>
                 <Input
                   type="date"
-                  className="h-8 w-36 text-sm"
+                  className="h-8 w-full sm:w-36 text-sm"
                   value={ledgerTo}
                   onChange={(e) => setLedgerTo(e.target.value)}
                 />
               </div>
-              <Button size="sm" className="h-8" onClick={loadLedger} disabled={loading || !customerId}>
-                {loading ? "Loading…" : "Generate"}
-              </Button>
-              <ReportExportButtons disabled={!ledger} onExcel={exportLedger} />
+              <div className="col-span-2 flex flex-wrap items-center gap-2">
+                <Button size="sm" className="h-8" onClick={loadLedger} disabled={loading || !customerId}>
+                  {loading ? "Loading…" : "Generate"}
+                </Button>
+                <ReportExportButtons disabled={!ledger} onExcel={exportLedger} />
+              </div>
             </div>
           </Card>
           <div>

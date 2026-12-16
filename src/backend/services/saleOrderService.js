@@ -37,6 +37,11 @@ import {
 } from '../utils/freeLensApproval.js';
 import { buildSaleOrderTextSearchOr } from '../utils/saleOrderSearch.js';
 import { generateNextSaleOrderNumber } from '../utils/orderNumberGenerator.js';
+import {
+  RECEIPT_INWARD_ITEM_SELECT,
+  parseReceiptMatchId,
+  resolvePendingReceiptMatchesForEye,
+} from '../utils/poInwardInventory.js';
 const inventoryService = new InventoryService();
 
 const isProgressiveCategory = (categoryName) =>
@@ -1510,7 +1515,7 @@ export class SaleOrderService {
           for (const itemId of inventoryItemIds) {
             try {
               if (typeof itemId === 'string' && itemId.startsWith('rec_')) {
-                const receiptId = parseInt(itemId.replace('rec_', ''), 10);
+                const { receiptId } = parseReceiptMatchId(itemId);
 
                 // 1. Fetch receipt
                 const receipt = await tx.purchaseOrderReceipt.findUnique({
@@ -1752,7 +1757,10 @@ export class SaleOrderService {
             deleteStatus: false,
             purchaseOrder: buildPoWhereClause(eyeType),
           },
-          include: { purchaseOrder: true },
+          include: {
+            purchaseOrder: true,
+            inventoryItems: { select: RECEIPT_INWARD_ITEM_SELECT },
+          },
           orderBy: { receivedDate: 'asc' },
         }),
       ]);
@@ -1768,24 +1776,34 @@ export class SaleOrderService {
         };
       });
 
-      const formattedReceipts = receipts
-        .filter((r) => (r.totalReceivedQty || 0) > (r.inwardedQty || 0))
-        .map((r) => {
-          const isRx =
-            r.purchaseOrder?.saleOrderId !== null &&
-            r.purchaseOrder?.saleOrderId !== undefined;
-          return {
-            id: `rec_${r.id}`,
+      const useAddForReceipts = categoryUsesAdd(saleOrder.category?.name);
+      const formattedReceipts = [];
+      for (const r of receipts) {
+        const pendingMatches = resolvePendingReceiptMatchesForEye({
+          receipt: r,
+          saleOrder,
+          eyeType,
+          useAdd: useAddForReceipts,
+        });
+        if (pendingMatches.length === 0) continue;
+        const isRx =
+          r.purchaseOrder?.saleOrderId !== null &&
+          r.purchaseOrder?.saleOrderId !== undefined;
+        for (const match of pendingMatches) {
+          formattedReceipts.push({
+            id: match.id,
+            receiptKey: match.receiptKey,
             inwardDate: r.receivedDate || r.createdAt,
-            quantity: (r.totalReceivedQty || 0) - (r.inwardedQty || 0),
+            quantity: match.quantity,
             costPrice: r.unitPrice || 0,
             tray: { name: 'Inward Queue (Pending)', capacity: '-' },
             location: { name: 'Inward Queue' },
             isReceipt: true,
             sourceType: isRx ? 'RX' : 'STOCK',
             poNumber: r.purchaseOrder?.poNumber || null,
-          };
-        });
+          });
+        }
+      }
 
       return [...formattedPhysical, ...formattedReceipts];
     };

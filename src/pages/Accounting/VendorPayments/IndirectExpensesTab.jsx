@@ -5,6 +5,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { FormSelect } from "@/components/ui/form-select";
 import { useToast } from "@/hooks/use-toast";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { getVendorIndirectExpenses } from "@/services/vendorIndirectExpense";
 import { getLiabilityPostingLedgers } from "@/services/ledger";
 import { getExpenseCategories } from "@/services/expense";
@@ -45,6 +47,7 @@ function rowSearchHaystack(row) {
 
 export default function IndirectExpensesTab({ filters, refreshKey = 0 }) {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [liabilityLedgerId, setLiabilityLedgerId] = useState("");
@@ -161,9 +164,9 @@ export default function IndirectExpensesTab({ filters, refreshKey = 0 }) {
   ];
 
   return (
-    <div className="flex flex-col gap-2 min-h-0 flex-1">
+    <div className={cn("flex flex-col gap-2", !isMobile && "min-h-0 flex-1")}>
       <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-end gap-2 flex-shrink-0">
-        <div className="relative flex-1 min-w-[12rem]">
+        <div className="relative w-full sm:flex-1 sm:min-w-[12rem]">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             placeholder="Search all columns…"
@@ -212,12 +215,13 @@ export default function IndirectExpensesTab({ filters, refreshKey = 0 }) {
           />
         </div>
       </div>
-      <div className="min-h-0 flex-1">
+      <div className={cn(!isMobile && "min-h-0 flex-1")}>
         <Table
           data={filteredRows}
           columns={columns}
           loading={loading}
           pagination={false}
+          fillHeight={!isMobile}
           emptyMessage="No indirect expenses for the selected filters."
         />
       </div>

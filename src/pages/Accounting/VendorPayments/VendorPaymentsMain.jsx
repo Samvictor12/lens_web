@@ -22,6 +22,9 @@ import { Table } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FormSelect } from "@/components/ui/form-select";
 import { Refresh } from "@/components/ui/Refresh";
+import { MobileFilterBar, buildFilterSummaryText } from "@/components/ui/mobile-filter-bar";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import {
   getVendorPayments,
@@ -66,6 +69,7 @@ function matchesInvoiceSearch(inv, q, group) {
 
 export default function VendorPaymentsMain() {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
   const monthDefaults = useMemo(() => currentMonthRange(), []);
 
@@ -465,32 +469,60 @@ export default function VendorPaymentsMain() {
     [filters.endDate, filters.vendorId, filters.productId]
   );
 
+  const selectedVendorName = useMemo(
+    () => vendors.find((v) => String(v.id ?? v.value) === String(filters.vendorId))?.name,
+    [vendors, filters.vendorId]
+  );
+  const selectedProductName = useMemo(
+    () => productOptions.find((p) => String(p.id) === String(filters.productId))?.name,
+    [productOptions, filters.productId]
+  );
+  const hasCustomDates =
+    filters.startDate !== monthDefaults.startDate || filters.endDate !== monthDefaults.endDate;
+  const activeFilterCount =
+    (filters.vendorId ? 1 : 0) + (filters.productId ? 1 : 0) + (hasCustomDates ? 1 : 0);
+  const filterSummary = buildFilterSummaryText([
+    filters.startDate && filters.endDate ? `${filters.startDate} – ${filters.endDate}` : "",
+    selectedVendorName,
+    selectedProductName,
+  ]);
+
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden p-1 sm:p-1 md:p-3 gap-2">
+    <div
+      className={cn(
+        "flex flex-col gap-2 p-2 sm:p-2 md:p-3",
+        isMobile ? "min-h-0 pb-6" : "h-full min-h-0 overflow-hidden"
+      )}
+    >
       <div className="flex items-center justify-between flex-wrap gap-2 flex-shrink-0">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-lg sm:text-xl md:text-2xl font-bold">Vendor Bills & Expenses</h1>
           <p className="text-xs text-muted-foreground mt-0.5">
             Direct bills · expenses · payments · vendor ledger
           </p>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {headerActions.map((action) => (
-            <Button key={action.label} size="xs" className="gap-1.5 h-8" onClick={action.onClick}>
+            <Button key={action.label} size="xs" className="gap-1.5 h-8 px-2.5" onClick={action.onClick}>
               <action.icon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{action.label}</span>
+              <span>{action.label}</span>
             </Button>
           ))}
         </div>
       </div>
 
-      <Card className="p-2 flex-shrink-0">
-        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-end gap-2">
+      <MobileFilterBar
+        title="Filters"
+        summary={filterSummary}
+        activeCount={activeFilterCount}
+        actions={<Refresh onClick={handleRefresh} />}
+      >
+        <div className="grid grid-cols-2 sm:flex sm:flex-row flex-wrap items-stretch sm:items-end gap-2">
           <div className="space-y-1">
             <Label className="text-xs">From</Label>
             <Input
               type="date"
-              className="h-8 w-36 text-sm"
+              className="h-8 w-full sm:w-36 text-sm"
               value={filters.startDate}
               onChange={(e) => setFilters((f) => ({ ...f, startDate: e.target.value }))}
             />
@@ -499,12 +531,12 @@ export default function VendorPaymentsMain() {
             <Label className="text-xs">To</Label>
             <Input
               type="date"
-              className="h-8 w-36 text-sm"
+              className="h-8 w-full sm:w-36 text-sm"
               value={filters.endDate}
               onChange={(e) => setFilters((f) => ({ ...f, endDate: e.target.value }))}
             />
           </div>
-          <div className="space-y-1 w-full sm:w-48">
+          <div className="col-span-2 space-y-1 w-full sm:w-48">
             <Label className="text-xs">Vendor</Label>
             <FormSelect
               options={vendors}
@@ -517,7 +549,7 @@ export default function VendorPaymentsMain() {
               isClearable
             />
           </div>
-          <div className="space-y-1 w-full sm:w-48">
+          <div className="col-span-2 space-y-1 w-full sm:w-48">
             <Label className="text-xs">Product</Label>
             <FormSelect
               options={productOptions}
@@ -530,7 +562,7 @@ export default function VendorPaymentsMain() {
               isClearable
             />
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="col-span-2 flex items-center justify-end sm:justify-start gap-1.5">
             <Button
               variant="ghost"
               size="xs"
@@ -547,10 +579,12 @@ export default function VendorPaymentsMain() {
               <X className="h-3.5 w-3.5" />
               Reset
             </Button>
-            <Refresh onClick={handleRefresh} />
+            <span className="hidden md:inline-flex">
+              <Refresh onClick={handleRefresh} />
+            </span>
           </div>
         </div>
-      </Card>
+      </MobileFilterBar>
 
       <VendorPaymentsKpis
         stats={stats}
@@ -561,53 +595,67 @@ export default function VendorPaymentsMain() {
       <Tabs
         value={activeTab}
         onValueChange={handleTabChange}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        className={cn(
+          "flex flex-col",
+          !isMobile && "min-h-0 flex-1 overflow-hidden"
+        )}
       >
-        <TabsList className="grid w-full grid-cols-4 lg:grid-cols-7 mb-2 flex-shrink-0 h-auto gap-1">
-          <TabsTrigger value="awaiting" className="gap-1 text-xs sm:text-sm">
-            <PackageCheck className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Awaiting Bills</span>
+        <TabsList
+          scrollable
+          className="flex w-full overflow-x-auto no-scrollbar lg:grid lg:grid-cols-7 mb-2 flex-shrink-0 h-auto gap-1"
+        >
+          <TabsTrigger value="awaiting" className="gap-1.5 text-xs sm:text-sm px-3">
+            <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>Awaiting Bills</span>
           </TabsTrigger>
-          <TabsTrigger value="bills" className="gap-1 text-xs sm:text-sm">
-            <Receipt className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Vendor Bills</span>
+          <TabsTrigger value="bills" className="gap-1.5 text-xs sm:text-sm px-3">
+            <Receipt className="h-3.5 w-3.5 shrink-0" />
+            <span>Vendor Bills</span>
           </TabsTrigger>
-          <TabsTrigger value="indirect" className="gap-1 text-xs sm:text-sm">
-            <Banknote className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Expenses</span>
+          <TabsTrigger value="indirect" className="gap-1.5 text-xs sm:text-sm px-3">
+            <Banknote className="h-3.5 w-3.5 shrink-0" />
+            <span>Expenses</span>
           </TabsTrigger>
-          <TabsTrigger value="payments" className="gap-1 text-xs sm:text-sm">
-            <History className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Payments</span>
+          <TabsTrigger value="payments" className="gap-1.5 text-xs sm:text-sm px-3">
+            <History className="h-3.5 w-3.5 shrink-0" />
+            <span>Payments</span>
           </TabsTrigger>
-          <TabsTrigger value="debitNotes" className="gap-1 text-xs sm:text-sm">
-            <FileText className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Debit Notes</span>
+          <TabsTrigger value="debitNotes" className="gap-1.5 text-xs sm:text-sm px-3">
+            <FileText className="h-3.5 w-3.5 shrink-0" />
+            <span>Debit Notes</span>
           </TabsTrigger>
-          <TabsTrigger value="target" className="gap-1 text-xs sm:text-sm">
-            <Wallet className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Target</span>
+          <TabsTrigger value="target" className="gap-1.5 text-xs sm:text-sm px-3">
+            <Wallet className="h-3.5 w-3.5 shrink-0" />
+            <span>Target</span>
           </TabsTrigger>
-          <TabsTrigger value="ledger" className="gap-1 text-xs sm:text-sm">
-            <BookOpen className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Ledger</span>
+          <TabsTrigger value="ledger" className="gap-1.5 text-xs sm:text-sm px-3">
+            <BookOpen className="h-3.5 w-3.5 shrink-0" />
+            <span>Ledger</span>
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="awaiting" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="overflow-y-auto flex-1 pb-4">
-            <AwaitingVendorBillsTab
-              filters={filters}
-              refreshKey={refreshKey}
-              onRaise={({ vendorId, poIds }) => openCreateInvoice(vendorId, poIds)}
-            />
+        <TabsContent
+          value="awaiting"
+          className={cn(
+            "mt-0 flex flex-col",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
+        >
+          <div className={cn(!isMobile && "overflow-y-auto flex-1", "pb-4")}>
+            <AwaitingVendorBillsTab filters={filters} refreshKey={refreshKey} />
           </div>
         </TabsContent>
 
-        <TabsContent value="bills" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden gap-2">
-          <Card className="p-1 flex-shrink-0">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
-              <div className="relative flex-1 min-w-[12rem]">
+        <TabsContent
+          value="bills"
+          className={cn(
+            "mt-0 flex flex-col gap-2",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
+        >
+          <Card className="p-2 flex-shrink-0">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2 flex-wrap">
+              <div className="relative flex-1 min-w-0 lg:min-w-[12rem]">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <Input
                   placeholder="Invoice number or supplier invoice no…"
@@ -616,7 +664,7 @@ export default function VendorPaymentsMain() {
                   className="pl-9 h-8 text-sm"
                 />
               </div>
-              <div className="space-y-1 w-full sm:w-48 shrink-0">
+              <div className="space-y-1 w-full lg:w-48 shrink-0">
                 <Label className="text-xs sr-only">Vendor</Label>
                 <FormSelect
                   options={vendors}
@@ -627,11 +675,11 @@ export default function VendorPaymentsMain() {
                   isClearable
                 />
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 w-full lg:w-auto shrink-0">
                 <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
                   Status:
                 </span>
-                <div className="w-44">
+                <div className="flex-1 lg:w-44">
                   <FormSelect
                     name="billInvoiceStatus"
                     options={VENDOR_INVOICE_LIST_STATUS_FILTER_OPTIONS}
@@ -645,11 +693,16 @@ export default function VendorPaymentsMain() {
               </div>
             </div>
           </Card>
-          <Card className="p-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <Card
+            className={cn(
+              "p-2 flex flex-col",
+              !isMobile && "min-h-0 flex-1 overflow-hidden"
+            )}
+          >
             {loadingOutstanding ? (
               <p className="text-xs text-muted-foreground py-4 text-center">Loading…</p>
             ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className={cn(!isMobile && "min-h-0 flex-1 overflow-y-auto")}>
                 <OutstandingVendorInvoicesQueue
                   groups={filteredGroups}
                   flatInvoices={filteredFlatInvoices}
@@ -662,12 +715,21 @@ export default function VendorPaymentsMain() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="indirect" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+        <TabsContent
+          value="indirect"
+          className={cn(
+            "mt-0 flex flex-col",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
+        >
           <IndirectExpensesTab filters={filters} refreshKey={refreshKey} />
         </TabsContent>
 
-        <TabsContent value="payments" className="mt-0 flex min-h-0 flex-1 flex-col gap-2">
-          <Card className="p-1 flex-shrink-0">
+        <TabsContent
+          value="payments"
+          className={cn("mt-0 flex flex-col gap-2", !isMobile && "min-h-0 flex-1")}
+        >
+          <Card className="p-2 flex-shrink-0">
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
               <Input
@@ -681,7 +743,7 @@ export default function VendorPaymentsMain() {
               />
             </div>
           </Card>
-          <div className="flex-1 min-h-0">
+          <div className={cn(!isMobile && "flex-1 min-h-0")}>
             <Table
               data={payments}
               columns={columns}
@@ -697,6 +759,7 @@ export default function VendorPaymentsMain() {
               sorting={sorting}
               setSorting={setSorting}
               pagination
+              fillHeight={!isMobile}
               emptyMessage="No vendor payments found"
               expandedRowIds={expandedPaymentIds}
               renderExpandedRow={(p) => (
@@ -706,7 +769,10 @@ export default function VendorPaymentsMain() {
           </div>
         </TabsContent>
 
-        <TabsContent value="debitNotes" className="mt-0 flex min-h-0 flex-1 flex-col">
+        <TabsContent
+          value="debitNotes"
+          className={cn("mt-0 flex flex-col", !isMobile && "min-h-0 flex-1")}
+        >
           <VendorCreditDebitNotesTab
             type="debit"
             vendors={vendors}
@@ -715,8 +781,14 @@ export default function VendorPaymentsMain() {
           />
         </TabsContent>
 
-        <TabsContent value="target" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="overflow-y-auto flex-1">
+        <TabsContent
+          value="target"
+          className={cn(
+            "mt-0 flex flex-col",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
+        >
+          <div className={cn(!isMobile && "overflow-y-auto flex-1")}>
             <TargetPaymentTab
               filters={filters}
               collectibleParams={collectibleParams}
@@ -725,7 +797,13 @@ export default function VendorPaymentsMain() {
           </div>
         </TabsContent>
 
-        <TabsContent value="ledger" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+        <TabsContent
+          value="ledger"
+          className={cn(
+            "mt-0 flex flex-col",
+            !isMobile && "min-h-0 flex-1 overflow-hidden"
+          )}
+        >
           <VendorLedgerTab vendors={vendors} filters={filters} />
         </TabsContent>
       </Tabs>

@@ -223,7 +223,7 @@ export default function BalanceSheetReport({ defaultAsOf, defaultFrom, defaultTo
         {compact && balanceChip}
         {data && (
           <div className="space-y-3">
-            <div className={`grid gap-6 ${compact ? "grid-cols-2" : "grid-cols-1 md:grid-cols-2"}`}>
+            <div className="grid gap-4 sm:gap-6 grid-cols-1 md:grid-cols-2">
               <div className="space-y-2 rounded-md border p-3">
                 <h3 className={`font-semibold uppercase ${compact ? "text-xs" : "text-sm"}`}>Assets</h3>
                 {assets ? (
@@ -254,7 +254,7 @@ export default function BalanceSheetReport({ defaultAsOf, defaultFrom, defaultTo
               </div>
             </div>
             {compact && (
-              <div className="grid grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-6">
                 <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900">
                   <span>Total Assets</span>
                   <span>{fmt(data.totalAssets)}</span>

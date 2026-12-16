@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { SlidersHorizontal, ChevronDown, ChevronUp } from "lucide-react";
 import { useRolePermissionsContextOptional } from "@/contexts/RolePermissionsContext";
 import { FormSelect } from "@/components/ui/form-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -79,7 +80,7 @@ export function appliedDashboardRange(searchParams, today = new Date(), _pane = 
 }
 
 export function switchTabClass(selected) {
-  return `inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all sm:flex-none sm:px-3 ${
+  return `inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all sm:px-3 ${
     selected
       ? "bg-white text-gray-900 shadow-sm border border-gray-200"
       : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
@@ -116,7 +117,7 @@ export function DashboardPaneSwitch() {
 
   return (
     <div
-      className="inline-flex h-9 w-full shrink-0 items-center rounded-lg bg-gray-100 p-1 text-gray-500 sm:w-auto"
+      className="flex h-9 w-full shrink-0 items-center gap-1 overflow-x-auto no-scrollbar rounded-lg bg-gray-100 p-1 text-gray-500 sm:inline-flex sm:w-auto"
       role="tablist"
       aria-label="Dashboard"
     >
@@ -163,10 +164,10 @@ export function DashboardPaneSwitch() {
 }
 
 const dateInputClass = "h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 shadow-sm";
-const financialFilterWidthClass = "w-[12rem] max-w-[12rem] shrink-0 overflow-hidden";
+const financialFilterWidthClass = "w-full sm:w-[12rem] sm:max-w-[12rem] shrink-0 overflow-hidden";
 const financialFilterSelectClass =
   "w-0 min-w-0 flex-1 [&_.react-select__control]:!min-w-0 [&_.react-select__value-container]:!min-w-0 [&_.react-select__single-value]:!max-w-full [&_.react-select__single-value]:!overflow-hidden [&_.react-select__single-value]:!text-ellipsis [&_.react-select__single-value]:!whitespace-nowrap";
-const financialFilterLabelClass = "w-auto shrink-0 text-xs font-medium text-slate-600";
+const financialFilterLabelClass = "w-16 sm:w-auto shrink-0 text-xs font-medium text-slate-600";
 
 function FinancialDateControl({ from, to, displayFrom, displayTo, onFromChange, onToChange, error }) {
   const fieldId = useId();
@@ -174,20 +175,20 @@ function FinancialDateControl({ from, to, displayFrom, displayTo, onFromChange, 
 
   return (
     <Popover>
-      <div className="flex items-center gap-1 text-xs font-medium text-slate-600">
-        <label htmlFor={fieldId}>Date</label>
+      <div className="flex w-full sm:w-auto items-center gap-1 text-xs font-medium text-slate-600">
+        <label htmlFor={fieldId} className="w-16 sm:w-auto shrink-0">Date</label>
         <PopoverTrigger asChild>
           <button
             id={fieldId}
             type="button"
             aria-label={`Date, ${span}`}
-            className={`${dateInputClass} inline-flex w-[15.5rem] max-w-[15.5rem] shrink-0 items-center overflow-hidden text-left`}
+            className={`${dateInputClass} inline-flex flex-1 sm:flex-none sm:w-[15.5rem] sm:max-w-[15.5rem] min-w-0 shrink-0 items-center overflow-hidden text-left`}
           >
             <span className="min-w-0 truncate">{span}</span>
           </button>
         </PopoverTrigger>
       </div>
-      <PopoverContent align="start" className="w-auto space-y-2 p-3">
+      <PopoverContent align="start" className="w-[calc(100vw-2rem)] sm:w-auto space-y-2 p-3">
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1 text-xs font-medium text-slate-600">
             Start
@@ -252,6 +253,7 @@ export function DashboardRangeControls({ onRefresh, refreshing = false, pane = "
   const [from, setFrom] = useState(applied.from);
   const [to, setTo] = useState(applied.to);
   const [error, setError] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
 
@@ -300,9 +302,50 @@ export function DashboardRangeControls({ onRefresh, refreshing = false, pane = "
     setSearchParams(next, { replace: true });
   };
 
+  const selectedCustomer = searchParams.get("customerId");
+  const selectedProduct = searchParams.get("productId");
+  const activeCount = (selectedCustomer ? 1 : 0) + (selectedProduct ? 1 : 0);
+
   return (
-    <div className="flex flex-col items-stretch gap-1 sm:items-end">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col items-stretch gap-1.5 sm:items-end">
+      <div className="flex items-center justify-between gap-2 md:hidden">
+        <button
+          type="button"
+          onClick={() => setFiltersOpen((prev) => !prev)}
+          aria-expanded={filtersOpen}
+          className="inline-flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+          <span className="font-semibold shrink-0">Filters</span>
+          {activeCount > 0 && (
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+              {activeCount}
+            </span>
+          )}
+          <span className="min-w-0 flex-1 truncate text-[11px] text-slate-500 text-left">
+            {applied.from} – {applied.to}
+          </span>
+          {filtersOpen ? (
+            <ChevronUp className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="h-9 shrink-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60"
+        >
+          {refreshing ? "Loading…" : "Refresh"}
+        </button>
+      </div>
+
+      <div
+        className={`${
+          filtersOpen ? "flex" : "hidden md:flex"
+        } flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 rounded-xl border border-slate-200/80 bg-white p-2.5 shadow-sm md:border-0 md:bg-transparent md:p-0 md:shadow-none`}
+      >
         <FinancialDateControl
           from={from}
           to={to}
@@ -348,7 +391,7 @@ export function DashboardRangeControls({ onRefresh, refreshing = false, pane = "
           type="button"
           onClick={onRefresh}
           disabled={refreshing}
-          className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60"
+          className="hidden md:inline-flex h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60"
         >
           {refreshing ? "Loading…" : "Refresh"}
         </button>

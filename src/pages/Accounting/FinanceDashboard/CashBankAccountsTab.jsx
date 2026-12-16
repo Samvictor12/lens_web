@@ -207,7 +207,7 @@ export default function CashBankAccountsTab({ asOf }) {
                     onChange={(e) => setForm((f) => ({ ...f, accountNumber: e.target.value }))}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <Label>IFSC</Label>
                     <Input

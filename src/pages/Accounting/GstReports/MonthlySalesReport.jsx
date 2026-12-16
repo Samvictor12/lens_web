@@ -48,28 +48,30 @@ export default function MonthlySalesReport() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2 items-end">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 items-end">
         <div className="space-y-1">
           <Label className="text-xs">From</Label>
-          <Input type="date" className="h-8 w-36 text-sm" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <Input type="date" className="h-8 w-full sm:w-36 text-sm" value={from} onChange={(e) => setFrom(e.target.value)} />
         </div>
         <div className="space-y-1">
           <Label className="text-xs">To</Label>
-          <Input type="date" className="h-8 w-36 text-sm" value={to} onChange={(e) => setTo(e.target.value)} />
+          <Input type="date" className="h-8 w-full sm:w-36 text-sm" value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
-        <Button size="sm" onClick={load} disabled={loading}>
-          {loading ? "Loading..." : "Generate"}
-        </Button>
-        {data && (
-          <Button size="sm" variant="outline" className="gap-1.5" onClick={handlePrint}>
-            <Printer className="h-3.5 w-3.5" /> Print
+        <div className="col-span-2 flex flex-wrap gap-2">
+          <Button size="sm" onClick={load} disabled={loading}>
+            {loading ? "Loading..." : "Generate"}
           </Button>
-        )}
+          {data && (
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={handlePrint}>
+              <Printer className="h-3.5 w-3.5" /> Print
+            </Button>
+          )}
+        </div>
       </div>
 
       {data && (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[30rem] text-sm">
             <thead>
               <tr className="bg-muted text-xs">
                 <th className="p-2 text-left">Month</th>

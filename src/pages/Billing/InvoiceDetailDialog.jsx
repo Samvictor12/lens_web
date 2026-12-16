@@ -98,7 +98,7 @@ export default function InvoiceDetailDialog({
     enabled: open && isEditable && !!invoice?.customerId,
   });
 
-  const availableOrders = availableRes?.data || [];
+  const availableOrders = useMemo(() => availableRes?.data || [], [availableRes?.data]);
 
   useEffect(() => {
     if (!invoice || !open) return;
@@ -183,9 +183,9 @@ export default function InvoiceDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && handleClose()}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-0.75rem)] sm:w-[95vw] max-w-3xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="flex flex-wrap items-center gap-2">
             <Receipt className="h-5 w-5" />
             {isLoading ? "Loading…" : invoice?.invoiceNo}
             {invoice && <InvoiceStatusBadge status={invoice.status} />}
@@ -198,7 +198,7 @@ export default function InvoiceDetailDialog({
 
         {invoice && (
           <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-4 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 text-sm">
               <div>
                 <span className="text-muted-foreground block">Customer</span>
                 <span className="font-medium">{invoice.customer?.name}</span>
@@ -306,7 +306,7 @@ export default function InvoiceDetailDialog({
                     return (
                       <div
                         key={o.id}
-                        className={`flex items-center justify-between px-3 py-2 text-sm gap-2 ${selected && isEditable ? "bg-primary/5" : ""}`}
+                        className={`flex flex-wrap items-center justify-between px-3 py-2 text-sm gap-2 ${selected && isEditable ? "bg-primary/5" : ""}`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           {isEditable && (
@@ -382,7 +382,7 @@ export default function InvoiceDetailDialog({
         )}
 
         {invoice && (
-          <DialogFooter className="flex flex-wrap gap-2 pt-2 sm:justify-start">
+          <DialogFooter className="!flex-row flex-wrap gap-2 pt-2 sm:justify-start">
             {isEditable && (
               <Button
                 size="sm"

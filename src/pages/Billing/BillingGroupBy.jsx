@@ -152,11 +152,11 @@ export function groupInvoices(invoices, groupBy) {
 /** Group-by dropdown — same placement pattern as Lens Product list */
 export function BillingGroupBySelect({ value, onChange, options, className = "" }) {
   return (
-    <div className={`flex items-center gap-2 shrink-0 ${className}`}>
+    <div className={`flex items-center gap-2 shrink-0 min-w-0 ${className}`}>
       <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
         Group by:
       </span>
-      <div className="w-40">
+      <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
         <FormSelect
           name="groupBy"
           options={options}
@@ -194,16 +194,16 @@ export function BillingGroupedList({ groups, renderItems, emptyMessage = "No gro
           <Card key={group.key} className="overflow-hidden">
             <button
               type="button"
-              className="w-full flex items-center justify-between gap-3 px-3 py-2.5 bg-muted/40 hover:bg-muted/70 transition-colors text-left"
+              className="w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-muted/40 hover:bg-muted/70 transition-colors text-left"
               onClick={() => toggle(group.key)}
             >
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 {isOpen ? (
                   <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
                 ) : (
                   <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                 )}
-                <span className="text-sm font-semibold truncate">{group.label}</span>
+                <span className="text-sm font-semibold break-words">{group.label}</span>
                 <Badge variant="secondary" className="text-[10px] h-4 px-1.5 shrink-0">
                   {group.items.length}
                 </Badge>

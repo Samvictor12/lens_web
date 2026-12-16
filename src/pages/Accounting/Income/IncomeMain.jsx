@@ -6,6 +6,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { Refresh } from "@/components/ui/Refresh";
 import { getIncomes, getIncomeSummary, getIncomeCategories, deleteIncome } from "@/services/income";
 import { getCashBankLedgers, getCapitalPostingLedgers, getLoansPostingLedgers } from "@/services/ledger";
@@ -19,6 +21,7 @@ const fmt = (v) =>
 
 export default function IncomeMain() {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [activeTab, setActiveTab] = useState("income");
   const [incomes, setIncomes] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -160,10 +163,15 @@ export default function IncomeMain() {
   const isLoans = activeTab === "loans";
 
   return (
-    <div className="flex flex-col gap-3 p-4 h-full">
+    <div
+      className={cn(
+        "flex flex-col gap-3 p-2 sm:p-3 md:p-4",
+        isMobile ? "min-h-0 pb-6" : "h-full min-h-0 overflow-hidden"
+      )}
+    >
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
-          <h1 className="text-lg font-semibold">Income and loans</h1>
+          <h1 className="text-lg sm:text-xl md:text-2xl font-bold">Income and loans</h1>
           <p className="text-xs text-muted-foreground">
             Record income and loans with From/To ledger posting
           </p>
@@ -177,53 +185,53 @@ export default function IncomeMain() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 flex-shrink-0">
         <Card>
           <CardContent className="p-3 flex items-center gap-3">
             <TrendingUp className="h-5 w-5 text-emerald-600 shrink-0" />
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Total Income</p>
-              <p className="text-lg font-semibold">{fmt(summary.totalIncome)}</p>
+              <p className="text-base sm:text-lg font-semibold truncate">{fmt(summary.totalIncome)}</p>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-3 flex items-center gap-3">
             <Landmark className="h-5 w-5 text-blue-600 shrink-0" />
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Total Loans</p>
-              <p className="text-lg font-semibold">{fmt(summary.totalLoans)}</p>
+              <p className="text-base sm:text-lg font-semibold truncate">{fmt(summary.totalLoans)}</p>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-3 flex items-center gap-3">
             <TrendingUp className="h-5 w-5 text-emerald-500 shrink-0" />
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Total Income this Month</p>
-              <p className="text-lg font-semibold">{fmt(summary.monthIncome)}</p>
+              <p className="text-base sm:text-lg font-semibold truncate">{fmt(summary.monthIncome)}</p>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-3 flex items-center gap-3">
             <Landmark className="h-5 w-5 text-blue-500 shrink-0" />
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Total Loans this Month</p>
-              <p className="text-lg font-semibold">{fmt(summary.monthLoans)}</p>
+              <p className="text-base sm:text-lg font-semibold truncate">{fmt(summary.monthLoans)}</p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <Tabs value={activeTab} onValueChange={handleTabChange}>
-        <TabsList className="grid w-full max-w-xs grid-cols-2">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="flex-shrink-0">
+        <TabsList className="grid w-full sm:max-w-xs grid-cols-2">
           <TabsTrigger value="income">Income</TabsTrigger>
           <TabsTrigger value="loans">Loans</TabsTrigger>
         </TabsList>
       </Tabs>
 
-      <div className="relative max-w-sm">
+      <div className="relative w-full sm:max-w-sm flex-shrink-0">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
           className="pl-8 h-9"
@@ -236,18 +244,26 @@ export default function IncomeMain() {
         />
       </div>
 
-      <Table
-        columns={columns}
-        data={incomes}
-        isLoading={isLoading}
-        sorting={sorting}
-        onSortingChange={setSorting}
-        pagination={{ pageIndex, pageSize, total: totalCount }}
-        onPaginationChange={({ pageIndex: pi, pageSize: ps }) => {
-          setPageIndex(pi);
-          setPageSize(ps);
-        }}
-      />
+      <div className={cn(!isMobile && "flex-1 min-h-0")}>
+        <Table
+          columns={columns}
+          data={incomes}
+          loading={isLoading}
+          sorting={sorting}
+          setSorting={setSorting}
+          pageIndex={pageIndex}
+          pageSize={pageSize}
+          totalCount={totalCount}
+          onPageChange={setPageIndex}
+          onPageSizeChange={(ps) => {
+            setPageSize(ps);
+            setPageIndex(0);
+          }}
+          pagination={true}
+          fillHeight={!isMobile}
+          emptyMessage={isLoans ? "No loans recorded" : "No income recorded"}
+        />
+      </div>
 
       <AddIncomeDialog
         open={dialogOpen}

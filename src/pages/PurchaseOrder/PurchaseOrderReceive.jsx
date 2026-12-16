@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Save, Package, CheckCircle2, Clock, ChevronDown, Warehouse } from "lucide-react";
+import { ArrowLeft, Save, Package, CheckCircle2, Clock, ChevronDown, Warehouse, Edit, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormInput } from "@/components/ui/form-input";
 import { FormTextarea } from "@/components/ui/form-textarea";
@@ -9,10 +9,18 @@ import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/contexts/CompanyContext";
+import { getCurrentUser } from "@/services/auth";
 import { getGstRatesFromSettings, gstRatesToSelectOptions } from "@/utils/gstRates";
 import { getPurchaseOrderById, getPOReceipts, receivePurchaseOrder, updatePOReceipt, getPOReceiptLogs } from "@/services/purchaseOrder";
 import { FormSelect } from "@/components/ui/form-select";
-import { getStatusColor, getStatusLabel, buildSinglePoReceiveRows } from "./PurchaseOrder.constants";
+import { isAdminUserRole } from "@/pages/SaleOrder/SaleOrder.constants";
+import {
+  getStatusColor,
+  getStatusLabel,
+  buildSinglePoReceiveRows,
+  RECEIPT_EDIT_BLOCKED_STATUSES,
+  canAdminEditReceipt,
+} from "./PurchaseOrder.constants";
 import PurchaseOrderStatusBar from "@/components/purchase-order/PurchaseOrderStatusBar";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -87,6 +95,8 @@ export default function PurchaseOrderReceive() {
   const [searchParams] = useSearchParams();
   const isEditMode = Boolean(receiptId);
   const isReadOnlyView = searchParams.get("readonly") === "1";
+  const currentUser = getCurrentUser();
+  const isAdminUser = isAdminUserRole(currentUser);
   const { toast } = useToast();
   const { company } = useCompany();
   /** Default GST is fixed at 5%; user may change only when a different rate is required. */
@@ -107,6 +117,8 @@ export default function PurchaseOrderReceive() {
   const [openReceipts, setOpenReceipts] = useState(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isViewEditing, setIsViewEditing] = useState(false);
+  const [editSnapshot, setEditSnapshot] = useState(null);
 
   const todayIso = new Date().toISOString().split("T")[0];
 
@@ -135,154 +147,181 @@ export default function PurchaseOrderReceive() {
   const [receiptLogs, setReceiptLogs] = useState([]);
 
   // ── Load PO + receipts ────────────────────────────────────────────────
-  useEffect(() => {
-    const load = async () => {
-      try {
-        setIsLoading(true);
-        const [poRes, rcpRes] = await Promise.all([
-          getPurchaseOrderById(parseInt(id)),
-          getPOReceipts(parseInt(id)),
-        ]);
+  const loadReceiptData = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const [poRes, rcpRes] = await Promise.all([
+        getPurchaseOrderById(parseInt(id)),
+        getPOReceipts(parseInt(id)),
+      ]);
 
-        if (!poRes.success) throw new Error("PO not found");
+      if (!poRes.success) throw new Error("PO not found");
 
-        const poData = poRes.data;
-        const rcpData = rcpRes.success ? rcpRes.data : { receipts: [], totalReceivedQty: 0, orderedQty: poData.quantity };
-        setPo(poData);
-        setPlaceOfSupply(`${poData.vendor?.city || ""} - ${poData.vendor?.state || ""}`);
-        setPoVendor(poData.vendor);
-        setReceiptsData(rcpData);
-        // Pre-fill pricing from PO (total = unit × qty when available)
-        if (poData.unitPrice && poData.quantity) {
-          setTotalPrice(String(
-            Math.round(parseFloat(poData.unitPrice) * parseFloat(poData.quantity) * 100) / 100
-          ));
-        } else if (poData.totalValue) {
-          setTotalPrice(String(poData.totalValue));
+      const poData = poRes.data;
+      const rcpData = rcpRes.success ? rcpRes.data : { receipts: [], totalReceivedQty: 0, orderedQty: poData.quantity };
+      setPo(poData);
+      const defaultPlace = `${poData.vendor?.city || ""} - ${poData.vendor?.state || ""}`;
+      setPlaceOfSupply(poData.placeOfSupply || defaultPlace);
+      setPoVendor(poData.vendor);
+      setReceiptsData(rcpData);
+
+      let initTotalPrice = "";
+      if (poData.unitPrice && poData.quantity) {
+        initTotalPrice = String(
+          Math.round(parseFloat(poData.unitPrice) * parseFloat(poData.quantity) * 100) / 100
+        );
+      } else if (poData.totalValue) {
+        initTotalPrice = String(poData.totalValue);
+      }
+      let initTaxPct = DEFAULT_GST_PCT;
+      let initDeliveryDate = todayIso;
+      let initNotes = "";
+      let initSupplierInvNo = "";
+      let initPurchaseType = poData.purchaseType || "";
+      let initPlaceOfSupply = poData.placeOfSupply || defaultPlace;
+      let initItemDesc = poData.itemDescription || "";
+
+      // Build cumulative received qty per key from past receipts
+      // In edit mode, exclude the receipt being edited so rows show correct remaining
+      const editReceiptId = receiptId ? parseInt(receiptId) : null;
+      const editReceipt = editReceiptId
+        ? (rcpData.receipts || []).find((r) => r.id === editReceiptId)
+        : null;
+
+      // Pre-fill receipt-level fields when editing/viewing existing receipt
+      if (isEditMode && editReceipt) {
+        if (editReceipt.receivedDate)
+          setReceivedDate(editReceipt.receivedDate.split("T")[0]);
+        if (editReceipt.actualDeliveryDate)
+          initDeliveryDate = editReceipt.actualDeliveryDate.split("T")[0];
+        initNotes = editReceipt.notes || "";
+        if (editReceipt.subtotal != null) {
+          initTotalPrice = String(editReceipt.subtotal);
+        } else if (editReceipt.unitPrice && editReceipt.totalReceivedQty) {
+          initTotalPrice = String(
+            Math.round(parseFloat(editReceipt.unitPrice) * parseFloat(editReceipt.totalReceivedQty) * 100) / 100
+          );
         }
-        if (poData.supplierInvoiceNo) setSupplierInvoiceNo(poData.supplierInvoiceNo);
-        if (poData.purchaseType) setPurchaseType(poData.purchaseType);
-        if (poData.placeOfSupply) setPlaceOfSupply(poData.placeOfSupply);
-        if (poData.itemDescription) setItemDescription(poData.itemDescription);
-
-        // Build cumulative received qty per key from past receipts
-        // In edit mode, exclude the receipt being edited so rows show correct remaining
-        const editReceiptId = receiptId ? parseInt(receiptId) : null;
-        const editReceipt = editReceiptId
-          ? (rcpData.receipts || []).find((r) => r.id === editReceiptId)
-          : null;
-
-        // Pre-fill receipt-level fields when editing
-        if (isEditMode && editReceipt) {
-          if (editReceipt.receivedDate)
-            setReceivedDate(editReceipt.receivedDate.split("T")[0]);
-          if (editReceipt.actualDeliveryDate)
-            setActualDeliveryDate(editReceipt.actualDeliveryDate.split("T")[0]);
-          if (editReceipt.notes) setNotes(editReceipt.notes);
-          if (editReceipt.subtotal != null) {
-            setTotalPrice(String(editReceipt.subtotal));
-          } else if (editReceipt.unitPrice && editReceipt.totalReceivedQty) {
-            setTotalPrice(String(
-              Math.round(parseFloat(editReceipt.unitPrice) * parseFloat(editReceipt.totalReceivedQty) * 100) / 100
-            ));
-          }
-          if (editReceipt.taxAmount != null && editReceipt.subtotal > 0) {
-            const pct = (parseFloat(editReceipt.taxAmount) / parseFloat(editReceipt.subtotal)) * 100;
-            if (!Number.isNaN(pct)) setTaxPercentage(String(Math.round(pct * 100) / 100));
-          }
-          if (editReceipt.supplierInvoiceNo) setSupplierInvoiceNo(editReceipt.supplierInvoiceNo);
-          if (editReceipt.purchaseType) setPurchaseType(editReceipt.purchaseType);
-          if (editReceipt.placeOfSupply) setPlaceOfSupply(editReceipt.placeOfSupply);
-          if (editReceipt.itemDescription) setItemDescription(editReceipt.itemDescription);
+        if (editReceipt.taxAmount != null && editReceipt.subtotal > 0) {
+          const pct = (parseFloat(editReceipt.taxAmount) / parseFloat(editReceipt.subtotal)) * 100;
+          if (!Number.isNaN(pct)) initTaxPct = String(Math.round(pct * 100) / 100);
+        } else if (editReceipt.subtotal > 0 && Number(editReceipt.taxAmount) === 0) {
+          initTaxPct = "0";
         }
+        initSupplierInvNo = editReceipt.supplierInvoiceNo || "";
+        initPurchaseType = editReceipt.purchaseType || "";
+        initPlaceOfSupply = editReceipt.placeOfSupply || defaultPlace;
+        initItemDesc = editReceipt.itemDescription || "";
+      }
 
-        const cumulativeMap = {};
-        (rcpData.receipts || []).forEach((receipt) => {
-          // Exclude the receipt being edited so remaining qty is recalculated correctly
-          if (isEditMode && receipt.id === editReceiptId) return;
-          (receipt.receivedItems || []).forEach((item) => {
-            if (item.key) {
-              cumulativeMap[item.key] = (cumulativeMap[item.key] || 0) + (parseFloat(item.receivedQty) || 0);
+      setTotalPrice(initTotalPrice);
+      setTaxPercentage(initTaxPct);
+      setActualDeliveryDate(initDeliveryDate);
+      setNotes(initNotes);
+      setSupplierInvoiceNo(initSupplierInvNo);
+      setPurchaseType(initPurchaseType);
+      setPlaceOfSupply(initPlaceOfSupply);
+      setItemDescription(initItemDesc);
+      setEditSnapshot({
+        actualDeliveryDate: initDeliveryDate,
+        notes: initNotes,
+        totalPrice: initTotalPrice,
+        taxPercentage: initTaxPct,
+        supplierInvoiceNo: initSupplierInvNo,
+        purchaseType: initPurchaseType,
+        placeOfSupply: initPlaceOfSupply,
+        itemDescription: initItemDesc,
+      });
+
+      const cumulativeMap = {};
+      (rcpData.receipts || []).forEach((receipt) => {
+        // Exclude the receipt being edited so remaining qty is recalculated correctly
+        if (isEditMode && receipt.id === editReceiptId) return;
+        (receipt.receivedItems || []).forEach((item) => {
+          if (item.key) {
+            cumulativeMap[item.key] = (cumulativeMap[item.key] || 0) + (parseFloat(item.receivedQty) || 0);
+          }
+        });
+      });
+
+      if (poData.lensBulkSelection) {
+        // API returns array format; convert to selections-map expected by buildRows
+        let bulkSelectionForRows = poData.lensBulkSelection;
+        if (Array.isArray(poData.lensBulkSelection)) {
+          const selections = {};
+          poData.lensBulkSelection.forEach((item) => {
+            // Progressive items have `add`; Single/Bifocal use `cylindrical`
+            const colPart = (item.add != null) ? `add_${item.add}` : `cyl_${item.cylindrical}`;
+            const eyePart = item.eye ? `_${item.eye}` : "";
+            const key = `sph_${item.spherical}_${colPart}${eyePart}`;
+            if (item.eye) {
+              if (!selections[key]) selections[key] = {};
+              selections[key][item.eye] = item.quantity;
+            } else {
+              selections[key] = { quantity: item.quantity, unitPrice: item.unitPrice };
             }
           });
-        });
-
-        if (poData.lensBulkSelection) {
-          // API returns array format; convert to selections-map expected by buildRows
-          let bulkSelectionForRows = poData.lensBulkSelection;
-          if (Array.isArray(poData.lensBulkSelection)) {
-            const selections = {};
-            poData.lensBulkSelection.forEach((item) => {
-              // Progressive items have `add`; Single/Bifocal use `cylindrical`
-              const colPart = (item.add != null) ? `add_${item.add}` : `cyl_${item.cylindrical}`;
-              const eyePart = item.eye ? `_${item.eye}` : "";
-              const key = `sph_${item.spherical}_${colPart}${eyePart}`;
-              if (item.eye) {
-                if (!selections[key]) selections[key] = {};
-                selections[key][item.eye] = item.quantity;
-              } else {
-                selections[key] = { quantity: item.quantity, unitPrice: item.unitPrice };
-              }
-            });
-            bulkSelectionForRows = { selections };
-          }
-          const builtRows = buildRows(bulkSelectionForRows, cumulativeMap, poData.unitPrice);
-          // In edit mode, pre-fill receivedQty from the existing receipt's items
-          if (isEditMode && editReceipt?.receivedItems) {
-            const editItemMap = {};
-            editReceipt.receivedItems.forEach((item) => {
-              if (item.key) editItemMap[item.key] = item.receivedQty;
-            });
-            builtRows.forEach((row) => {
-              if (editItemMap[row.key] !== undefined)
-                row.receivedQty = String(editItemMap[row.key]);
-            });
-          }
-          setRows(builtRows);
-        } else {
-          migrateLegacySingleCumulative(cumulativeMap, poData);
-          const receiveRowDefs = buildSinglePoReceiveRows(poData);
-          const builtRows = receiveRowDefs.map((def) => {
-            const alreadyReceived = cumulativeMap[def.key] || 0;
-            const remaining = def.orderedQty - alreadyReceived;
-            return {
-              key: def.key,
-              eye: def.eye,
-              label: def.label,
-              spherical: def.sph ?? "-",
-              cylindrical: def.cyl ?? "-",
-              axis: def.axis ?? null,
-              add: def.add ?? null,
-              orderedQty: def.orderedQty,
-              alreadyReceived,
-              remaining,
-              unitPrice: poData.unitPrice || 0,
-              receivedQty: "",
-            };
-          });
-          if (isEditMode && editReceipt?.receivedItems) {
-            const editItemMap = {};
-            editReceipt.receivedItems.forEach((item) => {
-              if (item.key) editItemMap[item.key] = item.receivedQty;
-            });
-            builtRows.forEach((row) => {
-              if (editItemMap[row.key] !== undefined) {
-                row.receivedQty = String(editItemMap[row.key]);
-              } else if (editItemMap.single && builtRows.length === 1) {
-                row.receivedQty = String(editItemMap.single);
-              }
-            });
-          }
-          setRows(builtRows);
+          bulkSelectionForRows = { selections };
         }
-      } catch (err) {
-        toast({ title: "Error", description: err.message || "Failed to load PO", variant: "destructive" });
-      } finally {
-        setIsLoading(false);
+        const builtRows = buildRows(bulkSelectionForRows, cumulativeMap, poData.unitPrice);
+        // In edit mode, pre-fill receivedQty from the existing receipt's items
+        if (isEditMode && editReceipt?.receivedItems) {
+          const editItemMap = {};
+          editReceipt.receivedItems.forEach((item) => {
+            if (item.key) editItemMap[item.key] = item.receivedQty;
+          });
+          builtRows.forEach((row) => {
+            if (editItemMap[row.key] !== undefined)
+              row.receivedQty = String(editItemMap[row.key]);
+          });
+        }
+        setRows(builtRows);
+      } else {
+        migrateLegacySingleCumulative(cumulativeMap, poData);
+        const receiveRowDefs = buildSinglePoReceiveRows(poData);
+        const builtRows = receiveRowDefs.map((def) => {
+          const alreadyReceived = cumulativeMap[def.key] || 0;
+          const remaining = def.orderedQty - alreadyReceived;
+          return {
+            key: def.key,
+            eye: def.eye,
+            label: def.label,
+            spherical: def.sph ?? "-",
+            cylindrical: def.cyl ?? "-",
+            axis: def.axis ?? null,
+            add: def.add ?? null,
+            orderedQty: def.orderedQty,
+            alreadyReceived,
+            remaining,
+            unitPrice: poData.unitPrice || 0,
+            receivedQty: "",
+          };
+        });
+        if (isEditMode && editReceipt?.receivedItems) {
+          const editItemMap = {};
+          editReceipt.receivedItems.forEach((item) => {
+            if (item.key) editItemMap[item.key] = item.receivedQty;
+          });
+          builtRows.forEach((row) => {
+            if (editItemMap[row.key] !== undefined) {
+              row.receivedQty = String(editItemMap[row.key]);
+            } else if (editItemMap.single && builtRows.length === 1) {
+              row.receivedQty = String(editItemMap.single);
+            }
+          });
+        }
+        setRows(builtRows);
       }
-    };
-    load();
-  }, [id]);
+    } catch (err) {
+      toast({ title: "Error", description: err.message || "Failed to load PO", variant: "destructive" });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [id, receiptId, isEditMode, DEFAULT_GST_PCT, todayIso, toast]);
+
+  useEffect(() => {
+    loadReceiptData();
+  }, [loadReceiptData]);
 
   // ── Row change handler ────────────────────────────────────────────────
   const handleRowChange = (index, field, value) => {
@@ -364,6 +403,7 @@ export default function PurchaseOrderReceive() {
         purchaseType,
         placeOfSupply,
         itemDescription,
+        ...(isEditMode && { priceAndInvoiceOnly: true }),
       };
 
       const res = isEditMode
@@ -374,10 +414,20 @@ export default function PurchaseOrderReceive() {
         const desc = isEditMode
           ? `Receipt updated successfully!`
           : `Receipt ${res.data.receipt.receiptNumber} created successfully!`;
-        window.alert(desc);
         if (window.opener) {
+          window.opener.postMessage(
+            { type: "PO_RECEIPT_UPDATED", poId: parseInt(id, 10) },
+            window.location.origin
+          );
+          window.alert(desc);
           window.close();
+        } else if (isReadOnlyView) {
+          toast({ title: "Success", description: desc });
+          setIsViewEditing(false);
+          await loadReceiptData();
+          fetchLogs();
         } else {
+          window.alert(desc);
           navigate("/masters/purchase-orders", { replace: true });
         }
       } else {
@@ -391,19 +441,20 @@ export default function PurchaseOrderReceive() {
   };
 
   // Load receipt logs for this PO
-  useEffect(() => {
-    async function fetchLogs() {
-      if (!id) return;
-      try {
-        const res = await getPOReceiptLogs(id);
-        if (res.success) setReceiptLogs(res.data);
-        else setReceiptLogs([]);
-      } catch (e) {
-        setReceiptLogs([]);
-      }
+  const fetchLogs = useCallback(async () => {
+    if (!id) return;
+    try {
+      const res = await getPOReceiptLogs(id);
+      if (res.success) setReceiptLogs(res.data);
+      else setReceiptLogs([]);
+    } catch (e) {
+      setReceiptLogs([]);
     }
-    fetchLogs();
   }, [id]);
+
+  useEffect(() => {
+    fetchLogs();
+  }, [fetchLogs]);
 
   // ─── Render ───────────────────────────────────────────────────────────
 
@@ -424,17 +475,52 @@ export default function PurchaseOrderReceive() {
   const alreadyReceived = receiptsData?.totalReceivedQty || 0;
   const orderedQty = po.quantity || 0;
   const pendingQty = Math.max(0, orderedQty - alreadyReceived);
+  const hasVendorInvoice = Boolean(po.hasVendorInvoice || receiptsData?.hasVendorInvoice);
 
-  // Locked for terminal statuses, new receive with nothing pending, or explicit view-only
-  const isLocked =
-    isReadOnlyView ||
-    ["INVOICE_RECEIVED", "PAID", "CLOSED", "CANCELLED"].includes(po.status) ||
-    (!isEditMode && pendingQty <= 0);
-
-  // The specific receipt being edited (needed for inward-warning check)
+  // The specific receipt being viewed/edited
   const editingReceipt = isEditMode && receiptId && receiptsData?.receipts
     ? receiptsData.receipts.find(r => r.id === parseInt(receiptId))
     : null;
+
+  const isReceiptBlocked =
+    RECEIPT_EDIT_BLOCKED_STATUSES.includes(po.status) || hasVendorInvoice;
+  const canEditInViewMode =
+    isReadOnlyView &&
+    isEditMode &&
+    canAdminEditReceipt({
+      po,
+      user: currentUser,
+      receipt: editingReceipt,
+      hasVendorInvoice,
+    });
+
+  // Locked unless initial receive has pending qty, or Admin editing pre-invoice receipt
+  const isLocked = isReadOnlyView
+    ? !(isViewEditing && canEditInViewMode)
+    : (isReceiptBlocked ||
+        (isEditMode && !isAdminUser) ||
+        (!isEditMode && pendingQty <= 0));
+
+  // Receiving quantities are always locked once a receipt exists (including Admin View Receipt Edit)
+  const isQtyLocked = isLocked || isEditMode;
+
+  const handleToggleViewEdit = () => {
+    if (isViewEditing) {
+      if (editSnapshot) {
+        setActualDeliveryDate(editSnapshot.actualDeliveryDate);
+        setNotes(editSnapshot.notes);
+        setTotalPrice(editSnapshot.totalPrice);
+        setTaxPercentage(editSnapshot.taxPercentage);
+        setSupplierInvoiceNo(editSnapshot.supplierInvoiceNo);
+        setPurchaseType(editSnapshot.purchaseType);
+        setPlaceOfSupply(editSnapshot.placeOfSupply);
+        setItemDescription(editSnapshot.itemDescription);
+      }
+      setIsViewEditing(false);
+    } else {
+      setIsViewEditing(true);
+    }
+  };
 
   const isStockPO = !po.saleOrderId || po.saleOrder?.procurementType === "STOCK";
 
@@ -444,17 +530,17 @@ export default function PurchaseOrderReceive() {
       <div className="flex items-center justify-between flex-shrink-0">
         <div>
           <h1 className="text-lg sm:text-xl font-bold">
-            {isReadOnlyView
+            {isReadOnlyView && !isViewEditing
               ? "View Receipt"
               : isEditMode
                 ? "Edit Receipt"
                 : "Receive Purchase Order"}
           </h1>
           <p className="text-xs text-muted-foreground">
-            {isReadOnlyView
+            {isReadOnlyView && !isViewEditing
               ? `Viewing receipt for ${po.poNumber}`
               : isEditMode
-                ? `Editing receipt for ${po.poNumber}`
+                ? `Editing receipt pricing & invoice details for ${po.poNumber}`
                 : `Record goods received against ${po.poNumber}`}
           </p>
         </div>
@@ -471,7 +557,27 @@ export default function PurchaseOrderReceive() {
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Close
           </Button>
-          {!isReadOnlyView && (
+          {canEditInViewMode && (
+            <Button
+              type="button"
+              size="xs"
+              variant={isViewEditing ? "outline" : "default"}
+              className="h-8 gap-1.5"
+              onClick={handleToggleViewEdit}
+              disabled={isSaving}
+            >
+              {isViewEditing ? (
+                <>
+                  <X className="h-3.5 w-3.5" /> Cancel Edit
+                </>
+              ) : (
+                <>
+                  <Edit className="h-3.5 w-3.5" /> Edit
+                </>
+              )}
+            </Button>
+          )}
+          {((!isReadOnlyView && !isLocked) || (canEditInViewMode && isViewEditing)) && (
           <Button
             size="xs"
             className="h-8 gap-1.5"
@@ -585,6 +691,7 @@ export default function PurchaseOrderReceive() {
                 name="notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
+                disabled={isLocked}
                 placeholder="e.g., Partial shipment from vendor"
                 singleLine
               />
@@ -720,27 +827,31 @@ export default function PurchaseOrderReceive() {
             </CardContent>
           </Card>
           {/* Warning: editing a receipt that has already been partially/fully inwarded to inventory */}
-          {isEditMode && editingReceipt && (editingReceipt.inwardedQty || 0) > 0 && (
+          {isEditMode && !isLocked && editingReceipt && (editingReceipt.inwardedQty || 0) > 0 && (
             <Card className="border-amber-300 bg-amber-50">
               <CardContent className="p-3 flex items-start gap-2 text-xs text-amber-800">
                 <Warehouse className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
                 <span>
-                  <strong>Caution:</strong> {editingReceipt.inwardedQty} of {editingReceipt.totalReceivedQty} units from this receipt have already been pushed to inventory.
-                  Editing received quantities may create discrepancies with existing stock.
+                  <strong>Note:</strong> {editingReceipt.inwardedQty} of {editingReceipt.totalReceivedQty} units from this receipt have already been pushed to inventory.
+                  Only pricing, delivery date, notes, and supplier invoice details can be edited; received quantities are locked and inventory unit cost updates on Vendor Invoice registration.
                 </span>
               </CardContent>
             </Card>
           )}
 
-          {/* Alert if already fully received / terminal (not for explicit view-only) */}
-          {isLocked && !isReadOnlyView && (
+          {/* Alert when locked by billing / terminal status / non-admin */}
+          {(isReceiptBlocked || (!isReadOnlyView && isLocked)) && (
             <Card className="border-destructive/30 bg-destructive/5">
               <CardContent className="p-3 text-xs text-destructive">
-                {po.status === "RECEIVED" ? "This PO has already been fully received."
-                  : po.status === "INVOICE_RECEIVED" ? "Invoice has been received for this PO. No further receiving allowed."
-                    : po.status === "PAID" ? "This PO is paid. No further receiving allowed."
-                      : po.status === "CLOSED" ? "This PO is closed."
-                        : "This PO has been cancelled and cannot be received."}
+                {po.status === "INVOICE_RECEIVED" || hasVendorInvoice
+                  ? "Vendor invoice has been registered for this PO. Receipt editing is locked."
+                  : po.status === "PAID"
+                    ? "This PO is paid. Receipt editing is locked."
+                    : po.status === "CANCELLED"
+                      ? "This PO has been cancelled and cannot be edited."
+                      : isEditMode && !isAdminUser
+                        ? "Only Admin role can edit an existing receipt."
+                        : "This PO has already been fully received."}
               </CardContent>
             </Card>
           )}
@@ -837,7 +948,7 @@ export default function PurchaseOrderReceive() {
                                 placeholder="0"
                                 className={`w-20 text-center border rounded px-1.5 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary ${hasMismatch ? "border-red-400 focus:ring-red-400" : "border-input"
                                   }`}
-                                disabled={isLocked}
+                                disabled={isQtyLocked}
                               />
                               {hasMismatch && (
                                 <p className="text-red-500 text-[10px] mt-0.5">

@@ -5,6 +5,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
+  RESPONSIVE_PANE_DIALOG_CLASS,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -218,13 +219,13 @@ export default function CreateVendorPaymentFromInvoicesDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="!flex !flex-col !w-[75vw] !max-w-[75vw] !h-[88vh] !max-h-[88vh] overflow-hidden gap-0 p-0">
-        <DialogHeader className="shrink-0 px-6 pt-6 pb-3 pr-12">
+      <DialogContent className={RESPONSIVE_PANE_DIALOG_CLASS}>
+        <DialogHeader className="shrink-0 px-4 sm:px-6 pt-4 sm:pt-6 pb-3 pr-12">
           <DialogTitle>Record Vendor Payment</DialogTitle>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,17.5rem)_minmax(0,1fr)] grid-rows-1 gap-0 overflow-hidden border-t">
-          <div className="min-h-0 h-full overflow-y-auto space-y-4 px-4 py-4 border-b lg:border-b-0 lg:border-r">
+        <div className="min-h-0 flex-1 flex flex-col overflow-y-auto lg:grid lg:grid-cols-[minmax(0,17.5rem)_minmax(0,1fr)] lg:overflow-hidden gap-0 border-t">
+          <div className="shrink-0 lg:min-h-0 lg:h-full lg:overflow-y-auto space-y-4 px-4 py-4 border-b lg:border-b-0 lg:border-r">
             <FormSelect
               label="Vendor"
               name="vendorId"
@@ -314,7 +315,7 @@ export default function CreateVendorPaymentFromInvoicesDialog({
             </div>
           </div>
 
-          <div className="min-h-0 h-full flex flex-col overflow-hidden">
+          <div className="shrink-0 lg:min-h-0 lg:h-full flex flex-col lg:overflow-hidden">
             <div className="shrink-0 px-4 py-3 border-b">
               <Label className="text-sm font-medium">
                 Outstanding Invoices <span className="text-red-500">*</span>
@@ -324,7 +325,7 @@ export default function CreateVendorPaymentFromInvoicesDialog({
               </p>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 space-y-3">
+            <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto px-4 py-3 space-y-3">
               {!form.vendorId ? (
                 <p className="text-xs text-muted-foreground py-4 text-center">Select a vendor to load outstanding invoices.</p>
               ) : loadingInvoices ? (
@@ -401,7 +402,7 @@ export default function CreateVendorPaymentFromInvoicesDialog({
           </div>
         </div>
 
-        <DialogFooter className="shrink-0 px-6 py-4 border-t">
+        <DialogFooter className="shrink-0 px-4 sm:px-6 py-3 sm:py-4 border-t !flex-row justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>

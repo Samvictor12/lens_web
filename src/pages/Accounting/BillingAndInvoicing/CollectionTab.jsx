@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Table } from "@/components/ui/table";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { getCustomerPayments, getOutstandingInvoices } from "@/services/customerPayment";
 
 function fmt(n) {
@@ -49,6 +51,7 @@ const RECEIPT_PAGE_SIZE = 200;
  * non-cancelled receipt from the period start through that cap. Target = Balance + Actual.
  */
 export default function CollectionTab({ filters, collectibleParams, refreshKey = 0 }) {
+  const isMobile = useIsMobile();
   const [payments, setPayments] = useState([]);
   const [collectGroups, setCollectGroups] = useState([]);
   const [loadingPayments, setLoadingPayments] = useState(false);
@@ -270,11 +273,13 @@ export default function CollectionTab({ filters, collectibleParams, refreshKey =
   }
 
   return (
-    <div className="min-h-0 flex-1 pb-4">
+    <div className={cn("pb-4", !isMobile && "min-h-0 flex-1")}>
       <Table
         data={rows}
         columns={columns}
         loading={loading}
+        pagination={false}
+        fillHeight={!isMobile}
         emptyMessage="No collection targets for the selected period."
       />
     </div>

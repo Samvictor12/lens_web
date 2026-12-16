@@ -132,7 +132,7 @@ export default function AddExpenseDialog({ open, onOpenChange, categories, bankL
           <DialogTitle>{isEdit ? "Edit Expense" : "Add Expense"}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3 py-2">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>Category <span className="text-red-500">*</span></Label>
               <Select value={form.categoryId} onValueChange={handleCategoryChange}>
@@ -166,7 +166,7 @@ export default function AddExpenseDialog({ open, onOpenChange, categories, bankL
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>Date <span className="text-red-500">*</span></Label>
               <Input
@@ -194,7 +194,7 @@ export default function AddExpenseDialog({ open, onOpenChange, categories, bankL
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>Amount (₹) <span className="text-red-500">*</span></Label>
               <Input

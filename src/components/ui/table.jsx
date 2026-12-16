@@ -300,38 +300,38 @@ const Table = React.forwardRef(
         {...props}
       >
         {fillHeight ? (
-          <div className="flex-1 min-h-0 rounded-md border overflow-hidden">
-            <div className="relative h-full overflow-auto">
+          <div className="flex-1 min-h-[240px] lg:min-h-0 rounded-md border overflow-hidden">
+            <div className="relative h-full overflow-auto [-webkit-overflow-scrolling:touch]">
               {tableElement}
               {loadingOverlay}
             </div>
           </div>
         ) : (
-          <div className="relative rounded-md border overflow-auto">
+          <div className="relative rounded-md border overflow-auto [-webkit-overflow-scrolling:touch]">
             {tableElement}
             {loadingOverlay}
           </div>
         )}
 
-        {/* Pagination — pinned below scroll area */}
+        {/* Pagination — wraps cleanly on mobile */}
         {pagination && totalCount > 0 && (
-          <div className="flex flex-shrink-0 items-center justify-between px-2 py-3 border-t bg-background">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div className="flex flex-shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-2 py-2.5 border-t bg-background">
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
               <span>
                 Showing {startIndex} to {endIndex} of {totalCount} results
               </span>
             </div>
 
-            <div className="flex items-center gap-6">
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-5 w-full sm:w-auto">
               {/* Page Size Selector */}
               {onPageSizeChange && (
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground whitespace-nowrap">Rows per page:</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs sm:text-sm text-muted-foreground whitespace-nowrap">Rows:</span>
                   <Select
                     value={pageSize.toString()}
                     onValueChange={(value) => onPageSizeChange(parseInt(value))}
                   >
-                    <SelectTrigger className="w-[70px] h-8">
+                    <SelectTrigger className="w-[66px] h-8 text-xs sm:text-sm">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -348,7 +348,7 @@ const Table = React.forwardRef(
               {/* Pagination Controls */}
               {onPageChange && (
                 <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">
+                  <span className="text-xs sm:text-sm text-muted-foreground whitespace-nowrap">
                     Page {currentPage} of {totalPages}
                   </span>
                   <div className="flex items-center gap-1">

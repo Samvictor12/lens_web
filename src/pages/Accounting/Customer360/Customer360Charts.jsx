@@ -8,6 +8,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 function fmtMoney(n) {
   const amount = Number.isFinite(Number(n)) ? Number(n) : 0;
@@ -24,10 +25,15 @@ const AGING_ROWS = [
  * Section 3 — Top Lens horizontal bar + credit aging buckets.
  */
 export default function Customer360Charts({ topLens = [], aging, loading }) {
+  const isCompactChart = useIsMobile(640);
+  const maxLabelChars = isCompactChart ? 18 : 36;
   const chartData = (topLens || []).slice(0, 5).map((t) => {
     const fullLabel = t.label || t.name || `Lens #${t.lensId}`;
     return {
-      name: fullLabel.length > 36 ? `${fullLabel.slice(0, 34)}…` : fullLabel,
+      name:
+        fullLabel.length > maxLabelChars
+          ? `${fullLabel.slice(0, maxLabelChars - 2)}…`
+          : fullLabel,
       fullName: fullLabel,
       count: t.orderCount,
     };
@@ -62,7 +68,7 @@ export default function Customer360Charts({ topLens = [], aging, loading }) {
                   <YAxis
                     type="category"
                     dataKey="name"
-                    width={200}
+                    width={isCompactChart ? 110 : 200}
                     tick={{ fontSize: 9 }}
                   />
                   <Tooltip
