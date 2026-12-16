@@ -153,10 +153,12 @@ export default function ExpensesMain() {
             Track and manage business expenses
           </p>
         </div>
-        <Button size="xs" className="gap-1.5 h-8 px-2.5" onClick={openCreate}>
-          <Plus className="h-3.5 w-3.5" />
-          <span>Add Expense</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button size="xs" className="gap-1.5 h-8 px-2.5" onClick={openCreate}>
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add Expense</span>
+          </Button>
+        </div>
       </div>
 
       {/* Summary cards */}

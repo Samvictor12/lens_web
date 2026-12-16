@@ -1,9 +1,10 @@
 ﻿---
 v: 1
 sections:
-  - {id: SD-1.1, title: "Database ERD", line: 13, end: 175}
-  - {id: SD-2.1, title: "Invoice and customer payment models", line: 177, end: 182}
-  - {id: SD-2.2, title: "Income and loan records", line: 184, end: 187}
+  - {id: SD-1.1, title: "Database ERD", line: 14, end: 176}
+  - {id: SD-2.1, title: "Invoice and customer payment models", line: 178, end: 183}
+  - {id: SD-2.2, title: "Income and loan records", line: 185, end: 188}
+  - {id: SD-2.3, title: "Spot expense record", line: 190, end: 192}
 ---
 
 # Lens Web — Database ERD
@@ -185,4 +186,8 @@ UI: Customer **Credit Note** only; Vendor **Debit Note** only (create of Custome
 
 - `IncomeCategory` + `Income` — From/To ledger IDs; Loan is a seeded category (not a separate table unless a future request adds one).
 - Soft-delete reverses via `postReversingTransaction`.
+
+## SD-2.3 Spot expense record
+
+- `SpotExpense` (req-055) — `spotExpenseNumber`, `categoryId`, `amount`, `expenseForLedgerId`, `paidThroughLedgerId`, optional `notes`, `attachments` JSON, `postingDate` (server save day). Two `FinancialTransaction` rows use reference type `SPOT_EXPENSE` and this id. Migration `20261216183000_add_spot_expense`.
 

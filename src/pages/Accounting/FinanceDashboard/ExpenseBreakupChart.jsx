@@ -16,7 +16,10 @@ function fmtPct(n) {
 export default function ExpenseBreakupChart({ expenseBreakup, loading, asOf }) {
   const [openKey, setOpenKey] = useState(null);
   const rows = useMemo(() => {
-    const items = expenseBreakup?.items || [];
+    const items = (expenseBreakup?.items || []).filter((item) => {
+      const amount = Number(item.amount);
+      return Number.isFinite(amount) && amount !== 0;
+    });
     const total = Number(expenseBreakup?.total) || items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
     let cumulative = 0;
 
@@ -28,11 +31,10 @@ export default function ExpenseBreakupChart({ expenseBreakup, loading, asOf }) {
       return {
         key: String(item.categoryId ?? item.ledgerCode ?? categoryName),
         categoryName,
-        ledgerName: item.ledgerName,
-        ledgerCode: item.ledgerCode,
         amount,
         share,
         cumulative,
+        credits: Array.isArray(item.credits) ? item.credits : [],
       };
     });
   }, [expenseBreakup]);
@@ -40,8 +42,8 @@ export default function ExpenseBreakupChart({ expenseBreakup, loading, asOf }) {
   const ref = useRef(null);
 
   return (
-    <Card ref={ref} className="shadow-none h-full rounded-2xl border-slate-200/80 bg-white">
-      <CardHeader className="pb-1 pt-3 px-4">
+    <Card ref={ref} className="shadow-none flex h-full flex-col rounded-2xl border-slate-200/80 bg-white">
+      <CardHeader className="shrink-0 pb-1 pt-3 px-4">
         <CardTitle className="text-sm font-bold text-slate-900 flex w-full items-center justify-between gap-2">
           <span>
             Expense breakup
@@ -57,15 +59,15 @@ export default function ExpenseBreakupChart({ expenseBreakup, loading, asOf }) {
           />
         </CardTitle>
       </CardHeader>
-      <CardContent className="px-2 pb-3">
+      <CardContent className="flex flex-1 flex-col px-2 pb-3">
         {loading ? (
-          <div className="h-56 flex items-center justify-center text-sm text-muted-foreground">Loading…</div>
+          <div className="flex min-h-56 flex-1 items-center justify-center text-sm text-muted-foreground">Loading…</div>
         ) : rows.length === 0 ? (
-          <div className="h-56 flex items-center justify-center text-sm text-muted-foreground">
+          <div className="flex min-h-56 flex-1 items-center justify-center text-sm text-muted-foreground">
             No expenses in this range
           </div>
         ) : (
-          <div className="overflow-x-auto max-h-56 overflow-y-auto">
+          <div className="flex-1 overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="sticky top-0 bg-background">
                 <tr className="bg-muted/80 text-left">
@@ -106,9 +108,21 @@ export default function ExpenseBreakupChart({ expenseBreakup, loading, asOf }) {
                       </tr>
                       {open ? (
                         <tr className="border-b bg-muted/20">
-                          <td colSpan={4} className="px-2 py-1.5 text-[11px] text-slate-600">
-                            Ledger: {row.ledgerName || "No ledger on this category"}
-                            {row.ledgerCode ? ` (${row.ledgerCode})` : ""} — {fmtMoney(row.amount)}
+                          <td colSpan={4} className="px-2 py-1.5 text-[11px]">
+                            {row.credits.length === 0 ? (
+                              <p className="text-muted-foreground">No credited accounts in this range</p>
+                            ) : (
+                              <ul>
+                                {row.credits.map((line) => (
+                                  <li key={line.ledgerId}>
+                                    {line.ledgerName}
+                                    {line.ledgerCode ? ` (${line.ledgerCode})` : ""}
+                                    {" — "}
+                                    {fmtMoney(line.amount)}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                           </td>
                         </tr>
                       ) : null}

@@ -115,7 +115,7 @@ function calculateNewBalance(ledgerType, currentBalance, entryType, amount) {
  * entries: [{ ledgerId, entryType: 'DEBIT'|'CREDIT', amount, description? }]
  * Must be called inside or outside an existing Prisma tx.
  */
-export async function postTransaction(tx, { transactionType, referenceType, referenceId, referenceNumber, description, transactionDate, notes }, entries, userId) {
+export async function postTransaction(tx, { transactionType, referenceType, referenceId, referenceNumber, description, transactionDate, notes, transactionNumber }, entries, userId) {
   // Validate Dr = Cr
   let totalDr = 0, totalCr = 0;
   for (const e of entries) {
@@ -139,7 +139,7 @@ export async function postTransaction(tx, { transactionType, referenceType, refe
     }
   }
 
-  const txnNumber = await generateTransactionNumber();
+  const txnNumber = transactionNumber || await generateTransactionNumber();
 
   const txn = await tx.financialTransaction.create({
     data: {

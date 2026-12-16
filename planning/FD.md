@@ -1,14 +1,15 @@
 ---
 v: 1
 sections:
-  - {id: FD-1.1, title: "Primary operator journey", line: 16, end: 18}
-  - {id: FD-2.1, title: "Billing and invoicing operator flow", line: 20, end: 31}
-  - {id: FD-2.2, title: "Income and loans operator flow", line: 32, end: 40}
-  - {id: FD-2.3, title: "Customer 360 operator flow", line: 42, end: 48}
-  - {id: FD-2.4, title: "Finance dashboard operator flow", line: 50, end: 60}
-  - {id: FD-2.5, title: "Inventory Audit and dashboard operator flow", line: 61, end: 69}
-  - {id: FD-2.6, title: "Operations home operator flow", line: 71, end: 81}
-  - {id: FD-2.7, title: "Sale order price and edit", line: 82, end: 90}
+  - {id: FD-1.1, title: "Primary operator journey", line: 17, end: 19}
+  - {id: FD-2.1, title: "Billing and invoicing operator flow", line: 21, end: 32}
+  - {id: FD-2.2, title: "Income and loans operator flow", line: 33, end: 41}
+  - {id: FD-2.3, title: "Customer 360 operator flow", line: 43, end: 49}
+  - {id: FD-2.4, title: "Finance dashboard operator flow", line: 51, end: 61}
+  - {id: FD-2.5, title: "Inventory Audit and dashboard operator flow", line: 62, end: 70}
+  - {id: FD-2.6, title: "Operations home operator flow", line: 72, end: 82}
+  - {id: FD-2.7, title: "Sale order price and edit", line: 83, end: 91}
+  - {id: FD-2.8, title: "Spot expenses", line: 93, end: 103}
 ---
 
 # Flow Document
@@ -49,13 +50,13 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 
 ## FD-2.4 Finance dashboard operator flow
 
-**Status:** shipped (`req-006`, 2026-08-31; PRD-4.32 filters, 2026-12-12).
+**Status:** shipped (`req-006`, 2026-08-31; PRD-4.32 filters, 2026-12-12; PRD-4.41 day book date, 2026-12-16; PRD-4.42 expense credits, 2026-12-16).
 
 1. Open **Financial Dashboard**. The header has one fixed-width Date field that picks a start date and an end date. With no dates chosen it selects the first and last day of the current month. Customer and Product keep a fixed width. The books section opens on Day book. The year dropdown sits in the header of the Sales, gross profit, and net profit chart. Load, filters, and Refresh stay at the top. The Cash and bank card is what scrolls to the books. A month the user sets is kept when switching to Operations. Operations also defaults to the current month.
 2. Sales, Gross profit, Net profit, and the profit chart follow the year dropdown. Cost of goods, Operating expenses, and Collection follow the Date month. Position cards and Receivables >90 days stay as of today. Customer and Product narrow the first-row cards, Receivables >90 days, Collection still to collect, Receivable outstanding, the collection table, the ledger, and GST.
 3. Collection — Target vs Actual is the current month. Its header and total stay fixed while the rows scroll. Target uses credit-day splits as of today (30 or less: all; 31–60: 60 and 90+; above 60: 90+ only) plus this month’s receipts.
-4. Expense breakup lists expense categories for From/To. Open a category to see the ledger marked on it. Customer and Product do not change it.
-5. Profit and loss, balance sheet, trial balance, ledger, and GST follow From/To. Day book and the cash and bank book use the To date. Opened cash and bank rows use that cutoff and sum to the book tile. The Cash and bank position card stays as of today.
+4. Expense breakup lists expense categories for From/To. Open a category to see each account credited for that expense in the range, once per account with the summed amount (PRD-4.42). Customer and Product do not change it.
+5. Profit and loss, balance sheet, trial balance, ledger, and GST follow From/To. The cash and bank book uses the To date. Day book uses its own date, default today (PRD-4.41). Opened cash and bank rows use that cutoff and sum to the book tile. The Cash and bank position card stays as of today.
 6. Bookmarks to `/accounts/reports` and `/accounts/bank-accounts` redirect to Finance Dashboard (Cash & Bank hash for the latter). Sidebar has no Bank Accounts item.
 
 ## FD-2.5 Inventory Audit and dashboard operator flow
@@ -88,3 +89,15 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 3. Calculate Price stays disabled until those fields are present. With Free Fitting and no fitting type, a qualifying lens discount or offer still shows and the fitting price is 0. A selected fitting adds fitting charges.
 4. Edit opens the order fields. Customer stays locked.
 5. Create or save calculates the price first. The order is stored only after that calculation succeeds.
+
+## FD-2.8 Spot expenses
+
+**Status:** shipped (`req-055`, 2026-12-16; header `req-056`; lists `req-057`; view `req-058`).
+
+1. Open Vendor Bills & Expenses and select the Expenses tab.
+2. Spot Expenses in that tab header opens the popup, with Mark Expense and Pay Expense Bill. Other tabs do not show it.
+3. Enter Amount, Category, Expense for, and Paid through. Notes and attachments are optional. There is no date field.
+4. Preview each attachment before save. Save stores the record and both journals. Preview stored attachments from the saved record.
+5. Add Expense still records a normal expense.
+6. The Expenses list shows that Category spent by Expense for (Paid, outstanding zero). The Payments list shows that Expense for paid by the cash or bank account.
+7. Click a Spot Expense row on the Expenses list to open the saved form read-only. Attachments can be previewed. There is no save.

@@ -153,6 +153,8 @@ model User {
   expCatUpdatedBy                ExpenseCategory[]        @relation("expCatUpdatedBy")
   expenseCreatedBy               Expense[]                @relation("expenseCreatedBy")
   expenseUpdatedBy               Expense[]                @relation("expenseUpdatedBy")
+  spotExpenseCreatedBy           SpotExpense[]            @relation("spotExpenseCreatedBy")
+  spotExpenseUpdatedBy           SpotExpense[]            @relation("spotExpenseUpdatedBy")
   expLogCreatedBy                ExpenseLog[]             @relation("expLogCreatedBy")
   incomeCatCreatedBy             IncomeCategory[]         @relation("incomeCatCreatedBy")
   incomeCatUpdatedBy             IncomeCategory[]         @relation("incomeCatUpdatedBy")
@@ -1744,6 +1746,8 @@ model Ledger {
   vpvBankLedger      VendorPaymentVoucher[]   @relation("vpvBankLedger")
   cpvBankLedger      CustomerPaymentVoucher[] @relation("cpvBankLedger")
   expenseLiabilities Expense[]                @relation("expenseLiabilityLedger")
+  spotExpenseForLedgers          SpotExpense[] @relation("spotExpenseForLedger")
+  spotExpensePaidThroughLedgers  SpotExpense[] @relation("spotExpensePaidThroughLedger")
   iepvLiabilityLedger IndirectExpensePaymentVoucher[] @relation("iepvLiabilityLedger")
   iepvBankLedger     IndirectExpensePaymentVoucher[] @relation("iepvBankLedger")
   invoicePayments    Invoice[]                @relation("invoicePaymentLedger")
@@ -1779,6 +1783,7 @@ enum ReferenceType {
   VENDOR_CREDIT_NOTE // Vendor credit note (M5)
   VENDOR_DEBIT_NOTE // Vendor debit note (M5)
   INCOME // Manual income receipt (M6)
+  SPOT_EXPENSE // Spot expense: two journals that must not collide with Expense MANUAL rows
 }
 
 // Financial Transaction Header (Double-entry accounting)
@@ -2252,6 +2257,7 @@ model ExpenseCategory {
   createdByUser User                  @relation("expCatCreatedBy", fields: [createdBy], references: [id])
   updatedByUser User?                 @relation("expCatUpdatedBy", fields: [updatedBy], references: [id])
   expenses      Expense[]
+  spotExpenses  SpotExpense[]
 }
 
 enum VendorExpenseStatus {
@@ -2297,6 +2303,35 @@ model Expense {
   @@index([categoryId])
   @@index([vendorId])
   @@index([liabilityLedgerId])
+}
+
+// One spot expense and exactly two journals (referenceType SPOT_EXPENSE). Not an Expense row.
+model SpotExpense {
+  id                  Int      @id @default(autoincrement())
+  spotExpenseNumber   String   @unique
+  categoryId          Int
+  amount              Decimal  @db.Decimal(15, 2)
+  expenseForLedgerId  Int
+  paidThroughLedgerId Int
+  notes               String?  @db.Text
+  attachments         Json?
+  postingDate         DateTime
+  active_status       Boolean  @default(true)
+  delete_status       Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  createdBy           Int
+  updatedAt           DateTime @updatedAt
+  updatedBy           Int?
+  category            ExpenseCategory @relation(fields: [categoryId], references: [id])
+  expenseForLedger    Ledger   @relation("spotExpenseForLedger", fields: [expenseForLedgerId], references: [id])
+  paidThroughLedger   Ledger   @relation("spotExpensePaidThroughLedger", fields: [paidThroughLedgerId], references: [id])
+  createdByUser       User     @relation("spotExpenseCreatedBy", fields: [createdBy], references: [id])
+  updatedByUser       User?    @relation("spotExpenseUpdatedBy", fields: [updatedBy], references: [id])
+
+  @@index([postingDate])
+  @@index([categoryId])
+  @@index([expenseForLedgerId])
+  @@index([paidThroughLedgerId])
 }
 
 model IndirectExpensePaymentVoucher {

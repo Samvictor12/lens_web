@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { getVendorIndirectExpenses } from "@/services/vendorIndirectExpense";
+import { listSpotExpenses } from "@/services/spotExpense";
 import { getLiabilityPostingLedgers } from "@/services/ledger";
 import { getExpenseCategories } from "@/services/expense";
 import { INDIRECT_EXPENSE_STATUS_FILTER_OPTIONS } from "./VendorPayments.constants";
@@ -21,6 +22,23 @@ const STATUS_LABELS = {
   PARTIALLY_PAID: "Partially paid",
   PAID: "Paid",
 };
+
+const SPOT_HIDDEN_STATUSES = new Set(["MARKED", "PARTIALLY_PAID"]);
+
+function spotToExpenseRow(spot) {
+  return {
+    rowKind: "spot",
+    id: spot.id,
+    expenseNumber: spot.spotExpenseNumber,
+    liabilityLedger: spot.expenseForLedger,
+    category: spot.category,
+    expenseDate: spot.postingDate,
+    amount: spot.amount,
+    outstanding: 0,
+    vendorExpenseStatus: "PAID",
+    dueDate: null,
+  };
+}
 
 function formatLiabilityLabel(ledger) {
   if (!ledger) return "—";
@@ -45,7 +63,7 @@ function rowSearchHaystack(row) {
     .toLowerCase();
 }
 
-export default function IndirectExpensesTab({ filters, refreshKey = 0 }) {
+export default function IndirectExpensesTab({ filters, refreshKey = 0, onSpotRowClick }) {
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const [rows, setRows] = useState([]);
@@ -95,8 +113,20 @@ export default function IndirectExpensesTab({ filters, refreshKey = 0 }) {
         ...(filters.startDate && { from: filters.startDate }),
         ...(filters.endDate && { to: filters.endDate }),
       };
-      const res = await getVendorIndirectExpenses(params);
-      setRows(res.data || []);
+      const includeSpots = !filters.vendorId && !SPOT_HIDDEN_STATUSES.has(expenseStatus);
+      const spotParams = {
+        ...(categoryId && { categoryId }),
+        ...(liabilityLedgerId && { expenseForLedgerId: liabilityLedgerId }),
+        ...(filters.startDate && { from: filters.startDate }),
+        ...(filters.endDate && { to: filters.endDate }),
+      };
+      const [res, spotRes] = await Promise.all([
+        getVendorIndirectExpenses(params),
+        includeSpots ? listSpotExpenses(spotParams) : Promise.resolve({ data: [] }),
+      ]);
+      const expenseRows = res.data || [];
+      const spotRows = (Array.isArray(spotRes?.data) ? spotRes.data : []).map(spotToExpenseRow);
+      setRows([...expenseRows, ...spotRows]);
     } catch {
       toast({ variant: "destructive", title: "Failed to load indirect expenses" });
     } finally {
@@ -106,6 +136,7 @@ export default function IndirectExpensesTab({ filters, refreshKey = 0 }) {
     liabilityLedgerId,
     categoryId,
     expenseStatus,
+    filters.vendorId,
     filters.startDate,
     filters.endDate,
     refreshKey,
@@ -158,8 +189,10 @@ export default function IndirectExpensesTab({ filters, refreshKey = 0 }) {
     {
       accessorKey: "dueDate",
       header: "Due",
-      cell: (row) =>
-        row.dueDate ? new Date(row.dueDate).toLocaleDateString("en-IN") : "—",
+      cell: (row) => {
+        if (row.rowKind === "spot") return "";
+        return row.dueDate ? new Date(row.dueDate).toLocaleDateString("en-IN") : "—";
+      },
     },
   ];
 
@@ -222,6 +255,15 @@ export default function IndirectExpensesTab({ filters, refreshKey = 0 }) {
           loading={loading}
           pagination={false}
           fillHeight={!isMobile}
+          getRowId={(row) => (row.rowKind === "spot" ? `spot-expense-${row.id}` : row.id)}
+          onRowClick={
+            onSpotRowClick
+              ? (row) => {
+                  if (row?.rowKind === "spot") onSpotRowClick(row.id);
+                }
+              : undefined
+          }
+          isRowClickable={(row) => row.rowKind === "spot"}
           emptyMessage="No indirect expenses for the selected filters."
         />
       </div>

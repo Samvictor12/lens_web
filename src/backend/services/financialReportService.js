@@ -1268,6 +1268,79 @@ export class FinancialReportService {
     for (const row of credits || []) {
       amountByLedger.set(row.ledgerId, (amountByLedger.get(row.ledgerId) || 0) - coerceNumber(row._sum?.amount));
     }
+
+    const ledgerIdSet = new Set(ledgerIds);
+    const creditEntries = ledgerIds.length
+      ? await prisma.transactionEntry.findMany({
+          where: {
+            entryType: 'CREDIT',
+            transaction: {
+              ...(txnDate && { transactionDate: txnDate, isPosted: true }),
+              entries: {
+                some: {
+                  entryType: 'DEBIT',
+                  ledgerId: { in: ledgerIds },
+                },
+              },
+            },
+          },
+          select: {
+            ledgerId: true,
+            amount: true,
+            ledger: { select: { ledgerCode: true, ledgerName: true } },
+            transaction: {
+              select: {
+                entries: {
+                  where: { entryType: 'DEBIT', ledgerId: { in: ledgerIds } },
+                  select: { ledgerId: true, entryType: true },
+                },
+              },
+            },
+          },
+        })
+      : [];
+
+    const creditsByDebitLedger = new Map();
+    for (const entry of creditEntries || []) {
+      const debitLedgerIds = [
+        ...new Set(
+          (entry.transaction?.entries || [])
+            .filter((line) => line.entryType == null || line.entryType === 'DEBIT')
+            .map((line) => line.ledgerId)
+            .filter((id) => ledgerIdSet.has(id)),
+        ),
+      ];
+      for (const debitLedgerId of debitLedgerIds) {
+        if (entry.ledgerId == null || entry.ledgerId === debitLedgerId) continue;
+        if (!creditsByDebitLedger.has(debitLedgerId)) creditsByDebitLedger.set(debitLedgerId, new Map());
+        const byCreditLedger = creditsByDebitLedger.get(debitLedgerId);
+        const existing = byCreditLedger.get(entry.ledgerId);
+        if (!existing) {
+          byCreditLedger.set(entry.ledgerId, {
+            ledgerId: entry.ledgerId,
+            ledgerCode: entry.ledger?.ledgerCode ?? null,
+            ledgerName: entry.ledger?.ledgerName ?? null,
+            amount: coerceNumber(entry.amount),
+          });
+        } else {
+          existing.amount += coerceNumber(entry.amount);
+        }
+      }
+    }
+
+    const creditsFor = (debitLedgerId) => {
+      const grouped = creditsByDebitLedger.get(debitLedgerId);
+      if (!grouped) return [];
+      return [...grouped.values()]
+        .map((line) => ({ ...line, amount: round2(line.amount) }))
+        .filter((line) => line.amount !== 0)
+        .sort((a, b) => {
+          const byName = String(a.ledgerName || '').localeCompare(String(b.ledgerName || ''));
+          if (byName !== 0) return byName;
+          return (a.ledgerId ?? 0) - (b.ledgerId ?? 0);
+        });
+    };
+
     const items = (categories || []).map((row) => ({
       categoryId: row.id,
       categoryName: row.name,
@@ -1275,6 +1348,7 @@ export class FinancialReportService {
       ledgerCode: row.ledger?.ledgerCode || null,
       ledgerName: row.ledger?.ledgerName || null,
       amount: round2(row.ledger_id != null ? amountByLedger.get(row.ledger_id) || 0 : 0),
+      credits: row.ledger_id != null ? creditsFor(row.ledger_id) : [],
     }));
 
     return {
