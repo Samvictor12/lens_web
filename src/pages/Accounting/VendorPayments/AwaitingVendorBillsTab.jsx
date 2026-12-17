@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Building2, ChevronDown, ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { getAwaitingVendorBills } from "@/services/vendorInvoice";
 import { getStatusLabel } from "@/pages/PurchaseOrder/PurchaseOrder.constants";
 
@@ -26,10 +27,26 @@ function PoStatusBadge({ status }) {
   );
 }
 
-function VendorAwaitingGroup({ group }) {
+function VendorAwaitingGroup({ group, onRaise }) {
   const [expanded, setExpanded] = useState(false);
   const poList = group.purchaseOrders || [];
   const totalValue = poList.reduce((s, po) => s + parseFloat(po.totalValue || 0), 0);
+
+  const raiseGroup = (event) => {
+    event.stopPropagation();
+    onRaise?.({
+      vendorId: group.vendorId,
+      poIds: poList.map((po) => po.purchaseOrderId),
+    });
+  };
+
+  const raiseRow = (event, purchaseOrderId) => {
+    event.stopPropagation();
+    onRaise?.({
+      vendorId: group.vendorId,
+      poIds: [purchaseOrderId],
+    });
+  };
 
   return (
     <Card className="overflow-hidden">
@@ -64,6 +81,7 @@ function VendorAwaitingGroup({ group }) {
                 <th className="text-left py-1 pr-2">Status</th>
                 <th className="text-left py-1 pr-2">Order date</th>
                 <th className="text-right py-1">Value</th>
+                <th className="text-right py-1 pl-2">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -79,6 +97,16 @@ function VendorAwaitingGroup({ group }) {
                       : "—"}
                   </td>
                   <td className="py-1.5 text-right font-mono">{fmt(po.totalValue)}</td>
+                  <td className="py-1.5 pl-2 text-right">
+                    <Button
+                      type="button"
+                      size="xs"
+                      className="h-6"
+                      onClick={(event) => raiseRow(event, po.purchaseOrderId)}
+                    >
+                      Raise
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -89,7 +117,7 @@ function VendorAwaitingGroup({ group }) {
   );
 }
 
-export default function AwaitingVendorBillsTab({ filters, refreshKey = 0 }) {
+export default function AwaitingVendorBillsTab({ filters, refreshKey = 0, onRaise }) {
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -130,7 +158,7 @@ export default function AwaitingVendorBillsTab({ filters, refreshKey = 0 }) {
   return (
     <div className="space-y-3 pb-4">
       {groups.map((g) => (
-        <VendorAwaitingGroup key={g.vendorId} group={g} />
+        <VendorAwaitingGroup key={g.vendorId} group={g} onRaise={onRaise} />
       ))}
     </div>
   );

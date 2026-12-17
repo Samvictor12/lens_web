@@ -652,6 +652,7 @@ describe('financial dashboard windows (req-049)', () => {
 
     const breakup = await service._getExpenseBreakup('2026-09-01', '2026-09-15');
     expect(breakup).toMatchObject({ from: '2026-09-01', to: '2026-09-15', total: 75 });
+    expect(breakup.items).toHaveLength(2);
     expect(breakup.items[0]).toMatchObject({
       categoryId: 4,
       categoryName: 'Rent',
@@ -659,8 +660,198 @@ describe('financial dashboard windows (req-049)', () => {
       ledgerCode: 'EX-RENT',
       ledgerName: 'Rent ledger',
       amount: 75,
+      credits: [],
     });
-    expect(breakup.items[1]).toMatchObject({ categoryId: 5, categoryName: 'Unlinked', amount: 0 });
+    expect(breakup.items[1]).toMatchObject({
+      categoryId: 5,
+      categoryName: 'Unlinked',
+      amount: 0,
+      credits: [],
+    });
+    expect(breakup.items.some((item) => item.amount === 0)).toBe(true);
+  });
+
+  function creditLine({ ledgerId, amount, code, name, debitLedgerId, date = '2026-09-10', isPosted = true }) {
+    return {
+      entryType: 'CREDIT',
+      ledgerId,
+      amount,
+      ledger: { ledgerCode: code, ledgerName: name },
+      transaction: {
+        isPosted,
+        transactionDate: new Date(date),
+        entries: [{ entryType: 'DEBIT', ledgerId: debitLedgerId }],
+      },
+    };
+  }
+
+  function inBreakupWindow(where, row) {
+    if (where.entryType && row.entryType !== where.entryType) return false;
+    const txn = where.transaction || {};
+    if (txn.isPosted === true && row.transaction.isPosted !== true) return false;
+    const gte = txn.transactionDate?.gte;
+    const lte = txn.transactionDate?.lte;
+    const at = row.transaction.transactionDate.getTime();
+    if (gte && at < gte.getTime()) return false;
+    if (lte && at > lte.getTime()) return false;
+    const some = txn.entries?.some;
+    if (some?.entryType === 'DEBIT') {
+      const allowed = some.ledgerId?.in || [];
+      const debited = (row.transaction.entries || []).some(
+        (line) => line.entryType === 'DEBIT' && allowed.includes(line.ledgerId),
+      );
+      if (!debited) return false;
+    }
+    expect(txn.customerId).toBeUndefined();
+    expect(where.customerId).toBeUndefined();
+    expect(where.productId).toBeUndefined();
+    return true;
+  }
+
+  it('groups repeated credits to one ledger and keeps a second credit ledger (TC-3)', async () => {
+    service._getExpenseBreakup.mockRestore();
+    mocks.expenseCategoryFindMany.mockResolvedValue([
+      {
+        id: 8,
+        name: 'Petrol',
+        ledger_id: 11,
+        ledger: { id: 11, ledgerCode: 'EX-PETROL', ledgerName: 'Petrol ledger' },
+      },
+    ]);
+    mocks.txnGroupBy.mockImplementation(async ({ where }) => {
+      if (where.entryType === 'DEBIT') return [{ ledgerId: 11, _sum: { amount: 12500 } }];
+      return [];
+    });
+    const rows = [
+      ...Array.from({ length: 10 }, () => creditLine({
+        ledgerId: 20,
+        amount: 1000,
+        code: 'L-SAM',
+        name: 'Sam',
+        debitLedgerId: 11,
+      })),
+      creditLine({ ledgerId: 21, amount: 2500, code: 'L-CASH', name: 'Cash', debitLedgerId: 11 }),
+    ];
+    mocks.txnFindMany.mockImplementation(async ({ where }) => rows.filter((row) => inBreakupWindow(where, row)));
+
+    const breakup = await service._getExpenseBreakup('2026-09-01', '2026-09-15');
+    expect(breakup.items[0].credits).toEqual([
+      { ledgerId: 21, ledgerCode: 'L-CASH', ledgerName: 'Cash', amount: 2500 },
+      { ledgerId: 20, ledgerCode: 'L-SAM', ledgerName: 'Sam', amount: 10000 },
+    ]);
+    expect(breakup.items[0].credits.filter((line) => line.ledgerId === 20)).toHaveLength(1);
+  });
+
+  it('puts each credit only on the category that transaction debited (TC-4)', async () => {
+    service._getExpenseBreakup.mockRestore();
+    mocks.expenseCategoryFindMany.mockResolvedValue([
+      {
+        id: 8,
+        name: 'Petrol',
+        ledger_id: 11,
+        ledger: { id: 11, ledgerCode: 'EX-PETROL', ledgerName: 'Petrol ledger' },
+      },
+      {
+        id: 4,
+        name: 'Rent',
+        ledger_id: 9,
+        ledger: { id: 9, ledgerCode: 'EX-RENT', ledgerName: 'Rent ledger' },
+      },
+    ]);
+    mocks.txnGroupBy.mockImplementation(async ({ where }) => {
+      if (where.entryType === 'DEBIT') {
+        return [
+          { ledgerId: 11, _sum: { amount: 1000 } },
+          { ledgerId: 9, _sum: { amount: 400 } },
+        ];
+      }
+      return [];
+    });
+    const rows = [
+      creditLine({ ledgerId: 20, amount: 1000, code: 'L-SAM', name: 'Sam', debitLedgerId: 11 }),
+      creditLine({ ledgerId: 30, amount: 400, code: 'L-LAND', name: 'Landlord', debitLedgerId: 9 }),
+    ];
+    mocks.txnFindMany.mockImplementation(async ({ where }) => rows.filter((row) => inBreakupWindow(where, row)));
+
+    const breakup = await service._getExpenseBreakup('2026-09-01', '2026-09-15');
+    const petrol = breakup.items.find((item) => item.categoryName === 'Petrol');
+    const rent = breakup.items.find((item) => item.categoryName === 'Rent');
+    expect(petrol.credits).toEqual([
+      { ledgerId: 20, ledgerCode: 'L-SAM', ledgerName: 'Sam', amount: 1000 },
+    ]);
+    expect(rent.credits).toEqual([
+      { ledgerId: 30, ledgerCode: 'L-LAND', ledgerName: 'Landlord', amount: 400 },
+    ]);
+  });
+
+  it('drops out-of-range, unposted, own-ledger, and zero credit sums (TC-5)', async () => {
+    service._getExpenseBreakup.mockRestore();
+    mocks.expenseCategoryFindMany.mockResolvedValue([
+      {
+        id: 8,
+        name: 'Petrol',
+        ledger_id: 11,
+        ledger: { id: 11, ledgerCode: 'EX-PETROL', ledgerName: 'Petrol ledger' },
+      },
+    ]);
+    mocks.txnGroupBy.mockResolvedValue([]);
+    const rows = [
+      creditLine({ ledgerId: 20, amount: 1000, code: 'L-SAM', name: 'Sam', debitLedgerId: 11 }),
+      creditLine({
+        ledgerId: 22,
+        amount: 700,
+        code: 'L-OLD',
+        name: 'Old liability',
+        debitLedgerId: 11,
+        date: '2026-08-01',
+      }),
+      creditLine({
+        ledgerId: 23,
+        amount: 800,
+        code: 'L-DRAFT',
+        name: 'Draft liability',
+        debitLedgerId: 11,
+        isPosted: false,
+      }),
+      creditLine({
+        ledgerId: 11,
+        amount: 1000,
+        code: 'EX-PETROL',
+        name: 'Petrol ledger',
+        debitLedgerId: 11,
+      }),
+      creditLine({ ledgerId: 24, amount: 0, code: 'L-ZERO', name: 'Zero', debitLedgerId: 11 }),
+    ];
+    mocks.txnFindMany.mockImplementation(async ({ where }) => {
+      expect(where.transaction.isPosted).toBe(true);
+      expect(where.transaction.transactionDate.gte).toBeInstanceOf(Date);
+      expect(where.transaction.transactionDate.lte).toBeInstanceOf(Date);
+      return rows.filter((row) => inBreakupWindow(where, row));
+    });
+
+    const breakup = await service._getExpenseBreakup('2026-09-01', '2026-09-15');
+    expect(breakup.items[0].credits).toEqual([
+      { ledgerId: 20, ledgerCode: 'L-SAM', ledgerName: 'Sam', amount: 1000 },
+    ]);
+  });
+
+  it('ExpenseBreakupChart lists credit lines and keeps the card filling its section (TC-6)', () => {
+    const src = readFileSync(
+      path.join(
+        path.dirname(fileURLToPath(import.meta.url)),
+        '../../../pages/Accounting/FinanceDashboard/ExpenseBreakupChart.jsx',
+      ),
+      'utf8',
+    );
+    expect(src).toMatch(/amount !== 0/);
+    expect(src).toMatch(/flex h-full flex-col/);
+    expect(src).toMatch(/CardContent className="flex flex-1 flex-col/);
+    expect(src).not.toMatch(/max-h-56/);
+    expect(src).toMatch(/No credited accounts in this range/);
+    expect(src).toMatch(/line\.ledgerName/);
+    expect(src).toMatch(/line\.ledgerCode/);
+    expect(src).toMatch(/fmtMoney\(line\.amount\)/);
+    expect(src).not.toMatch(/Ledger:/);
   });
 
   it('collection target keeps earlier unpaid by credit days and adds the current-month receipt', async () => {

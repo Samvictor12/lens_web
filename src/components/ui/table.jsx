@@ -122,6 +122,8 @@ TableCaption.displayName = "TableCaption";
  * @param {boolean} props.pagination - Whether to show pagination (default: true)
  * @param {boolean} props.fillHeight - Whether table fills parent height with internal scroll (default: true)
  * @param {string} props.emptyMessage - Message to display when no data
+ * @param {Function} props.onRowClick - Optional row click handler (row) => void. Omitted rows stay non-clickable.
+ * @param {Function} props.isRowClickable - Optional (row) => boolean. When set, only matching rows receive the click.
  */
 const Table = React.forwardRef(
   (
@@ -140,6 +142,8 @@ const Table = React.forwardRef(
       fillHeight = true,
       emptyMessage = "No data available",
       getRowClassName,
+      onRowClick,
+      isRowClickable,
       expandedRowIds = [],
       getRowId = (row) => row.id,
       renderExpandedRow,
@@ -257,9 +261,23 @@ const Table = React.forwardRef(
             data.map((row, rowIndex) => {
               const rowId = getRowId(row) ?? rowIndex;
               const isExpanded = expandedRowIds.includes(rowId);
+              const clickable = Boolean(onRowClick) && (typeof isRowClickable !== "function" || isRowClickable(row));
               return (
                 <React.Fragment key={rowId}>
-                  <TableRow className={getRowClassName ? getRowClassName(row) : undefined}>
+                  <TableRow
+                    className={cn(getRowClassName?.(row), clickable && "cursor-pointer")}
+                    onClick={
+                      clickable
+                        ? (event) => {
+                            const target = event.target;
+                            if (target instanceof Element && target.closest("button, a, input, textarea, select, label")) {
+                              return;
+                            }
+                            onRowClick(row);
+                          }
+                        : undefined
+                    }
+                  >
                     {columns.map((column, colIndex) => (
                       <TableCell
                         key={column.accessorKey || colIndex}

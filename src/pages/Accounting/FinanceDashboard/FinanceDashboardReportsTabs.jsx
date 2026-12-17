@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookOpen, CalendarDays, Landmark, Receipt, Scale, Wallet } from "lucide-react";
 import { getDayBook } from "@/services/financialReport";
 import { getGstCollectionReport } from "@/services/gstReport";
-import { fmt } from "../FinancialReports/reportUtils";
+import { fmt, todayInputDate } from "../FinancialReports/reportUtils";
 import GroupedTrialBalanceReport from "../FinancialReports/GroupedTrialBalanceReport";
 import BalanceSheetReport from "../FinancialReports/BalanceSheetReport";
 import ProfitLossReport from "../FinancialReports/ProfitLossReport";
@@ -37,13 +37,14 @@ export default function FinanceDashboardReportsTabs({
   const statementPanel = useRef(null);
   const bookPanel = useRef(null);
   const [dayCount, setDayCount] = useState(null);
+  const [dayBookDate, setDayBookDate] = useState(todayInputDate());
   const [gst, setGst] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await getDayBook({ date: to });
+        const res = await getDayBook({ date: dayBookDate });
         if (!cancelled) setDayCount(res.data?.totalTransactions ?? 0);
       } catch {
         if (!cancelled) setDayCount(null);
@@ -52,7 +53,7 @@ export default function FinanceDashboardReportsTabs({
     return () => {
       cancelled = true;
     };
-  }, [to]);
+  }, [dayBookDate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -191,7 +192,7 @@ export default function FinanceDashboardReportsTabs({
 
       <div ref={bookPanel}>
         <div className={tab === "daybook" ? "" : "hidden"}>
-          <DayBookReport defaultDate={to} compact />
+          <DayBookReport defaultDate={dayBookDate} onDateChange={setDayBookDate} compact />
         </div>
         <div className={tab === "ledger" ? "" : "hidden"}>
           <LedgerStatementReport

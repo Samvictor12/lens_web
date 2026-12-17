@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -9,50 +9,61 @@ import { getDayBook } from "@/services/financialReport";
 import { fmt, todayInputDate } from "./reportUtils";
 import { ReportExportButtons, downloadExcel } from "./reportExport";
 
-export default function DayBookReport({ defaultDate, compact = false }) {
+export default function DayBookReport({ defaultDate, onDateChange, compact = false }) {
   const { toast } = useToast();
   const [date, setDate] = useState(defaultDate || todayInputDate());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState(null);
+  const loadSeq = useRef(0);
 
   const load = async (forDate = date) => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     try {
       const res = await getDayBook({ date: forDate });
+      if (seq !== loadSeq.current) return;
       setData(res.data);
     } catch {
+      if (seq !== loadSeq.current) return;
       toast({ variant: "destructive", title: "Failed to load day book" });
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (compact) {
-      const next = defaultDate || todayInputDate();
-      setDate(next);
-      load(next);
-      return;
-    }
     load(date);
-    // Standalone day book loads once. Compact follows the dashboard end date.
+    // Standalone and dashboard both load the initial day once.
+    // Compact reloads from the date field; it does not follow the dashboard end date.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compact, defaultDate]);
+  }, []);
+
+  const handleDateChange = (event) => {
+    const next = event.target.value;
+    setDate(next);
+    if (!compact || !/^\d{4}-\d{2}-\d{2}$/.test(next)) return;
+    onDateChange?.(next);
+    load(next);
+  };
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2 items-end">
+        <div className="space-y-1">
+          <Label className="text-xs">Date</Label>
+          <Input
+            type="date"
+            className="h-8 w-36 text-sm"
+            value={date}
+            aria-label="Day book date"
+            onChange={handleDateChange}
+          />
+        </div>
         {!compact && (
-          <>
-            <div className="space-y-1">
-              <Label className="text-xs">Date</Label>
-              <Input type="date" className="h-8 w-36 text-sm" value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
-            <Button size="sm" onClick={() => load(date)} disabled={loading}>
-              {loading ? "Loading..." : "Show"}
-            </Button>
-          </>
+          <Button size="sm" onClick={() => load(date)} disabled={loading}>
+            {loading ? "Loading..." : "Show"}
+          </Button>
         )}
         <ReportExportButtons
           disabled={!data}

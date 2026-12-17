@@ -5,7 +5,7 @@ requirements:
   - {id: PRD-4.1, title: "Billing and invoicing merge", status: shipped, module: accounting, line: 48, end: 65, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
   - {id: PRD-4.2, title: "Income and loans workspace", status: shipped, module: accounting, line: 66, end: 76, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
   - {id: PRD-4.3, title: "Customer 360 view", status: shipped, module: accounting, line: 77, end: 87, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.3]}
-  - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 88, end: 102, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
+  - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 105, end: 119, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
   - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 103, end: 115, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
   - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 129, end: 142, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
   - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 164, end: 171, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
@@ -37,7 +37,14 @@ requirements:
   - {id: PRD-4.32, title: "Financial dashboard month, year, and customer filters", status: shipped, module: accounting, line: 585, end: 610, tsd: [], dd: [DD-2.1, DD-2.2], sd: [], fd: [FD-2.4, FD-2.6], note: "req-049"}
   - {id: PRD-4.33, title: "Operations dashboard section filters and layout", status: shipped, module: sales, line: 610, end: 687, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-051"}
   - {id: PRD-4.34, title: "Operations header date, customer, and product", status: shipped, module: sales, line: 689, end: 709, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-052"}
-  - {id: PRD-4.35, title: "Operations date defaults to the current month", status: shipped, module: sales, line: 710, end: 727, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-053"}
+  - {id: PRD-4.35, title: "Operations date defaults to the current month", status: shipped, module: sales, line: 711, end: 728, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-053"}
+  - {id: PRD-4.36, title: "Raise vendor outstanding from awaiting bills", status: shipped, module: accounting, line: 729, end: 747, tsd: [], dd: [DD-2.1], sd: [], fd: [], note: "req-054"}
+  - {id: PRD-4.37, title: "Spot expenses", status: shipped, module: accounting, line: 750, end: 773, tsd: [], dd: [DD-2.1], sd: [SD-2.3], fd: [FD-2.8], note: "req-055"}
+  - {id: PRD-4.38, title: "Spot expenses on the Expenses tab", status: shipped, module: accounting, line: 776, end: 788, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-056"}
+  - {id: PRD-4.39, title: "Spot expenses on Expenses and Payments lists", status: shipped, module: accounting, line: 791, end: 805, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-057"}
+  - {id: PRD-4.40, title: "Spot expense read-only view", status: shipped, module: accounting, line: 807, end: 819, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-058"}
+  - {id: PRD-4.41, title: "Financial dashboard day book date", status: shipped, module: accounting, line: 823, end: 835, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-059"}
+  - {id: PRD-4.42, title: "Expense breakup credit accounts", status: shipped, module: accounting, line: 837, end: 848, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-060"}
 ---
 
 # Project Requirements Document
@@ -466,7 +473,7 @@ One white section. Three choices: Profit & loss (open by default), Balance sheet
 
 ### Books
 
-Four cards under the statement: Day book (voucher count for the as-of day), Ledger (choose a ledger), Cash and bank (the position total, opening the account list), and GST (output and input for the month). Opening a card shows that book in the same section. The Cash and bank position card still scrolls here. Two cards per row on a narrow screen, four on a wide screen.
+Four cards under the statement: Day book (voucher count for its own date, default today; PRD-4.41), Ledger (choose a ledger), Cash and bank (the position total, opening the account list), and GST (output and input for the month). Opening a card shows that book in the same section. The Cash and bank position card still scrolls here. Two cards per row on a narrow screen, four on a wide screen.
 
 ### Acceptance
 
@@ -485,7 +492,7 @@ Both dashboards share one filter on the same row as the Operation Dashboard and 
 
 The default range is the current financial year, 1 April through 31 March. On 2 December 2026 that is 1 April 2026 through 31 March 2027. When today is before 1 April, the year starts on 1 April of the previous calendar year. Changing either date reloads the dashboard that is open. Switching tabs keeps the same range. Refresh reloads the visible dashboard for that range.
 
-Sales, orders, collections, invoices, and lab counts on the operations dashboard use the range. Profit, expenses, collections, the year chart, profit and loss, and GST on the financial dashboard use the range. Stock, outstanding, payables, cash and bank, receivables, inventory value, the balance sheet, and the trial balance use the end date. Day book and the ledger statement use the end date. The 90-day watchlist uses the end date.
+Sales, orders, collections, invoices, and lab counts on the operations dashboard use the range. Profit, expenses, collections, the year chart, profit and loss, and GST on the financial dashboard use the range. Stock, outstanding, payables, cash and bank, receivables, inventory value, the balance sheet, and the trial balance use the end date. The ledger statement uses the end date. Day book uses its own date, default today (PRD-4.41). The 90-day watchlist uses the end date.
 
 ### Acceptance
 
@@ -594,7 +601,7 @@ Collection — Target vs Actual stays on the current calendar month. The column 
 
 Expense breakup follows the date range. It lists expense categories. Expanding a category shows the ledger marked on that category and that ledger’s amount in the range.
 
-Profit and loss, the balance sheet, the trial balance, the ledger, and GST follow the date range. Day book and the cash and bank book use the range end date. Each cash and bank row uses that same cutoff and the rows sum to the book tile. The Cash and bank position card stays as of today.
+Profit and loss, the balance sheet, the trial balance, the ledger, and GST follow the date range. The cash and bank book uses the range end date. Day book uses its own date, default today (PRD-4.41). Each cash and bank row uses that same cutoff and the rows sum to the book tile. The Cash and bank position card stays as of today.
 
 Customer and Product sit on the filter row. Blank means all. They narrow the six first-row cards, Receivables >90 days, Collection still to collect, Receivable outstanding, Collection — Target vs Actual, the ledger, and GST. They do not change Cash and bank, Payables pending, Inventory value, the expense breakup, profit and loss, the balance sheet, the trial balance, the day book, or the Operations summary.
 
@@ -724,6 +731,121 @@ When the summary is asked for with both dates omitted, it uses that same current
 - A chosen date range survives a tab switch.
 - A summary with both dates omitted uses the current calendar month.
 - Customer, Product, sales performance, stock, and the today sections stay as they are.
+
+## PRD-4.36 Raise vendor outstanding from awaiting bills
+
+**Status:** shipped (`req-054`, 2026-12-14). Extends PRD-4.4.
+
+Vendor & payments → Awaiting Bills can raise a vendor bill the same way Billing raises a customer invoice from an awaiting order, and the same way Purchase Orders raises a vendor bill.
+
+Each awaiting vendor group and each purchase order in that group has a Raise action. Raise opens the existing Create Vendor Invoice dialog with the vendor locked and those purchase orders preselected (dialog title Raise Vendor Bill). Saving registers the vendor invoice and that amount becomes vendor outstanding.
+
+The Awaiting Bills header Register Bill still opens the dialog with no vendor or purchase orders locked. Vendor Bills Record Payment is unchanged. Purchase Orders Raise Vendor Bill is unchanged.
+
+### Acceptance
+
+- Awaiting Bills shows Raise on each vendor group and on each purchase order row.
+- Raise on a purchase order opens Create Vendor Invoice with that vendor locked and that purchase order selected.
+- Raise on a vendor group opens Create Vendor Invoice with that vendor locked and every awaiting purchase order in the group selected.
+- Saving the bill creates a vendor invoice that shows as outstanding on Vendor Bills, and billed purchase orders leave Awaiting Bills.
+- Register Bill on the Awaiting Bills header still opens an unlocked dialog.
+- Vendor Bills Record Payment and Purchase Orders Raise Vendor Bill stay as they are.
+
+## PRD-4.37 Spot expenses
+
+**Status:** shipped (`req-055`, 2026-12-16). Expenses page (`/accounts/expenses`).
+
+The Expenses page gains a Spot Expenses action next to Add Expense. The action opens a popup. Saving stores one Spot Expense record and posts both ledger movements in that same save.
+
+Mandatory fields: Amount (greater than zero), Category (an Expense Category), Expense for (any liability posting ledger), and Paid through (a cash or bank account).
+
+Optional fields: Notes, and Attachments. The operator can add more than one attachment and preview each attachment.
+
+On save, for that amount:
+1. Debit the Category ledger and credit the Expense for ledger.
+2. Debit the Expense for ledger and credit the Paid through ledger.
+
+The posting date is the day the record is saved. Add Expense is unchanged.
+
+### Acceptance
+
+- The Expenses page shows Spot Expenses, and it opens this popup.
+- Save is blocked until Amount, Category, Expense for, and Paid through are set, and Amount is greater than zero.
+- Notes may be empty. The operator can attach multiple files and preview each one.
+- Saving creates one Spot Expense record and posts both movements above for the same amount.
+- Attachments saved with the record can be previewed later.
+- Add Expense still records an expense the way it does today.
+
+## PRD-4.38 Spot expenses on the Expenses tab
+
+**Status:** shipped (`req-056`, 2026-12-16). Extends shipped PRD-4.37.
+
+Vendor Bills & Expenses, on the Expenses tab, shows Spot Expenses in the page header with Mark Expense and Pay Expense Bill. It opens the same Spot Expenses popup. The standalone Expenses page no longer shows Spot Expenses. Fields, attachments, and both ledger movements stay as in PRD-4.37. Mark Expense, Pay Expense Bill, and Add Expense stay as they are. Other tabs do not show Spot Expenses.
+
+### Acceptance
+
+- On Vendor Bills & Expenses, the Expenses tab header shows Spot Expenses with Mark Expense and Pay Expense Bill.
+- Spot Expenses opens the existing popup. Amount, Category, Expense for, Paid through, Notes, and attachments behave as in PRD-4.37, including both ledger movements on save.
+- Other tabs do not show Spot Expenses.
+- The standalone Expenses page does not show Spot Expenses. Add Expense on that page is unchanged.
+- Mark Expense and Pay Expense Bill on the Expenses tab stay as they are.
+
+## PRD-4.39 Spot expenses on Expenses and Payments lists
+
+**Status:** shipped (`req-057`, 2026-12-16). Extends shipped PRD-4.37 and PRD-4.38.
+
+A saved Spot Expense appears on Vendor Bills & Expenses in both lists. The Expenses list shows the Category spent by Expense for. The Payments list shows that Expense for paid by the cash or bank account. The two ledger movements stay as in PRD-4.37. Mark Expense, Pay Expense Bill, and vendor bill payments stay as they are.
+
+The Expenses list already shows Mark Expense rows (Expense for and Category). Spot Expense is a separate record, so it does not appear there. The Payments list shows vendor bill payments only. Pay Expense Bill does not add a row to that Payments list.
+
+### Acceptance
+
+- A saved Spot Expense appears on the Expenses tab with Expense for, Category, the amount, status Paid, and outstanding zero.
+- The same Spot Expense appears on the Payments tab as Expense for paid by the Paid through cash or bank account, with the amount and the save date.
+- Spot Expenses already saved appear in both lists.
+- The two journals stay debit Category and credit Expense for, then debit Expense for and credit Paid through.
+- Mark Expense rows, Pay Expense Bill, and vendor bill payment rows stay as they are.
+
+## PRD-4.40 Spot expense read-only view
+
+**Status:** shipped (`req-058`, 2026-12-16). Extends shipped PRD-4.39.
+
+Clicking a Spot Expense row on the Expenses tab opens the Spot Expense form with the saved values, and every field is read-only. Amount, Category, Expense for, Paid through, Notes, and attachments are shown. Attachments can be previewed. The operator cannot change or save the record from this view. Mark Expense rows and the Payments list stay as they are.
+
+### Acceptance
+
+- Clicking a Spot Expense row on the Expenses tab opens the saved form.
+- Amount, Category, Expense for, Paid through, Notes, and attachments match the saved record and cannot be edited.
+- Attachments can be previewed.
+- This view has no save action.
+- Mark Expense rows and Payments rows stay as they are.
+
+## PRD-4.41 Financial dashboard day book date
+
+**Status:** shipped (`req-059`, 2026-12-16). Extends shipped PRD-4.25 and PRD-4.32.
+
+The Day book on the Financial Dashboard has its own date filter. The default is today, even when the dashboard range ends on a later day such as month-end. Changing the date loads posted transactions for that calendar day. The Day book tile count is the transaction count for that same date. The dashboard From/To range still drives Profit & loss, Balance sheet, Trial balance, Ledger, Cash and bank, and GST, and does not change the Day book date. Cash and bank still uses the range end. Customer and Product do not filter the day book. The standalone Day Book report still defaults to today.
+
+### Acceptance
+
+- The Day book section shows a date filter that defaults to today.
+- Changing that date reloads posted transactions for the selected day.
+- The Day book tile count matches the selected day and updates with it.
+- Changing the dashboard range does not reset the Day book date.
+- The standalone Day Book report still defaults to today.
+
+## PRD-4.42 Expense breakup credit accounts
+
+**Status:** shipped (`req-060`, 2026-12-16). Extends shipped PRD-4.6 and PRD-4.24.
+
+Opening an expense category on the Financial Dashboard lists the accounts credited for that expense in the dashboard date range. Each account appears once with the summed amount. Ten payments of ₹1,000 to the same liability are one line totaling ₹10,000. This applies to every category in the breakup. Zero-amount categories stay hidden, and the list fills the section.
+
+### Acceptance
+
+- Expanding a shown category lists the credit ledgers on posted transactions that debited that category ledger in From/To.
+- Those lines are grouped by ledger, not one row per payment.
+- Every category in the breakup uses the same grouping.
+- Categories with a zero amount stay hidden, and the list fills the section.
 
 ## Shipped index (legacy)
 

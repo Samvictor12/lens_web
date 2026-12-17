@@ -47,6 +47,8 @@ import ledgerRoutes from './routes/ledger.routes.js';
 import accountGroupRoutes from './routes/accountGroup.routes.js';
 import expenseCategoryRoutes from './routes/expenseCategory.routes.js';
 import expenseRoutes from './routes/expenses.routes.js';
+import spotExpenseRoutes from './routes/spotExpense.routes.js';
+import { realignSpotExpenseJournals } from './services/spotExpenseService.js';
 import incomeCategoryRoutes from './routes/incomeCategory.routes.js';
 import incomeRoutes from './routes/incomes.routes.js';
 import bankAccountRoutes from './routes/bankAccount.routes.js';
@@ -115,7 +117,10 @@ app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-app.use('/uploads', express.static(path.join(__dirname, '../../uploads')));
+app.use('/uploads', (req, res, next) => {
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  next();
+}, express.static(path.join(__dirname, '../../uploads')));
 
 // Swagger UI route
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocs, {
@@ -160,6 +165,7 @@ app.use('/api/ledgers', ledgerRoutes);
 app.use('/api/account-groups', accountGroupRoutes);
 app.use('/api/expense-categories', expenseCategoryRoutes);
 app.use('/api/expenses', expenseRoutes);
+app.use('/api/spot-expenses', spotExpenseRoutes);
 app.use('/api/income-categories', incomeCategoryRoutes);
 app.use('/api/incomes', incomeRoutes);
 app.use('/api/bank-accounts', bankAccountRoutes);
@@ -211,6 +217,11 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`\n✅ Server is running on port ${PORT}`);
   console.log(`Health check: http://localhost:${PORT}/api/health`);
   console.log(`Swagger API Docs: http://localhost:${PORT}/api-docs`);
+  realignSpotExpenseJournals()
+    .then((count) => {
+      if (count) console.log(`Realigned ${count} spot expense journal${count === 1 ? '' : 's'}`);
+    })
+    .catch((err) => console.error('Spot expense journal realign failed:', err?.message || err));
 });
 
 initWebSocket(server);

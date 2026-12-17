@@ -50,7 +50,28 @@ import AwaitingVendorBillsTab from "./AwaitingVendorBillsTab";
 import TargetPaymentTab from "./TargetPaymentTab";
 import VendorLedgerTab from "./VendorLedgerTab";
 import IndirectExpensesTab from "./IndirectExpensesTab";
+import SpotExpenseDialog from "../Expenses/SpotExpenseDialog";
+import { listSpotExpenses } from "@/services/spotExpense";
 import { VENDOR_INVOICE_LIST_STATUS_FILTER_OPTIONS } from "./VendorPayments.constants";
+
+function ledgerCodeName(ledger) {
+  if (!ledger) return "";
+  if (ledger.ledgerCode && ledger.ledgerName) return `${ledger.ledgerCode} — ${ledger.ledgerName}`;
+  return ledger.ledgerCode || ledger.ledgerName || "";
+}
+
+function spotPaymentRow(spot) {
+  const expenseFor = ledgerCodeName(spot.expenseForLedger);
+  const paidThrough = ledgerCodeName(spot.paidThroughLedger);
+  return {
+    rowKind: "spot",
+    id: spot.id,
+    voucherNumber: spot.spotExpenseNumber || "",
+    postingDate: spot.postingDate,
+    vendorLabel: `${expenseFor} paid by ${paidThrough}`,
+    amount: spot.amount,
+  };
+}
 
 function matchesInvoiceSearch(inv, q, group) {
   if (!q) return true;
@@ -86,12 +107,15 @@ export default function VendorPaymentsMain() {
 
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false);
   const [createForVendor, setCreateForVendor] = useState("");
+  const [createForPoIds, setCreateForPoIds] = useState([]);
   const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
   const [paymentPreselectedVendorId, setPaymentPreselectedVendorId] = useState("");
   const [paymentPreselectedInvoiceIds, setPaymentPreselectedInvoiceIds] = useState([]);
   const [paymentPrefillAmount, setPaymentPrefillAmount] = useState("");
   const [markExpenseOpen, setMarkExpenseOpen] = useState(false);
   const [payExpenseBillOpen, setPayExpenseBillOpen] = useState(false);
+  const [spotExpenseOpen, setSpotExpenseOpen] = useState(false);
+  const [spotExpenseId, setSpotExpenseId] = useState(null);
   const [debitNoteCreateOpen, setDebitNoteCreateOpen] = useState(false);
   const [vendors, setVendors] = useState([]);
   const [products, setProducts] = useState([]);
@@ -224,9 +248,18 @@ export default function VendorPaymentsMain() {
         ...(filters.startDate && { from: filters.startDate }),
         ...(filters.endDate && { to: filters.endDate }),
       };
-      const res = await getVendorPayments(params);
-      setPayments(res.data || []);
-      setTotalCount(res.pagination?.total ?? (res.data?.length || 0));
+      const spotParams = {
+        ...(filters.startDate && { from: filters.startDate }),
+        ...(filters.endDate && { to: filters.endDate }),
+      };
+      const [res, spotRes] = await Promise.all([
+        getVendorPayments(params),
+        filters.vendorId ? Promise.resolve({ data: [] }) : listSpotExpenses(spotParams),
+      ]);
+      const voucherRows = res.data || [];
+      const spotRows = (Array.isArray(spotRes?.data) ? spotRes.data : []).map(spotPaymentRow);
+      setPayments([...spotRows, ...voucherRows]);
+      setTotalCount(res.pagination?.total ?? voucherRows.length);
     } catch {
       toast({ variant: "destructive", title: "Failed to load payments" });
     } finally {
@@ -316,6 +349,22 @@ export default function VendorPaymentsMain() {
     toast,
   ]);
 
+  const openCreateInvoice = useCallback((vendorId = "", poIds = []) => {
+    setCreateForVendor(vendorId ? String(vendorId) : "");
+    setCreateForPoIds(
+      Array.isArray(poIds) ? poIds.filter((id) => id != null && id !== "") : []
+    );
+    setCreateInvoiceOpen(true);
+  }, []);
+
+  const closeCreateInvoice = useCallback((open) => {
+    setCreateInvoiceOpen(open);
+    if (!open) {
+      setCreateForVendor("");
+      setCreateForPoIds([]);
+    }
+  }, []);
+
   const headerActions = useMemo(() => {
     switch (activeTab) {
       case "awaiting":
@@ -323,10 +372,7 @@ export default function VendorPaymentsMain() {
           {
             label: "Register Bill",
             icon: Plus,
-            onClick: () => {
-              setCreateForVendor(filters.vendorId || "");
-              setCreateInvoiceOpen(true);
-            },
+            onClick: () => openCreateInvoice("", []),
           },
         ];
       case "bills":
@@ -339,6 +385,15 @@ export default function VendorPaymentsMain() {
         ];
       case "indirect":
         return [
+          {
+            label: "Spot Expenses",
+            icon: Wallet,
+            testId: "spot-expenses-open",
+            onClick: () => {
+              setSpotExpenseId(null);
+              setSpotExpenseOpen(true);
+            },
+          },
           {
             label: "Mark Expense",
             icon: Banknote,
@@ -361,9 +416,10 @@ export default function VendorPaymentsMain() {
       default:
         return [];
     }
-  }, [activeTab, filters.vendorId, openRecordPayment]);
+  }, [activeTab, openCreateInvoice, openRecordPayment]);
 
   const handleViewPayment = async (p) => {
+    if (p?.rowKind === "spot") return;
     setLoadingDetail(true);
     setDetailOpen(true);
     try {
@@ -489,7 +545,13 @@ export default function VendorPaymentsMain() {
         </div>
         <div className="flex flex-wrap gap-1.5">
           {headerActions.map((action) => (
-            <Button key={action.label} size="xs" className="gap-1.5 h-8 px-2.5" onClick={action.onClick}>
+            <Button
+              key={action.label}
+              size="xs"
+              className="gap-1.5 h-8 px-2.5"
+              data-testid={action.testId}
+              onClick={action.onClick}
+            >
               <action.icon className="h-3.5 w-3.5" />
               <span>{action.label}</span>
             </Button>
@@ -708,7 +770,14 @@ export default function VendorPaymentsMain() {
             !isMobile && "min-h-0 flex-1 overflow-hidden"
           )}
         >
-          <IndirectExpensesTab filters={filters} refreshKey={refreshKey} />
+          <IndirectExpensesTab
+            filters={filters}
+            refreshKey={refreshKey}
+            onSpotRowClick={(id) => {
+              setSpotExpenseId(id);
+              setSpotExpenseOpen(true);
+            }}
+          />
         </TabsContent>
 
         <TabsContent
@@ -733,6 +802,7 @@ export default function VendorPaymentsMain() {
             <Table
               data={payments}
               columns={columns}
+              getRowId={(row) => (row.rowKind === "spot" ? `spot-expense-${row.id}` : row.id)}
               pageIndex={pageIndex}
               pageSize={pageSize}
               totalCount={totalCount}
@@ -796,9 +866,10 @@ export default function VendorPaymentsMain() {
 
       <CreateVendorInvoiceDialog
         open={createInvoiceOpen}
-        onOpenChange={setCreateInvoiceOpen}
+        onOpenChange={closeCreateInvoice}
         vendors={vendors}
         initialVendorId={createForVendor}
+        initialPoIds={createForPoIds}
         onCreated={() => {
           setRefreshKey((k) => k + 1);
           fetchOutstanding();
@@ -819,6 +890,16 @@ export default function VendorPaymentsMain() {
           fetchOutstanding();
           if (activeTab === "payments") fetchPayments();
         }}
+      />
+
+      <SpotExpenseDialog
+        open={spotExpenseOpen}
+        spotExpenseId={spotExpenseId}
+        onOpenChange={(next) => {
+          setSpotExpenseOpen(next);
+          if (!next) setSpotExpenseId(null);
+        }}
+        onSaved={() => setRefreshKey((k) => k + 1)}
       />
 
       <MarkIndirectExpenseDialog

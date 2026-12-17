@@ -124,11 +124,11 @@ export default function FinanceDashboardMain({ headerSwitch = null }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-5 [&>*]:min-w-0">
-        <div className="col-span-1 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-5 lg:items-stretch [&>*]:min-w-0">
+        <div className="col-span-1 flex h-full flex-col lg:col-span-2">
           <ExpenseBreakupChart expenseBreakup={dashboard?.expenseBreakup} loading={loading} asOf={asOfLabel} />
         </div>
-        <div className="col-span-1 lg:col-span-3">
+        <div className="col-span-1 flex h-full flex-col lg:col-span-3">
           <CollectionByCustomerTable rows={dashboard?.collectionByCustomer} loading={loading} asOf={asOfLabel} />
         </div>
       </div>
