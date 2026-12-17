@@ -9,6 +9,7 @@ import {
   DialogTitle,
   RESPONSIVE_PANE_DIALOG_CLASS,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -135,6 +136,12 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
     );
 
   const selectedOrders = deliveredOrders.filter((o) => selectedOrderIds.includes(o.id));
+  const allListedSelected =
+    deliveredOrders.length > 0 && selectedOrders.length === deliveredOrders.length;
+  const someListedSelected =
+    selectedOrders.length > 0 && selectedOrders.length < deliveredOrders.length;
+  const toggleSelectAll = () =>
+    setSelectedOrderIds(allListedSelected ? [] : deliveredOrders.map((o) => o.id));
   const selectedSubtotal = selectedOrders.reduce((s, o) => s + orderTotal(o), 0);
 
   const taxRates = useMemo(() => getInvoiceTaxRatesFromCompany(company), [company]);
@@ -296,8 +303,16 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
               ) : (
                 <>
                   <div className="border rounded-md divide-y text-xs">
-                    <div className="sticky top-0 z-[1] grid grid-cols-[2rem_1fr_6.5rem] gap-2 px-3 py-2 bg-muted/40 font-medium text-muted-foreground">
-                      <span />
+                    <div className="sticky top-0 z-[1] grid grid-cols-[2rem_1fr_6.5rem] gap-2 items-center px-3 py-2 bg-muted font-medium text-muted-foreground">
+                      <Checkbox
+                        checked={
+                          allListedSelected ? true : someListedSelected ? "indeterminate" : false
+                        }
+                        onCheckedChange={toggleSelectAll}
+                        aria-label="Select all orders"
+                        title="Select all listed orders"
+                        className="data-[state=indeterminate]:bg-primary/70 data-[state=indeterminate]:text-primary-foreground"
+                      />
                       <span>Order</span>
                       <span className="text-right">Amount</span>
                     </div>
@@ -306,14 +321,16 @@ export default function CreateInvoiceDialog({ open, onClose, onCreated, initialC
                       return (
                         <div
                           key={o.id}
-                          className={`grid grid-cols-[2rem_1fr_6.5rem] gap-2 items-center px-3 py-2 ${selected ? "bg-primary/5" : ""}`}
+                          onClick={() => toggleOrder(o.id)}
+                          className={`grid grid-cols-[2rem_1fr_6.5rem] gap-2 items-center px-3 py-2 cursor-pointer hover:bg-muted/30 ${selected ? "bg-primary/5" : ""}`}
                         >
-                          <input
-                            type="checkbox"
-                            checked={selected}
-                            onChange={() => toggleOrder(o.id)}
-                            className="h-4 w-4"
-                          />
+                          <div onClick={(e) => e.stopPropagation()} className="flex items-center">
+                            <Checkbox
+                              checked={selected}
+                              onCheckedChange={() => toggleOrder(o.id)}
+                              aria-label={`Select ${o.orderNo}`}
+                            />
+                          </div>
                           <div>
                             <p className="font-medium">{o.orderNo}</p>
                             <p className="text-muted-foreground">
