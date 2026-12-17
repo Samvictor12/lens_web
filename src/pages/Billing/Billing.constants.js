@@ -1,6 +1,13 @@
 import { toast } from "sonner";
 import { formatCustomerRefMrd } from "@/utils/formatCustomerRefMrd";
 import { printHtmlDocument } from "@/utils/printHtmlDocument";
+import {
+  getCustomerPhone,
+  openWhatsApp,
+  shareHtmlPdfViaWhatsApp,
+} from "../../utils/whatsappShare.js";
+
+export { getCustomerPhone, openWhatsApp };
 
 // ─── Formatters ───────────────────────────────────────────────────────────────
 export const fmt = (n) => {
@@ -142,7 +149,7 @@ export function chunkArray(items, size) {
   return pages;
 }
 
-function formatGoodsDescriptionPlain(o) {
+export function formatGoodsDescriptionPlain(o) {
   return goodsDescriptionLines(o).join(" · ");
 }
 
@@ -245,30 +252,7 @@ function readCustomerAttrs(customer) {
   };
 }
 
-export function getCustomerPhone(invoice) {
-  const customer = invoice?.customer || {};
-  return customer.phone || customer.alternatephone || "";
-}
-
-/** Same pattern as Customer Portal — wa.me with 91 prefix. */
-export function openWhatsApp(phone, message) {
-  if (!phone) {
-    toast.error("No customer phone number available");
-    return false;
-  }
-  const cleaned = String(phone).replace(/\D/g, "");
-  if (!cleaned) {
-    toast.error("No customer phone number available");
-    return false;
-  }
-  const number = cleaned.startsWith("91") ? cleaned : `91${cleaned}`;
-  window.open(
-    `https://wa.me/${number}?text=${encodeURIComponent(message)}`,
-    "_blank",
-    "noopener,noreferrer"
-  );
-  return true;
-}
+// Removed duplicate getCustomerPhone/openWhatsApp — delegated to @/utils/whatsappShare
 
 function buildInvoiceMessageText(invoice) {
   const remaining = (invoice.totalAmount || 0) - (invoice.paidAmount || 0);
@@ -839,17 +823,16 @@ export function whatsappShareInvoiceMessage(invoice) {
   openWhatsApp(phone, buildInvoiceMessageText(invoice));
 }
 
-/** Print/PDF first, then WhatsApp short note for manual PDF attach. */
-export function whatsappShareInvoicePdf(invoice, company) {
-  const phone = getCustomerPhone(invoice);
-  if (!phone) {
-    toast.error("No customer phone number available");
-    return;
-  }
-  printInvoice(invoice, company);
-  setTimeout(() => {
-    openWhatsApp(phone, buildInvoicePdfNote(invoice));
-  }, 500);
+/** Download Invoice PDF automatically (no Chrome Print), then open WhatsApp note. */
+export async function whatsappShareInvoicePdf(invoice, company) {
+  if (!invoice) return false;
+  const html = buildInvoiceHtml(invoice, company);
+  return shareHtmlPdfViaWhatsApp({
+    html,
+    filename: invoice.invoiceNo || "Tax-Invoice",
+    phone: getCustomerPhone(invoice),
+    message: buildInvoicePdfNote(invoice),
+  });
 }
 
 /** @deprecated Prefer whatsappShareInvoiceMessage */

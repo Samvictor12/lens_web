@@ -537,33 +537,35 @@ export default function InventoryCycleCountSection({ godownType, onRefresh }) {
             )}
 
             {book.length > 0 && (
-              <div className="overflow-x-auto border rounded-md">
-                <table className="w-full text-xs">
-                  <thead className="bg-muted/50">
-                    <tr>
-                      <th className="text-left p-2">Product</th>
-                      <th className="text-left p-2">Power</th>
-                      <th className="text-right p-2">Book</th>
-                      <th className="text-right p-2">Counted</th>
-                      <th className="text-right p-2">Var</th>
-                      <th className="text-left p-2">Outcome</th>
-                      <th className="text-right p-2">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {book.map((row) => (
-                      <tr key={row.inventoryItemId} className="border-t">
-                        <td className="p-2">
-                          {row.lens_name || "Item"}
-                          {row.product_code ? ` (${row.product_code})` : ""}
-                        </td>
-                        <td className="p-2 text-muted-foreground">
-                          SPH {row.sph ?? "0"} · CYL {row.cyl ?? "0"} · ADD {row.add ?? "0"}
-                        </td>
-                        <td className="p-2 text-right tabular-nums">{row.bookQty}</td>
-                        <td className="p-2">
+              <>
+                <div className="md:hidden space-y-2">
+                  {book.map((row) => (
+                    <div
+                      key={row.inventoryItemId}
+                      className="rounded-md border p-3 space-y-2 text-xs bg-background"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-foreground break-words">
+                            {row.lens_name || "Item"}
+                            {row.product_code ? ` (${row.product_code})` : ""}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground font-mono mt-0.5">
+                            SPH {row.sph ?? "0"} · CYL {row.cyl ?? "0"} · ADD {row.add ?? "0"}
+                          </div>
+                        </div>
+                        {outcomeBadge(row.outcome)}
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 items-center pt-1 border-t">
+                        <div>
+                          <span className="block text-[10px] text-muted-foreground">Book</span>
+                          <span className="font-semibold tabular-nums">{row.bookQty}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-muted-foreground">Counted</span>
                           <input
-                            className="w-20 border rounded px-1.5 py-1 text-right"
+                            className="w-full h-8 border rounded px-2 text-right tabular-nums"
                             type="number"
                             min="0"
                             step="1"
@@ -573,38 +575,110 @@ export default function InventoryCycleCountSection({ godownType, onRefresh }) {
                               setCounts((prev) => ({ ...prev, [row.inventoryItemId]: e.target.value }))
                             }
                           />
-                        </td>
-                        <td className="p-2 text-right tabular-nums">{row.varianceQty ?? "—"}</td>
-                        <td className="p-2">{outcomeBadge(row.outcome)}</td>
-                        <td className="p-2 text-right space-x-1">
-                          {row.outcome === "PENDING_RECOUNT" && !closed && (
-                            <>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={saving}
-                                onClick={() => handleRecount(row)}
-                              >
-                                Recount
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                disabled={saving}
-                                onClick={() => handleAccept(row)}
-                              >
-                                Accept
-                              </Button>
-                            </>
-                          )}
-                        </td>
+                        </div>
+                        <div className="text-right">
+                          <span className="block text-[10px] text-muted-foreground">Variance</span>
+                          <span className="font-semibold tabular-nums">{row.varianceQty ?? "—"}</span>
+                        </div>
+                      </div>
+
+                      {row.outcome === "PENDING_RECOUNT" && !closed && (
+                        <div className="flex gap-2 pt-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            disabled={saving}
+                            onClick={() => handleRecount(row)}
+                          >
+                            Recount
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="flex-1"
+                            disabled={saving}
+                            onClick={() => handleAccept(row)}
+                          >
+                            Accept
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto border rounded-md">
+                  <table className="w-full text-xs">
+                    <thead className="bg-muted/50">
+                      <tr>
+                        <th className="text-left p-2">Product</th>
+                        <th className="text-left p-2">Power</th>
+                        <th className="text-right p-2">Book</th>
+                        <th className="text-right p-2">Counted</th>
+                        <th className="text-right p-2">Var</th>
+                        <th className="text-left p-2">Outcome</th>
+                        <th className="text-right p-2">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {book.map((row) => (
+                        <tr key={row.inventoryItemId} className="border-t">
+                          <td className="p-2">
+                            {row.lens_name || "Item"}
+                            {row.product_code ? ` (${row.product_code})` : ""}
+                          </td>
+                          <td className="p-2 text-muted-foreground">
+                            SPH {row.sph ?? "0"} · CYL {row.cyl ?? "0"} · ADD {row.add ?? "0"}
+                          </td>
+                          <td className="p-2 text-right tabular-nums">{row.bookQty}</td>
+                          <td className="p-2">
+                            <input
+                              className="w-20 border rounded px-1.5 py-1 text-right"
+                              type="number"
+                              min="0"
+                              step="1"
+                              disabled={closed}
+                              value={counts[row.inventoryItemId] ?? ""}
+                              onChange={(e) =>
+                                setCounts((prev) => ({ ...prev, [row.inventoryItemId]: e.target.value }))
+                              }
+                            />
+                          </td>
+                          <td className="p-2 text-right tabular-nums">{row.varianceQty ?? "—"}</td>
+                          <td className="p-2">{outcomeBadge(row.outcome)}</td>
+                          <td className="p-2 text-right space-x-1">
+                            {row.outcome === "PENDING_RECOUNT" && !closed && (
+                              <>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={saving}
+                                  onClick={() => handleRecount(row)}
+                                >
+                                  Recount
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={saving}
+                                  onClick={() => handleAccept(row)}
+                                >
+                                  Accept
+                                </Button>
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
 
             <div className="flex flex-wrap justify-end gap-2">

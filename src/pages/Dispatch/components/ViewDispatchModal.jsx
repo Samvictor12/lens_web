@@ -11,7 +11,13 @@ import { updateDispatch, getDispatchById, updateDispatchStatus } from "@/service
 import { getDeliveryPersonsDropdown } from "@/services/user";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/contexts/CompanyContext";
-import { formatDispatchDateTime, printDispatch } from "../Dispatch.constants";
+import ShareDocumentMenu from "@/components/ui/ShareDocumentMenu";
+import {
+    formatDispatchDateTime,
+    printDispatch,
+    whatsappShareDispatchMessage,
+    whatsappShareDispatchPdf,
+} from "../Dispatch.constants";
 import DispatchPreviewDialog from "./DispatchPreviewDialog";
 import {
     buildDispatchPrintPlan,
@@ -559,6 +565,15 @@ export default function ViewDispatchModal({ open, isOpen, onClose, dispatch, onU
                                     <Printer className="h-3 w-3" />
                                     Print DC
                                 </Button>
+                                <ShareDocumentMenu
+                                    pdfLabel="DC PDF"
+                                    messageLabel="DC Message"
+                                    size="xs"
+                                    className="h-7 text-xs px-2.5 gap-1"
+                                    onSharePdf={() => whatsappShareDispatchPdf(record, companyForPrint)}
+                                    onShareMessage={() => whatsappShareDispatchMessage(record)}
+                                    disabled={isLoadingDetail && !detail}
+                                />
                                 <Button
                                     size="xs"
                                     variant="outline"

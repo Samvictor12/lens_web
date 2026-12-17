@@ -361,7 +361,7 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
 
       $textX = $divX + 1.3
       $maxTextW = [Math]::Max(8.0, $wMm - $textX - 1.0)
-      $lineH = ($hMm - (2.0 * $padY)) / 6.0
+      $lineH = ($hMm - (2.0 * $padY)) / 7.0
       $orderSize = [Math]::Max(1.3, $lineH * 0.72)
       $bodySize = [Math]::Max(1.05, $lineH * 0.58)
       $fontOrder = New-Object System.Drawing.Font("Arial", [float]$orderSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
@@ -374,6 +374,7 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
 
       $lines = @(
         $job.orderNo,
+        ("Cust: " + $job.customerName),
         ("Lens: " + $job.lensName),
         ("Category: " + $job.categoryName),
         ("Type: " + $job.lensType),
@@ -626,7 +627,7 @@ $g.DrawLine($penDiv, [float]$divX, [float]$padY, [float]$divX, [float]($hMm - $p
 $penDiv.Dispose()
 $textX = $divX + 1.3
 $maxTextW = [Math]::Max(8.0, $wMm - $textX - 1.0)
-$lineH = ($hMm - (2.0 * $padY)) / 6.0
+$lineH = ($hMm - (2.0 * $padY)) / 7.0
 $orderSize = [Math]::Max(1.3, $lineH * 0.72)
 $bodySize = [Math]::Max(1.05, $lineH * 0.58)
 $fontOrder = New-Object System.Drawing.Font("Arial", [float]$orderSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
@@ -638,6 +639,7 @@ $sf.FormatFlags = [System.Drawing.StringFormatFlags]::NoWrap
 $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
 $lines = @(
   $job.orderNo,
+  ("Cust: " + $job.customerName),
   ("Lens: " + $job.lensName),
   ("Category: " + $job.categoryName),
   ("Type: " + $job.lensType),

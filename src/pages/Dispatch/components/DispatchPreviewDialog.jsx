@@ -8,8 +8,14 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Printer, X } from "lucide-react";
+import ShareDocumentMenu from "@/components/ui/ShareDocumentMenu";
 import { useCompany } from "@/contexts/CompanyContext";
-import { buildDispatchHtml, printDispatch } from "../Dispatch.constants";
+import {
+  buildDispatchHtml,
+  printDispatch,
+  whatsappShareDispatchMessage,
+  whatsappShareDispatchPdf,
+} from "../Dispatch.constants";
 
 /**
  * DC Preview — same A4 HTML as print (iframe srcDoc), mirrors InvoicePreviewDialog.
@@ -46,6 +52,15 @@ export default function DispatchPreviewDialog({ dispatch, open, onClose }) {
             <X className="h-3.5 w-3.5 mr-1" />
             Close
           </Button>
+          <ShareDocumentMenu
+            pdfLabel="DC PDF"
+            messageLabel="DC Message"
+            size="xs"
+            className="h-7 text-xs px-3 gap-1.5"
+            onSharePdf={() => whatsappShareDispatchPdf(dispatch, companyForPrint)}
+            onShareMessage={() => whatsappShareDispatchMessage(dispatch)}
+            disabled={!dispatch}
+          />
           <Button
             type="button"
             size="xs"

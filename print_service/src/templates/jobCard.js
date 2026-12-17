@@ -14,6 +14,7 @@ function tsplSafe(value) {
  */
 function buildJobCardTspl(info) {
   const orderNo = info.orderNo || '';
+  const customerName = info.customerName || info.customer_name || '-';
   const ref = info.ref || info.customerRefNo || '-';
   const dateStr = info.dateStr || info.orderDate || '';
   const lensType = info.lensType || '-';
@@ -26,7 +27,7 @@ function buildJobCardTspl(info) {
   const qrCell = h >= 32 ? 4 : h >= 24 ? 3 : 2;
   const qrDots = qrCell * 25;
   const textX = staple + qrDots + 16;
-  const line = Math.max(16, Math.round(((h * dpm) - 16) / 6));
+  const line = Math.max(14, Math.round(((h * dpm) - 16) / 7));
   const y0 = 8;
   const mult = h >= 32 ? 2 : 1;
 
@@ -39,11 +40,12 @@ function buildJobCardTspl(info) {
     `QRCODE ${staple},${y0},M,${qrCell},A,0,"${tsplSafe(orderNo)}"\r\n` +
     `BAR ${staple + qrDots + 6},${y0},2,${Math.max(20, Math.round(h * dpm) - 16)}\r\n` +
     `TEXT ${textX},${y0},"0",0,${mult},${mult},"${tsplSafe(orderNo)}"\r\n` +
-    `TEXT ${textX},${y0 + line},"0",0,1,1,"Lens: ${tsplSafe(lensName)}"\r\n` +
-    `TEXT ${textX},${y0 + line * 2},"0",0,1,1,"Category: ${tsplSafe(categoryName)}"\r\n` +
-    `TEXT ${textX},${y0 + line * 3},"0",0,1,1,"Type: ${tsplSafe(lensType)}"\r\n` +
-    `TEXT ${textX},${y0 + line * 4},"0",0,1,1,"Ref: ${tsplSafe(ref)}"\r\n` +
-    `TEXT ${textX},${y0 + line * 5},"0",0,1,1,"Date: ${tsplSafe(dateStr)}"\r\n` +
+    `TEXT ${textX},${y0 + line},"0",0,1,1,"Cust: ${tsplSafe(customerName)}"\r\n` +
+    `TEXT ${textX},${y0 + line * 2},"0",0,1,1,"Lens: ${tsplSafe(lensName)}"\r\n` +
+    `TEXT ${textX},${y0 + line * 3},"0",0,1,1,"Category: ${tsplSafe(categoryName)}"\r\n` +
+    `TEXT ${textX},${y0 + line * 4},"0",0,1,1,"Type: ${tsplSafe(lensType)}"\r\n` +
+    `TEXT ${textX},${y0 + line * 5},"0",0,1,1,"Ref: ${tsplSafe(ref)}"\r\n` +
+    `TEXT ${textX},${y0 + line * 6},"0",0,1,1,"Date: ${tsplSafe(dateStr)}"\r\n` +
     'PRINT 1\r\n'
   );
 }
@@ -54,6 +56,7 @@ function buildJobCardTspl(info) {
  */
 function buildJobCardEscPos(info) {
   const no = String(info.orderNo || '').trim();
+  const cust = String(info.customerName || info.customer_name || '-').trim();
   const rf = String(info.ref || info.customerRefNo || '-').trim();
   const dt = String(info.dateStr || info.orderDate || '').trim();
   const tp = String(info.lensType || '-').trim();
@@ -87,6 +90,7 @@ function buildJobCardEscPos(info) {
   parts.push(Buffer.from([0x1d, 0x21, charScale]));
   const lines = [
     no,
+    `Cust: ${cust}`,
     `Lens: ${lens}`,
     `Category: ${category}`,
     `Type: ${tp}`,
@@ -128,6 +132,7 @@ async function prepareJobCardGdiJob(payload) {
     widthMm: Number(payload.widthMm || 80),
     heightMm: Number(payload.heightMm || 25),
     orderNo,
+    customerName: String(payload.customerName || payload.customer_name || '-'),
     lensType: String(payload.lensType || '-'),
     lensName: String(payload.lensName || '-'),
     categoryName: String(payload.categoryName || '-'),

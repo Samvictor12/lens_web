@@ -1094,7 +1094,7 @@ function PrintServiceTab() {
                   <p className="text-[11px] text-muted-foreground">
                     Job Card {dim.widthMm} × {dim.heightMm} mm ({dim.widthDots} × {dim.heightDots} dots @ 203 DPI).
                     Left 15 mm stays blank for the stapler. Text scales with the label height.
-                    Prints QR, order number, lens name, category, type, reference, and date.
+                    Prints QR, order number, customer name, lens name, category, type, reference, and date.
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     <strong>Dual Connection:</strong> Select installed Windows printer (for USB) OR type printer network IP (e.g. <code className="text-primary font-mono text-[10px]">192.168.1.150:9100</code>).

@@ -1,4 +1,5 @@
 import prisma from '../config/prisma.js';
+import { INVENTORY_QUEUE_STATUSES } from '../constants/saleOrderStatus.js';
 
 /**
  * Per-eye issue readiness from reserved/in-fitting/QC inventory rows already loaded for an SO.
@@ -170,4 +171,42 @@ export function applyEyeReadinessToSoftOrder(order, readiness) {
     rightEye: Boolean(order?.rightEye) && !readiness?.right?.alreadyHasLens,
     leftEye: Boolean(order?.leftEye) && !readiness?.left?.alreadyHasLens,
   };
+}
+
+/**
+ * Batch-load remaining per-eye issue needs ({ right: 0|1, left: 0|1 }) for active
+ * queue SOs (`INVENTORY_QUEUE_STATUSES`, not rejected Free Lens) so items/receipts
+ * from their linked POs remain earmarked until they issue or leave the queue.
+ */
+export async function loadActiveOwnerNeedsMap(ownerIds = [], db = prisma) {
+  const uniqueIds = [
+    ...new Set((ownerIds || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)),
+  ];
+  const needsMap = new Map();
+  if (uniqueIds.length === 0) return needsMap;
+
+  const owners =
+    (await db.saleOrder.findMany({
+      where: {
+        id: { in: uniqueIds },
+        deleteStatus: false,
+        status: { in: INVENTORY_QUEUE_STATUSES },
+        NOT: {
+          AND: [{ freeLens: true }, { freeLensApprovalStatus: 'REJECTED' }],
+        },
+      },
+      select: { id: true, rightEye: true, leftEye: true },
+    })) || [];
+
+  if (owners.length === 0) return needsMap;
+
+  const readinessMap = await batchGetIssueEyeReadiness(owners, db);
+  for (const owner of owners) {
+    const r = readinessMap.get(owner.id);
+    needsMap.set(owner.id, {
+      right: r?.right?.needsIssue ? 1 : 0,
+      left: r?.left?.needsIssue ? 1 : 0,
+    });
+  }
+  return needsMap;
 }

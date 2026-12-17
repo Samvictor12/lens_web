@@ -1,10 +1,16 @@
 import { toast } from "sonner";
 import {
   chunkArray,
+  formatGoodsDescriptionPlain,
   formatInvoiceGoodsDescription,
   INVOICE_ROWS_PER_PAGE,
-} from "@/pages/Billing/Billing.constants";
+} from "../Billing/Billing.constants.js";
 import { printHtmlDocument } from "@/utils/printHtmlDocument";
+import {
+  getCustomerPhone,
+  openWhatsApp,
+  shareHtmlPdfViaWhatsApp,
+} from "../../utils/whatsappShare.js";
 
 export const DISPATCH_ROWS_PER_PAGE = INVOICE_ROWS_PER_PAGE;
 
@@ -487,4 +493,71 @@ export function printDispatch(dispatch, company) {
   } catch (err) {
     toast.error(err?.message || "Please allow printing to continue");
   }
+}
+
+function buildDispatchMessageText(dispatch) {
+  const orders = dispatch?.saleOrders || [];
+  const orderNos = orders.map((o) => o.orderNo).filter(Boolean).join(", ") || "—";
+  const products = orders
+    .map((o) => formatGoodsDescriptionPlain(o))
+    .filter(Boolean)
+    .slice(0, 5);
+  const productLines =
+    products.length > 0
+      ? products.map((p, i) => `${i + 1}. ${p}`).join("\n")
+      : "—";
+  const deliveryPerson = dispatch?.deliveryPerson?.name || "";
+  const deliveredAt = formatDispatchDateTime(dispatch?.actualDeliveryDate);
+  const expectedAt = formatDispatchDate(dispatch?.expectedDeliveryDate);
+
+  return [
+    `*Dispatch Challan: ${dispatch?.dcNumber || "—"}*`,
+    `Customer: ${dispatch?.customer?.shopname || dispatch?.customer?.name || "—"}`,
+    `Status: ${dispatch?.status || "—"}`,
+    `Orders (${orders.length}): ${orderNos}`,
+    ...(deliveredAt
+      ? [`Delivered: ${deliveredAt}`]
+      : expectedAt
+        ? [`Expected: ${expectedAt}`]
+        : []),
+    ...(deliveryPerson ? [`Delivery Person: ${deliveryPerson}`] : []),
+    "",
+    "*Items:*",
+    productLines,
+  ].join("\n");
+}
+
+function buildDispatchPdfNote(dispatch) {
+  const orders = dispatch?.saleOrders || [];
+  const deliveredAt = formatDispatchDateTime(dispatch?.actualDeliveryDate);
+  const expectedAt = formatDispatchDate(dispatch?.expectedDeliveryDate);
+  return [
+    `Dispatch Challan *${dispatch?.dcNumber || "—"}*`,
+    `Orders: ${orders.length}`,
+    ...(deliveredAt
+      ? [`Delivered: ${deliveredAt}`]
+      : expectedAt
+        ? [`Expected: ${expectedAt}`]
+        : []),
+    "",
+    "Dispatch Challan PDF ready; please find attached.",
+  ].join("\n");
+}
+
+/** WhatsApp text summary for a Dispatch Challan (no print). */
+export function whatsappShareDispatchMessage(dispatch) {
+  if (!dispatch) return false;
+  return openWhatsApp(getCustomerPhone(dispatch), buildDispatchMessageText(dispatch));
+}
+
+/** Download DC PDF automatically (no Chrome Print), then open WhatsApp note. */
+export async function whatsappShareDispatchPdf(dispatch, company) {
+  if (!dispatch) return false;
+  const html = buildDispatchHtml(dispatch, company);
+  return shareHtmlPdfViaWhatsApp({
+    html,
+    filename: dispatch.dcNumber || "Dispatch-Challan",
+    phone: getCustomerPhone(dispatch),
+    message: buildDispatchPdfNote(dispatch),
+  });
 }

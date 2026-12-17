@@ -1,7 +1,14 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { Package, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  RESPONSIVE_PANE_DIALOG_CLASS,
+} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { FormSelect } from "@/components/ui/form-select";
 import { useToast } from "@/hooks/use-toast";
@@ -12,6 +19,7 @@ import {
   selectEyePick,
   isHeldByOtherEye,
 } from "./stockPickHelpers.js";
+import LinkedPoBadges from "./LinkedPoBadges";
 
 /**
  * Standalone "Inventory Stock Pick (FIFO Allocation)" modal.
@@ -288,6 +296,67 @@ export default function StockPickModal({
       })
     );
 
+  const renderMatchStatusBadges = (item, idx, otherSelectedId, otherLabel) => (
+    <>
+      {idx === 0 && !item.isReceipt && (
+        <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border border-amber-200 text-[10px] py-0 px-1.5 uppercase font-bold">
+          Oldest / FIFO
+        </Badge>
+      )}
+      {isHeldByOtherEye(item, otherSelectedId) && (
+        <Badge className="bg-slate-100 text-slate-700 hover:bg-slate-100 border border-slate-300 text-[10px] py-0 px-1.5 font-medium">
+          Held by {otherLabel} Eye — select to swap
+        </Badge>
+      )}
+      {item.isReceipt && (
+        <Badge className="bg-purple-100 text-purple-800 hover:bg-purple-100 border border-purple-200 text-[10px] py-0 px-1.5 uppercase font-bold">
+          Inward Queue
+        </Badge>
+      )}
+      {item.isReused && (
+        <Badge className="bg-violet-100 text-violet-800 hover:bg-violet-100 border border-violet-200 text-[10px] py-0 px-1.5 uppercase font-bold">
+          REUSED
+        </Badge>
+      )}
+    </>
+  );
+
+  const renderSourceBadge = (item) =>
+    item.sourceType === "RX" ? (
+      <Badge className="bg-green-100 text-green-800 hover:bg-green-100 border border-green-200 text-[10px] py-0 px-1.5 font-bold uppercase">
+        RX {item.poNumber ? `(${item.poNumber})` : ""}
+      </Badge>
+    ) : (
+      <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 border border-blue-200 text-[10px] py-0 px-1.5 font-bold uppercase">
+        Stock {item.poNumber ? `(${item.poNumber})` : ""}
+      </Badge>
+    );
+
+  const formatMatchDate = (inwardDate) =>
+    inwardDate
+      ? new Date(inwardDate).toLocaleDateString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : "—";
+
+  const renderTrayPicker = (eyeKey, item, containerClassName = "min-w-[160px]") => (
+    <FormSelect
+      name={`locationTrayId-${eyeKey}-${item.id}`}
+      options={locationTrays}
+      value={locationTrayId}
+      onChange={(value) => setLocationTrayId(value)}
+      placeholder="Select tray *"
+      isSearchable={true}
+      isClearable={false}
+      menuPlacement="auto"
+      menuShouldScrollIntoView={false}
+      menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+      containerClassName={containerClassName}
+    />
+  );
+
   const renderEyeSection = (
     label,
     badgeColor,
@@ -305,13 +374,13 @@ export default function StockPickModal({
       matches.every((m) => isHeldByOtherEye(m, otherSelectedId));
 
     return (
-    <div className="space-y-3 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+    <div className="space-y-3 bg-slate-50/50 p-3 sm:p-4 rounded-xl border border-slate-100">
       <div className="flex justify-between items-center flex-wrap gap-2">
         <h3 className="font-semibold text-sm text-slate-800 flex items-center gap-2">
           <Badge className={`${badgeColor} hover:${badgeColor} border`}>{label[0]}</Badge>
           {label} Eye
         </h3>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <Badge variant="outline" className="border-amber-200 text-amber-800 bg-amber-50">
             {matches.length === 0 && isPartialReserve
               ? "Short eye"
@@ -350,7 +419,7 @@ export default function StockPickModal({
 
       {matches.length === 0 ? (
         <div
-          className={`text-center py-6 text-sm rounded-lg border border-dashed ${
+          className={`text-center py-6 px-3 text-sm rounded-lg border border-dashed ${
             isPartialReserve
               ? "text-amber-800 bg-amber-50/50 border-amber-200"
               : "text-red-500 bg-red-50/50 border-red-100"
@@ -361,166 +430,228 @@ export default function StockPickModal({
             : `No matching items found in inventory or inward queue for ${label} Eye specifications.`}
         </div>
       ) : (
-        <div className="border rounded-lg overflow-hidden bg-white shadow-sm">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b text-xs uppercase">
-              <tr>
-                <th className="p-3 w-12 text-center">Select</th>
-                {isAlternate && <th className="p-3">Product</th>}
-                <th className="p-3">Inward Date / Receipt Date</th>
-                <th className="p-3">Source</th>
-                <th className="p-3">Bin</th>
-                <th className="p-3">Location</th>
-                <th className="p-3 text-right">Available Qty</th>
-                {!isPartialReserve && (
-                  <th className="p-3 min-w-[180px]">
-                    Destination Tray
-                    <span className="block font-normal normal-case text-[10px] text-slate-400 mt-0.5">
-                      Suggested trays at stock location
-                    </span>
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {matches.map((item, idx) => (
-                <tr
+        <>
+          {/* Mobile (< md) touch-friendly Eye Pick cards */}
+          <div className="space-y-2 md:hidden">
+            {matches.map((item, idx) => {
+              const isSelected = selectedId === item.id;
+              return (
+                <div
                   key={item.id}
-                  onClick={() => {
-                    onSelect(item.id);
-                  }}
-                  className={`hover:bg-slate-50/50 cursor-pointer transition-colors ${
-                    selectedId === item.id
+                  onClick={() => onSelect(item.id)}
+                  className={`rounded-lg border p-3 bg-white shadow-sm space-y-2 cursor-pointer transition-colors ${
+                    isSelected
                       ? item.isReceipt
-                        ? "bg-purple-50/40 border-purple-200 font-medium"
-                        : "bg-blue-50/30 border-blue-200 font-medium"
+                        ? "border-purple-400 bg-purple-50/40 ring-1 ring-purple-200"
+                        : "border-blue-400 bg-blue-50/40 ring-1 ring-blue-200"
                       : item.isReceipt
-                        ? "bg-purple-50/10 hover:bg-purple-50/20"
-                        : ""
+                        ? "border-purple-200/70 bg-purple-50/10"
+                        : "hover:bg-slate-50/60"
                   }`}
                 >
-                  <td className="p-3 text-center" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="radio"
-                      name={`${eyeKey}Item`}
-                      checked={selectedId === item.id}
-                      onChange={() => {
-                        onSelect(item.id);
-                      }}
-                      className="h-4 w-4 text-blue-600 border-slate-300 focus:ring-blue-500"
-                    />
-                  </td>
-                  {isAlternate && (
-                    <td className="p-3">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-slate-800 font-semibold">
-                          {item.lensProduct?.brand?.name || "—"}
-                        </span>
-                        {item.isExactMatch ? (
-                          <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 text-[10px] py-0 px-1.5 uppercase font-bold">
-                            Exact Match
-                          </Badge>
-                        ) : (
-                          <Badge className="bg-violet-100 text-violet-800 hover:bg-violet-100 border border-violet-200 text-[10px] py-0 px-1.5 uppercase font-bold">
-                            Alternate
-                          </Badge>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <input
+                        type="radio"
+                        name={`${eyeKey}ItemMobile`}
+                        checked={isSelected}
+                        onChange={() => onSelect(item.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 border-slate-300 focus:ring-blue-500"
+                      />
+                      <div className="min-w-0 space-y-1">
+                        {isAlternate && (
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="text-xs font-semibold text-slate-900">
+                                {item.lensProduct?.brand?.name || "—"}
+                              </span>
+                              {item.isExactMatch ? (
+                                <Badge className="bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] py-0 px-1.5 uppercase font-bold">
+                                  Exact Match
+                                </Badge>
+                              ) : (
+                                <Badge className="bg-violet-100 text-violet-800 border border-violet-200 text-[10px] py-0 px-1.5 uppercase font-bold">
+                                  Alternate
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-xs text-slate-700 font-medium">
+                              {item.lensProduct?.lens_name || "—"}
+                              {item.coating?.name ? ` · ${item.coating.name}` : " · No Coating"}
+                            </div>
+                          </div>
                         )}
+                        <div className="flex flex-wrap items-center gap-1">
+                          {renderMatchStatusBadges(item, idx, otherSelectedId, otherLabel)}
+                          <span className="text-xs text-slate-700 font-medium">
+                            {formatMatchDate(item.inwardDate)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-slate-600 text-xs">
-                        {item.lensProduct?.lens_name || "—"}
-                      </div>
-                      <div className="text-slate-500 text-xs">
-                        {item.coating?.name || "No Coating"}
-                      </div>
-                    </td>
-                  )}
-                  <td className="p-3 text-slate-700 flex items-center gap-2 flex-wrap">
-                    {idx === 0 && !item.isReceipt && (
-                      <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border border-amber-200 text-[10px] py-0 px-1.5 uppercase font-bold">
-                        Oldest / FIFO
-                      </Badge>
-                    )}
-                    {isHeldByOtherEye(item, otherSelectedId) && (
-                      <Badge className="bg-slate-100 text-slate-700 hover:bg-slate-100 border border-slate-300 text-[10px] py-0 px-1.5 font-medium">
-                        Held by {otherLabel} Eye — select to swap
-                      </Badge>
-                    )}
-                    {item.isReceipt && (
-                      <Badge className="bg-purple-100 text-purple-800 hover:bg-purple-100 border border-purple-200 text-[10px] py-0 px-1.5 uppercase font-bold">
-                        Inward Queue
-                      </Badge>
-                    )}
-                    {item.isReused && (
-                      <Badge className="bg-violet-100 text-violet-800 hover:bg-violet-100 border border-violet-200 text-[10px] py-0 px-1.5 uppercase font-bold">
-                        REUSED
-                      </Badge>
-                    )}
-                    {item.inwardDate
-                      ? new Date(item.inwardDate).toLocaleDateString("en-IN", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                        })
-                      : "—"}
-                  </td>
-                  <td className="p-3">
-                    {item.sourceType === "RX" ? (
-                      <Badge className="bg-green-100 text-green-800 hover:bg-green-100 border border-green-200 text-[10px] py-0 px-1.5 font-bold uppercase">
-                        RX {item.poNumber ? `(${item.poNumber})` : ""}
-                      </Badge>
-                    ) : (
-                      <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 border border-blue-200 text-[10px] py-0 px-1.5 font-bold uppercase">
-                        Stock
-                      </Badge>
-                    )}
-                  </td>
-                  <td className="p-3 font-semibold text-slate-800">
-                    {item.isReceipt ? (
-                      <span className="text-purple-700 bg-purple-50/70 px-2 py-0.5 rounded border border-purple-100 text-[11px] font-medium">
-                        Pending Inward
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <div className="text-[10px] uppercase text-muted-foreground">Avail Qty</div>
+                      <div className="text-sm font-bold text-slate-900">{item.quantity}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs pt-1 border-t border-slate-100">
+                    <div>
+                      <span className="text-muted-foreground block text-[10px] uppercase">Source</span>
+                      <div className="mt-0.5">{renderSourceBadge(item)}</div>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block text-[10px] uppercase">Location</span>
+                      <span className="font-medium text-slate-700">
+                        {item.isReceipt ? (
+                          <span className="text-purple-600 font-semibold">Inward Queue</span>
+                        ) : (
+                          item.location?.name || "N/A"
+                        )}
                       </span>
-                    ) : item.tray ? (
-                      `${item.tray.name} (Cap: ${item.tray.capacity})`
-                    ) : (
-                      "N/A"
-                    )}
-                  </td>
-                  <td className="p-3 text-slate-600">
-                    {item.isReceipt ? (
-                      <span className="text-purple-600 font-semibold">Inward Queue</span>
-                    ) : item.location ? (
-                      item.location.name
-                    ) : (
-                      "N/A"
-                    )}
-                  </td>
-                  <td className="p-3 text-right font-medium text-slate-700">{item.quantity}</td>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-muted-foreground block text-[10px] uppercase">Bin</span>
+                      <span className="font-semibold text-slate-800">
+                        {item.isReceipt
+                          ? "Pending Inward"
+                          : item.tray
+                            ? `${item.tray.name} (Cap: ${item.tray.capacity})`
+                            : "N/A"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {!isPartialReserve && isSelected && (
+                    <div className="pt-2 border-t border-slate-200/70" onClick={(e) => e.stopPropagation()}>
+                      <span className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Destination Tray * <span className="font-normal text-muted-foreground">(suggested trays)</span>
+                      </span>
+                      {renderTrayPicker(eyeKey, item, "w-full")}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop (md+) FIFO allocation table */}
+          <div className="hidden md:block border rounded-lg overflow-x-auto bg-white shadow-sm">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 text-slate-500 font-semibold border-b text-xs uppercase">
+                <tr>
+                  <th className="p-3 w-12 text-center">Select</th>
+                  {isAlternate && <th className="p-3">Product</th>}
+                  <th className="p-3">Inward Date / Receipt Date</th>
+                  <th className="p-3">Source</th>
+                  <th className="p-3">Bin</th>
+                  <th className="p-3">Location</th>
+                  <th className="p-3 text-right">Available Qty</th>
                   {!isPartialReserve && (
-                    <td className="p-3" onClick={(e) => e.stopPropagation()}>
-                      {selectedId === item.id ? (
-                        <FormSelect
-                          name={`locationTrayId-${eyeKey}-${item.id}`}
-                          options={locationTrays}
-                          value={locationTrayId}
-                          onChange={(value) => setLocationTrayId(value)}
-                          placeholder="Select tray *"
-                          isSearchable={true}
-                          isClearable={false}
-                          menuPlacement="top"
-                          menuShouldScrollIntoView={false}
-                          menuPortalTarget={typeof document !== "undefined" ? document.body : null}
-                          containerClassName="min-w-[160px]"
-                        />
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </td>
+                    <th className="p-3 min-w-[180px]">
+                      Destination Tray
+                      <span className="block font-normal normal-case text-[10px] text-slate-400 mt-0.5">
+                        Suggested trays at stock location
+                      </span>
+                    </th>
                   )}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y">
+                {matches.map((item, idx) => (
+                  <tr
+                    key={item.id}
+                    onClick={() => {
+                      onSelect(item.id);
+                    }}
+                    className={`hover:bg-slate-50/50 cursor-pointer transition-colors ${
+                      selectedId === item.id
+                        ? item.isReceipt
+                          ? "bg-purple-50/40 border-purple-200 font-medium"
+                          : "bg-blue-50/30 border-blue-200 font-medium"
+                        : item.isReceipt
+                          ? "bg-purple-50/10 hover:bg-purple-50/20"
+                          : ""
+                    }`}
+                  >
+                    <td className="p-3 text-center" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="radio"
+                        name={`${eyeKey}Item`}
+                        checked={selectedId === item.id}
+                        onChange={() => {
+                          onSelect(item.id);
+                        }}
+                        className="h-4 w-4 text-blue-600 border-slate-300 focus:ring-blue-500"
+                      />
+                    </td>
+                    {isAlternate && (
+                      <td className="p-3">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-slate-800 font-semibold">
+                            {item.lensProduct?.brand?.name || "—"}
+                          </span>
+                          {item.isExactMatch ? (
+                            <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 text-[10px] py-0 px-1.5 uppercase font-bold">
+                              Exact Match
+                            </Badge>
+                          ) : (
+                            <Badge className="bg-violet-100 text-violet-800 hover:bg-violet-100 border border-violet-200 text-[10px] py-0 px-1.5 uppercase font-bold">
+                              Alternate
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="text-slate-600 text-xs">
+                          {item.lensProduct?.lens_name || "—"}
+                        </div>
+                        <div className="text-slate-500 text-xs">
+                          {item.coating?.name || "No Coating"}
+                        </div>
+                      </td>
+                    )}
+                    <td className="p-3 text-slate-700 flex items-center gap-2 flex-wrap">
+                      {renderMatchStatusBadges(item, idx, otherSelectedId, otherLabel)}
+                      {formatMatchDate(item.inwardDate)}
+                    </td>
+                    <td className="p-3">{renderSourceBadge(item)}</td>
+                    <td className="p-3 font-semibold text-slate-800">
+                      {item.isReceipt ? (
+                        <span className="text-purple-700 bg-purple-50/70 px-2 py-0.5 rounded border border-purple-100 text-[11px] font-medium">
+                          Pending Inward
+                        </span>
+                      ) : item.tray ? (
+                        `${item.tray.name} (Cap: ${item.tray.capacity})`
+                      ) : (
+                        "N/A"
+                      )}
+                    </td>
+                    <td className="p-3 text-slate-600">
+                      {item.isReceipt ? (
+                        <span className="text-purple-600 font-semibold">Inward Queue</span>
+                      ) : item.location ? (
+                        item.location.name
+                      ) : (
+                        "N/A"
+                      )}
+                    </td>
+                    <td className="p-3 text-right font-medium text-slate-700">{item.quantity}</td>
+                    {!isPartialReserve && (
+                      <td className="p-3" onClick={(e) => e.stopPropagation()}>
+                        {selectedId === item.id ? (
+                          renderTrayPicker(eyeKey, item)
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
     );
@@ -528,26 +659,42 @@ export default function StockPickModal({
 
   return (
     <Dialog open size="wide" onOpenChange={(open) => { if (!open) onCancel?.(); }}>
-      <DialogContent className="max-h-[85vh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
-        <DialogHeader className="shrink-0">
-          <DialogTitle className="text-lg font-bold flex items-center gap-2">
-            <Package className="h-5 w-5 text-blue-600" />
-            {isPartialReserve
-              ? "Reserve Available Eye Stock (Hold on Order)"
-              : isAlternate
-                ? "Alternate Lens Pick (Power Match Only)"
-                : "Inventory Stock Pick (FIFO Allocation)"}
+      <DialogContent className={RESPONSIVE_PANE_DIALOG_CLASS}>
+        <DialogHeader className="shrink-0 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 border-b bg-background">
+          <DialogTitle className="text-base sm:text-lg font-bold flex items-center gap-2">
+            <Package className="h-5 w-5 shrink-0 text-blue-600" />
+            <span className="min-w-0">
+              {isPartialReserve
+                ? "Reserve Available Eye Stock (Hold on Order)"
+                : isAlternate
+                  ? "Alternate Lens Pick (Same Category, Type & Power)"
+                  : "Inventory Stock Pick (FIFO Allocation)"}
+            </span>
           </DialogTitle>
         </DialogHeader>
 
-        <div className="min-h-0 overflow-y-auto pr-2 space-y-4 py-3">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3 space-y-4">
           {saleOrder && (
-            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs shadow-sm">
+            <div className="bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 text-xs shadow-sm">
               <div>
                 <h4 className="font-bold text-slate-700 mb-1.5 uppercase tracking-wider text-[10px]">
-                  Product & Coating
+                  Order & Product Details
                 </h4>
                 <div className="space-y-1 text-slate-600">
+                  {saleOrder.orderNo && (
+                    <div>
+                      <span className="font-semibold text-slate-800">SO #:</span>{" "}
+                      {saleOrder.orderNo}
+                      {saleOrder.customerRefNo ? ` · Ref: ${saleOrder.customerRefNo}` : ""}
+                    </div>
+                  )}
+                  {saleOrder.customer?.name && (
+                    <div>
+                      <span className="font-semibold text-slate-800">Customer:</span>{" "}
+                      {saleOrder.customer.name}
+                    </div>
+                  )}
+                  <LinkedPoBadges purchaseOrders={saleOrder.purchaseOrders} label="PO #:" />
                   <div>
                     <span className="font-semibold text-slate-800">Name:</span>{" "}
                     {saleOrder.lensProduct?.lens_name || "—"}
@@ -568,7 +715,7 @@ export default function StockPickModal({
                   )}
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
                 {soWantsRight && (
                   <div className="bg-blue-50/50 p-2.5 border border-blue-100 rounded-lg">
                     <span className="font-bold text-blue-800 block mb-1 text-[11px]">
@@ -631,7 +778,7 @@ export default function StockPickModal({
             {isPartialReserve
               ? "Lock in-stock eye(s) on this SO while keeping it in the queue so you can Raise PO or pick an alternate lens for the missing eye."
               : isAlternate
-                ? "Exact product/coating matches appear first (when in stock); alternate lenses match SPH/CYL/ADD power only. Original order pricing is unchanged."
+                ? "Exact product/coating matches appear first (when in stock); alternate lenses match same Category, Type, Godown & Power (Product/Coating may vary). Original order pricing is unchanged."
                 : "Select matching lenses only for eyes that need issue. Accepted eyes already reserved on the SO do not require a pick."}
           </p>
 
@@ -680,7 +827,7 @@ export default function StockPickModal({
           )}
         </div>
 
-        <DialogFooter className="shrink-0 gap-2 sm:gap-0 border-t pt-3 mt-2 bg-background">
+        <DialogFooter className="shrink-0 px-4 sm:px-6 py-3 gap-2 sm:gap-0 border-t bg-background">
           <Button variant="outline" onClick={onCancel} disabled={isConfirming}>
             Cancel
           </Button>

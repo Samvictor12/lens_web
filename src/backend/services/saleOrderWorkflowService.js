@@ -22,7 +22,9 @@ import {
   getIssueEyeReadiness,
   batchGetIssueEyeReadiness,
   applyEyeReadinessToSoftOrder,
+  loadActiveOwnerNeedsMap,
 } from './issueEyeReadinessHelper.js';
+import { isPoReceiptComplete } from '../utils/poPayable.js';
 
 export {
   issueEyeReadinessFromReserved,
@@ -244,6 +246,50 @@ async function getSoftShortageForSaleOrder(saleOrderId) {
   return result;
 }
 
+function buildPoNumberMatchWhere(rawQuery) {
+  const q = String(rawQuery || '').trim();
+  if (!q) return null;
+  return {
+    OR: [
+      {
+        purchaseOrders: {
+          some: {
+            deleteStatus: false,
+            poNumber: { contains: q, mode: 'insensitive' },
+          },
+        },
+      },
+      {
+        inventoryItems: {
+          some: {
+            deleteStatus: false,
+            purchaseOrder: {
+              deleteStatus: false,
+              poNumber: { contains: q, mode: 'insensitive' },
+            },
+          },
+        },
+      },
+    ],
+  };
+}
+
+function resolveRequestedQueueStatuses(rawStatuses) {
+  if (rawStatuses === undefined || rawStatuses === null) {
+    return INVENTORY_QUEUE_STATUSES;
+  }
+  const tokens = Array.isArray(rawStatuses)
+    ? rawStatuses
+    : String(rawStatuses)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+  if (tokens.includes('__NONE__') || tokens.length === 0) {
+    return [];
+  }
+  return [...new Set(tokens.filter((s) => INVENTORY_QUEUE_STATUSES.includes(s)))];
+}
+
 export class SaleOrderWorkflowService {
   async getInventoryQueue({
     page = 1,
@@ -253,15 +299,34 @@ export class SaleOrderWorkflowService {
     lensProductId,
     customerRefNo,
     orderNo,
+    poNumber,
+    statuses,
     procurementType,
     includeAlternateStock = false,
   } = {}) {
     const parsedPage = parseInt(page, 10) || 1;
     const parsedLimit = parseInt(limit, 10) || 50;
     const skip = (parsedPage - 1) * parsedLimit;
+    const targetStatuses = resolveRequestedQueueStatuses(statuses);
+    const softAllocScope =
+      procurementType === 'STOCK' || procurementType === 'RX'
+        ? { procurementType }
+        : {};
+
+    if (targetStatuses.length === 0) {
+      const softAlloc = await computeQueueSoftAllocation(softAllocScope);
+      return {
+        data: [],
+        softReservedQty: softAlloc.softReservedQty,
+        total: 0,
+        page: parsedPage,
+        limit: parsedLimit,
+      };
+    }
+
     const where = {
       deleteStatus: false,
-      status: { in: INVENTORY_QUEUE_STATUSES },
+      status: { in: targetStatuses },
     };
 
     if (procurementType === 'STOCK' || procurementType === 'RX') {
@@ -284,12 +349,27 @@ export class SaleOrderWorkflowService {
       where.orderNo = { contains: orderNo.trim(), mode: 'insensitive' };
     }
 
+    const andConditions = [];
+    const poFilterWhere = buildPoNumberMatchWhere(poNumber);
+    if (poFilterWhere) {
+      andConditions.push(poFilterWhere);
+    }
+
     if (search?.trim()) {
-      where.OR = [
-        { orderNo: { contains: search.trim(), mode: 'insensitive' } },
-        { customerRefNo: { contains: search.trim(), mode: 'insensitive' } },
-        { customer: { name: { contains: search.trim(), mode: 'insensitive' } } },
-      ];
+      const q = search.trim();
+      const searchPoWhere = buildPoNumberMatchWhere(q);
+      andConditions.push({
+        OR: [
+          { orderNo: { contains: q, mode: 'insensitive' } },
+          { customerRefNo: { contains: q, mode: 'insensitive' } },
+          { customer: { name: { contains: q, mode: 'insensitive' } } },
+          ...(searchPoWhere ? searchPoWhere.OR : []),
+        ],
+      });
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     const [orders, total, softAlloc] = await Promise.all([
@@ -312,11 +392,7 @@ export class SaleOrderWorkflowService {
         },
       }),
       prisma.saleOrder.count({ where }),
-      computeQueueSoftAllocation(
-        procurementType === 'STOCK' || procurementType === 'RX'
-          ? { procurementType }
-          : {}
-      ),
+      computeQueueSoftAllocation(softAllocScope),
     ]);
 
     const readinessByOrderId = await batchGetIssueEyeReadiness(orders);
@@ -417,9 +493,16 @@ export class SaleOrderWorkflowService {
 
       assertFreeLensApprovedForFulfillment(so);
 
-      const allowedFrom = ['DRAFT', 'PO_CANCELLED'];
+      const allowedFrom = ['DRAFT', 'PO_CANCELLED', 'PO_RECEIVED'];
       if (!allowedFrom.includes(so.status)) {
         throw new APIError(`Cannot raise PO from status ${so.status}`, 400, 'INVALID_STATUS');
+      }
+      if (so.status === 'PO_RECEIVED' && shortage.isStockAvailable) {
+        throw new APIError(
+          'Stock is already available for all required eyes — use Issue & Pre-QC',
+          400,
+          'STOCK_ALREADY_AVAILABLE'
+        );
       }
       if (so.purchaseOrders.some((p) => IN_FLIGHT_PO_STATUSES.includes(p.status))) {
         throw new APIError('An active purchase order already exists for this sale order', 400, 'PO_EXISTS');
@@ -830,9 +913,14 @@ export class SaleOrderWorkflowService {
               },
             });
             if (!receipt) throw new APIError('Purchase order receipt not found', 404, 'RECEIPT_NOT_FOUND');
-            if (receipt.inwardedQty >= receipt.totalReceivedQty) {
+            const headerPending = Math.max(
+              0,
+              (receipt.totalReceivedQty || 0) - (receipt.inwardedQty || 0)
+            );
+            if (headerPending <= 0) {
               throw new APIError('Receipt has no pending inward quantity', 400, 'NO_PENDING_QTY');
             }
+            let effectivePending = headerPending;
             if (receiptKey && Array.isArray(receipt.receivedItems)) {
               const rowItem = receipt.receivedItems.find(
                 (ri) => (ri?.key || `sph_${ri?.spherical}_cyl_${ri?.cylindrical}`) === receiptKey
@@ -844,8 +932,30 @@ export class SaleOrderWorkflowService {
                 );
                 const rowPending =
                   (parseFloat(rowItem.receivedQty) || 0) - (inwardedByRow[receiptKey] || 0);
-                if (rowPending < 1) {
+                effectivePending = Math.min(headerPending, Math.max(0, rowPending));
+                if (effectivePending < 1) {
                   throw new APIError(`Receipt row ${receiptKey} has no pending inward quantity`, 400, 'NO_PENDING_QTY');
+                }
+              }
+            }
+
+            const recOwnerId = receipt.purchaseOrder?.saleOrderId ?? null;
+            if (recOwnerId && recOwnerId !== so.id) {
+              const ownerNeedsMap = await loadActiveOwnerNeedsMap([recOwnerId], tx);
+              const ownerNeed = ownerNeedsMap.get(recOwnerId);
+              if (ownerNeed) {
+                const eyeNeed =
+                  receiptKey === 'single_R'
+                    ? ownerNeed.right
+                    : receiptKey === 'single_L'
+                      ? ownerNeed.left
+                      : ownerNeed.right + ownerNeed.left;
+                if (effectivePending - eyeNeed < 1) {
+                  throw new APIError(
+                    'This PO receipt unit is reserved for its linked Sale Order',
+                    400,
+                    'RESERVED_FOR_OWNER_SO'
+                  );
                 }
               }
             }
@@ -971,6 +1081,38 @@ export class SaleOrderWorkflowService {
           const inventoryItemId = typeof itemId === 'string' && itemId.startsWith('inv_')
             ? parseInt(itemId.replace('inv_', ''), 10)
             : parseInt(itemId, 10);
+
+          const invOwnerRow = tx.inventoryItem?.findUnique
+            ? await tx.inventoryItem.findUnique({
+                where: { id: inventoryItemId },
+                select: {
+                  quantity: true,
+                  rightEye: true,
+                  leftEye: true,
+                  purchaseOrder: { select: { saleOrderId: true } },
+                },
+              })
+            : null;
+          const invOwnerId = invOwnerRow?.purchaseOrder?.saleOrderId ?? null;
+          if (invOwnerId && invOwnerId !== so.id) {
+            const ownerNeedsMap = await loadActiveOwnerNeedsMap([invOwnerId], tx);
+            const ownerNeed = ownerNeedsMap.get(invOwnerId);
+            if (ownerNeed) {
+              const eyeNeed =
+                invOwnerRow.rightEye && !invOwnerRow.leftEye
+                  ? ownerNeed.right
+                  : invOwnerRow.leftEye && !invOwnerRow.rightEye
+                    ? ownerNeed.left
+                    : ownerNeed.right + ownerNeed.left;
+              if ((invOwnerRow.quantity || 0) - eyeNeed < quantity) {
+                throw new APIError(
+                  'This PO inventory item is reserved for its linked Sale Order',
+                  400,
+                  'RESERVED_FOR_OWNER_SO'
+                );
+              }
+            }
+          }
 
           for (const eye of issuedEyes) {
             await inventoryService.reserveInventoryForSale(
@@ -1109,18 +1251,26 @@ export class SaleOrderWorkflowService {
   async onPoReceiveUpdateSo(poId, cumulativeReceivedQty, userId, tx) {
     const po = await tx.purchaseOrder.findUnique({
       where: { id: poId },
-      include: { saleOrder: true },
+      include: {
+        saleOrder: true,
+        receipts: {
+          where: { deleteStatus: false },
+          select: { totalReceivedQty: true, receivedItems: true },
+        },
+      },
     });
     if (!po?.saleOrderId || !po.saleOrder) return null;
 
-    // Fullness of THIS PO only (may be single-eye after partial QC reject).
-    // Do NOT compare against the SO's full L+R pair — that blocked PO_RECEIVED
-    // when a replacement PO ordered only the rejected eye.
+    // Fullness of THIS PO only (may be single-eye after partial QC reject),
+    // verifying both ordered eyes were received when per-eye rows exist.
     const poEyeQty =
       (po.rightEye ? 1 : 0) + (po.leftEye ? 1 : 0);
     const requiredQty =
       poEyeQty > 0 ? poEyeQty : parseFloat(po.quantity) || 1;
-    const isFull = cumulativeReceivedQty >= requiredQty;
+    const isFull =
+      Array.isArray(po.receipts) && po.receipts.length > 0
+        ? isPoReceiptComplete(po, po.receipts)
+        : cumulativeReceivedQty >= requiredQty;
 
     if (isFull && po.saleOrder.status === 'PO_RAISED') {
       await saleOrderStatusService.transition({

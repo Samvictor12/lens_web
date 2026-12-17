@@ -53,12 +53,14 @@ const {
   RECEIPT_EDIT_BLOCKED_STATUSES,
   poStatusAfterBillRemoval,
   summarizeReceiptsPricing,
+  isPoReceiptComplete,
 } = await import('../utils/poPayable.js');
 
 const {
   VENDOR_BILL_ELIGIBLE_STATUSES,
   canAdminEditReceipt,
   isReceiptEditBlocked,
+  canReceivePurchaseOrder,
 } = await import('../../pages/PurchaseOrder/PurchaseOrder.constants.js');
 
 const { default: purchaseOrderService } = await import('../services/purchaseOrderService.js');
@@ -440,5 +442,41 @@ describe('CLOSED Vendor Bill Eligibility & View Receipt UI Guards', () => {
     expect(isReceiptEditBlocked({ po: { status: 'INVOICE_RECEIVED' } })).toBe(true);
     expect(isReceiptEditBlocked({ po: { status: 'CLOSED' }, hasVendorInvoice: false })).toBe(false);
     expect(isReceiptEditBlocked({ po: { status: 'CLOSED' }, hasVendorInvoice: true })).toBe(true);
+  });
+
+  it('requires both ordered eyes on SO-linked per-eye PO receipts before marking RECEIVED', () => {
+    const pairPo = {
+      id: 70,
+      saleOrderId: 99,
+      orderType: 'Single',
+      rightEye: true,
+      leftEye: true,
+      quantity: 2,
+    };
+
+    // Receiving R=2, L=0 on a pair PO must stay incomplete despite qty sum >= 2
+    expect(
+      isPoReceiptComplete(pairPo, [
+        { totalReceivedQty: 2, receivedItems: [{ key: 'single_R', receivedQty: 2 }] },
+      ])
+    ).toBe(false);
+
+    // UI Receive button remains available on PO_PARTIAL_RECEIVED even when receivedQty >= quantity
+    expect(
+      canReceivePurchaseOrder({ status: 'PO_PARTIAL_RECEIVED', quantity: 2, receivedQty: 2 })
+    ).toBe(true);
+
+    // Completing L in a second receipt marks it complete
+    expect(
+      isPoReceiptComplete(pairPo, [
+        { totalReceivedQty: 2, receivedItems: [{ key: 'single_R', receivedQty: 2 }] },
+        { totalReceivedQty: 1, receivedItems: [{ key: 'single_L', receivedQty: 1 }] },
+      ])
+    ).toBe(true);
+
+    // Legacy receipts without per-eye keys fall back to required qty
+    expect(
+      isPoReceiptComplete(pairPo, [{ totalReceivedQty: 2, receivedItems: [{ receivedQty: 2 }] }])
+    ).toBe(true);
   });
 });

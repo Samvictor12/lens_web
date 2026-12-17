@@ -1,10 +1,13 @@
 import { useState, useEffect, useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormSelect } from "@/components/ui/form-select";
 import { Table } from "@/components/ui/table";
+import { MobileFilterBar, buildFilterSummaryText } from "@/components/ui/mobile-filter-bar";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import {
   RefreshCw,
   Search,
@@ -14,22 +17,20 @@ import {
   ChevronDown,
   ChevronRight,
   Layers,
-  ChevronLeft,
-  ChevronsLeft,
-  ChevronsRight,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { inventoryService } from "@/services/inventory";
 import { getLocationDropdown } from "@/services/location";
 import { formatCurrency } from "./Inventory.constants";
 import { formatItemPowerRange } from "./useInventoryColumns";
+import InventoryPaginationFooter from "./InventoryPaginationFooter";
 
-// Exact fixed widths and left offsets so Product Name -> Eye stay pinned together under horizontal scroll.
+// Exact fixed widths and left offsets so Product Name -> Eye stay pinned together on sm+ horizontal scroll.
 const PIVOT_FIXED_COLS = {
   groupHeader:
     "sm:sticky sm:left-0 sm:z-20 sm:w-[443px] sm:min-w-[443px] sm:shadow-[inset_-1px_0_0_#e2e8f0,2px_0_5px_-2px_rgba(0,0,0,0.1)]",
   productName: {
-    base: "w-[165px] min-w-[165px] max-w-[165px] sticky left-0 shadow-[inset_-1px_0_0_#e2e8f0,2px_0_5px_-2px_rgba(0,0,0,0.08)] sm:shadow-[inset_-1px_0_0_#e2e8f0]",
+    base: "w-[130px] min-w-[130px] max-w-[130px] sm:w-[165px] sm:min-w-[165px] sm:max-w-[165px] sm:sticky sm:left-0 sm:shadow-[inset_-1px_0_0_#e2e8f0]",
   },
   coating: {
     base: "w-[80px] min-w-[80px] max-w-[80px] sm:sticky sm:left-[165px] sm:shadow-[inset_-1px_0_0_#e2e8f0]",
@@ -48,11 +49,83 @@ const PIVOT_FIXED_COLS = {
   },
 };
 
+function StockItemMobileCard({ item, showBin, fmtDate }) {
+  const powerRange = formatItemPowerRange(item);
+  const totalStock = item.totalStock ?? item.quantity ?? 1;
+  const availableStock = item.availableStock ?? (item.status === "AVAILABLE" ? item.quantity : 0);
+  const reservedStock = item.reservedStock ?? (item.status === "RESERVED" ? item.quantity : 0);
+  const damagedStock = item.damagedStock ?? (item.status === "DAMAGED" ? item.quantity : 0);
+  const totalValue = item.totalValue ?? (item.quantity * item.costPrice) ?? 0;
+
+  return (
+    <div className="rounded-lg border bg-white p-3 space-y-2 shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-sm font-semibold text-foreground leading-snug break-words">
+            {item.lensProduct?.lens_name || "-"}
+          </div>
+          {powerRange && (
+            <div className="text-[11px] text-muted-foreground font-mono mt-0.5 break-words">
+              {powerRange}
+              {item.eye ? ` · Eye ${item.eye}` : ""}
+            </div>
+          )}
+        </div>
+        <span className="text-xs font-semibold text-green-700 shrink-0">
+          {formatCurrency(totalValue)}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+        {item.category?.name && (
+          <Badge variant="outline" className="text-[10px] py-0 px-1.5">
+            {item.category.name}
+          </Badge>
+        )}
+        <span>{item.location?.name || "No location"}</span>
+        {showBin && (item.tray?.name || item.tray?.tray_name) && (
+          <span>· Bin {item.tray?.name || item.tray?.tray_name}</span>
+        )}
+        <span className="ml-auto">
+          {fmtDate(item.lastInwardDate ?? item.inwardDate ?? item.createdAt) || "-"}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-4 gap-1.5 pt-1.5 border-t text-center text-[11px]">
+        <div className="rounded bg-slate-50 px-1.5 py-1">
+          <span className="block text-[10px] text-muted-foreground">Total</span>
+          <span className="font-semibold">{totalStock}</span>
+        </div>
+        <div className="rounded bg-green-50 px-1.5 py-1 text-green-800">
+          <span className="block text-[10px]">Avail</span>
+          <span className="font-semibold">{availableStock}</span>
+        </div>
+        <div className="rounded bg-yellow-50 px-1.5 py-1 text-yellow-800">
+          <span className="block text-[10px]">Res</span>
+          <span className="font-semibold">{reservedStock}</span>
+        </div>
+        <div className="rounded bg-red-50 px-1.5 py-1 text-red-800">
+          <span className="block text-[10px]">Dmg</span>
+          <span className="font-semibold">{damagedStock}</span>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-0.5">
+        <span>Avg Cost: {formatCurrency(item.avgCostPrice ?? item.costPrice ?? 0)}</span>
+        <span>Last Cost: {formatCurrency(item.lastCostPrice ?? item.costPrice ?? 0)}</span>
+      </div>
+    </div>
+  );
+}
+
 export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK" }) {
   const { toast } = useToast();
-  
-  // View mode
-  const [viewMode, setViewMode] = useState("pivot"); // "pivot" | "list"
+  const isMobile = useIsMobile();
+
+  // Default to Expandable List on narrow phones (< 768px) while keeping 1-tap toggle to Pivot Grid
+  const [viewMode, setViewMode] = useState(() =>
+    typeof window !== "undefined" && window.innerWidth < 768 ? "list" : "pivot"
+  ); // "pivot" | "list"
   const [groupBy, setGroupBy] = useState("location"); // "location" | "location_tray" | "category" | "lens" | "none"
 
   // Data states
@@ -558,91 +631,111 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
     },
   ];
 
-  const totalPages = Math.ceil(totalCount / pageSize);
+  const activeFilterCount = useMemo(
+    () =>
+      [
+        searchQuery.trim(),
+        selectedLensId,
+        selectedCoatingId,
+        selectedLocationId,
+        sphFilter.trim(),
+        cylFilter.trim(),
+        addFilter.trim(),
+      ].filter(Boolean).length,
+    [
+      searchQuery,
+      selectedLensId,
+      selectedCoatingId,
+      selectedLocationId,
+      sphFilter,
+      cylFilter,
+      addFilter,
+    ]
+  );
 
-  const renderPagination = () => {
-    if (totalCount === 0) return null;
-    return (
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-2 border-t mt-auto flex-shrink-0 bg-white px-2">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>
-            Showing {pageIndex * pageSize + 1} to{" "}
-            {Math.min((pageIndex + 1) * pageSize, totalCount)} of {totalCount} records
-          </span>
-        </div>
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-muted-foreground">Rows per page:</span>
-            <select
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(parseInt(e.target.value));
-                setPageIndex(0);
-              }}
-              className="h-8 w-16 px-1 border rounded bg-white text-xs"
-            >
-              <option value="5">5</option>
-              <option value="10">10</option>
-              <option value="20">20</option>
-              <option value="50">50</option>
-            </select>
-          </div>
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-muted-foreground">
-              Page {pageIndex + 1} of {totalPages || 1}
-            </span>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() => setPageIndex(0)}
-                disabled={pageIndex === 0}
-              >
-                <ChevronsLeft className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() => setPageIndex(pageIndex - 1)}
-                disabled={pageIndex === 0}
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() => setPageIndex(pageIndex + 1)}
-                disabled={pageIndex >= totalPages - 1}
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() => setPageIndex(totalPages - 1)}
-                disabled={pageIndex >= totalPages - 1}
-              >
-                <ChevronsRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
+  const filterSummary = useMemo(() => {
+    const productName = dropdowns.lensProducts.find(
+      (p) => String(p.id) === String(selectedLensId)
+    )?.lens_name;
+    const coatingName = dropdowns.coatings.find(
+      (c) => String(c.id) === String(selectedCoatingId)
+    )?.name;
+    const locationName = dropdowns.locations.find(
+      (l) => String(l.id) === String(selectedLocationId)
+    )?.name;
+
+    return buildFilterSummaryText(
+      [
+        productName || "",
+        coatingName || "",
+        locationName || "",
+        sphFilter.trim() ? `SPH ${sphFilter.trim()}` : "",
+        cylFilter.trim() ? `CYL ${cylFilter.trim()}` : "",
+        addFilter.trim() ? `ADD ${addFilter.trim()}` : "",
+        searchQuery.trim() ? `Search: ${searchQuery.trim()}` : "",
+      ],
+      viewMode === "pivot" ? "All stock · Pivot Grid" : "All stock · Expandable List"
     );
-  };
+  }, [
+    dropdowns.lensProducts,
+    dropdowns.coatings,
+    dropdowns.locations,
+    selectedLensId,
+    selectedCoatingId,
+    selectedLocationId,
+    sphFilter,
+    cylFilter,
+    addFilter,
+    searchQuery,
+    viewMode,
+  ]);
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden gap-3">
+    <div className={cn("flex flex-col gap-3", !isMobile && "h-full min-h-0 overflow-hidden")}>
       {/* ── Filters & Controls ────────────────────────────────────────── */}
-      <Card className="p-3 flex-shrink-0">
+      <MobileFilterBar
+        title="Filters"
+        summary={filterSummary}
+        activeCount={activeFilterCount}
+        actions={
+          <div className="flex items-center gap-1">
+            <div className="flex border rounded-md overflow-hidden h-7 bg-slate-50">
+              <Button
+                type="button"
+                variant={viewMode === "pivot" ? "default" : "ghost"}
+                size="xs"
+                className="h-full rounded-none px-2 text-[11px]"
+                onClick={() => setViewMode("pivot")}
+              >
+                Pivot
+              </Button>
+              <Button
+                type="button"
+                variant={viewMode === "list" ? "default" : "ghost"}
+                size="xs"
+                className="h-full rounded-none px-2 text-[11px] border-l"
+                onClick={() => setViewMode("list")}
+              >
+                List
+              </Button>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => setLocalRefreshKey((prev) => prev + 1)}
+              aria-label="Reload stock"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            </Button>
+          </div>
+        }
+      >
         <div className="space-y-3">
           {/* Row 1: Search & Actions */}
           <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-0">
               <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
               <Input
                 placeholder="Search by product, code, location or bin..."
@@ -651,11 +744,11 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                 className="pl-8 h-8 text-xs"
               />
             </div>
-            
-            <div className="flex flex-wrap items-center gap-2 self-end md:self-auto">
+
+            <div className="flex flex-wrap items-center gap-2 md:self-auto">
               {/* Group By selector (List view only) */}
               {viewMode === "list" && (
-                <div className="flex items-center gap-1.5 mr-2">
+                <div className="flex items-center gap-1.5 flex-1 sm:flex-none md:mr-2">
                   <span className="text-[10px] font-semibold text-muted-foreground block whitespace-nowrap">
                     GROUP BY
                   </span>
@@ -666,7 +759,7 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                       setPageIndex(0);
                       setExpandedGroups({});
                     }}
-                    className="h-8 px-2 border rounded-md text-xs bg-white focus:outline-none focus:ring-1 focus:ring-primary min-w-[120px]"
+                    className="h-8 px-2 border rounded-md text-xs bg-white focus:outline-none focus:ring-1 focus:ring-primary w-full sm:w-auto min-w-[120px]"
                   >
                     <option value="location">Location</option>
                     <option value="location_tray">Location + Bin</option>
@@ -677,8 +770,8 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                 </div>
               )}
 
-              {/* View Mode Toggle */}
-              <div className="flex border rounded-md overflow-hidden h-8 bg-slate-50 mr-2">
+              {/* View Mode Toggle (desktop; mobile uses bar actions) */}
+              <div className="hidden md:flex border rounded-md overflow-hidden h-8 bg-slate-50 mr-2">
                 <Button
                   variant={viewMode === "pivot" ? "default" : "ghost"}
                   size="xs"
@@ -709,13 +802,13 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
               <Button
                 variant="outline"
                 size="xs"
-                className="h-8 text-xs gap-1.5"
+                className="hidden md:inline-flex h-8 text-xs gap-1.5"
                 onClick={() => setLocalRefreshKey((prev) => prev + 1)}
               >
                 <RefreshCw className={`h-3 w-3 ${isLoading ? "animate-spin" : ""}`} />
                 Reload
               </Button>
-              
+
               {viewMode === "pivot" && (
                 <>
                   <Button
@@ -800,7 +893,7 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
             </div>
           </div>
         </div>
-      </Card>
+      </MobileFilterBar>
 
       {/* ── Pivot Grid Representation ───────────────────────────────── */}
       {viewMode === "pivot" ? (
@@ -816,7 +909,12 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
             No stock items found matching the selected filters.
           </Card>
         ) : (
-          <div className="flex-1 min-h-0 overflow-auto rounded-lg border bg-white">
+          <div
+            className={cn(
+              "rounded-lg border bg-white [-webkit-overflow-scrolling:touch]",
+              isMobile ? "max-h-[70vh] overflow-auto" : "flex-1 min-h-0 overflow-auto"
+            )}
+          >
               <table className="border-collapse text-xs w-max min-w-full">
                 <thead className="sticky top-0 z-30">
                   {/* Row 1: Location Headers */}
@@ -829,13 +927,13 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                         {loc.name}
                       </th>
                     ))}
-                    <th className="p-2 text-center bg-slate-200 sticky right-0 z-20 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.1)]" rowSpan={2}>
+                    <th className="p-2 text-center bg-slate-200 sm:sticky sm:right-0 sm:z-20 sm:shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.1)]" rowSpan={2}>
                       Total Qty
                     </th>
                   </tr>
                   {/* Row 2: Tray Headers */}
                   <tr className="bg-slate-50 text-slate-600 font-semibold border-b text-[10px]">
-                    <th className={`p-2 border-r text-left bg-slate-50 z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.productName.base}`}>Product Name</th>
+                    <th className={`p-2 border-r text-left bg-slate-50 sm:z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.productName.base}`}>Product Name</th>
                     <th className={`p-2 border-r text-left bg-slate-50 sm:z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.coating.base}`}>Coating</th>
                     <th className={`p-2 border-r text-center bg-slate-50 sm:z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.sph.base}`}>SPH</th>
                     <th className={`p-2 border-r text-center bg-slate-50 sm:z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.cyl.base}`}>CYL</th>
@@ -843,7 +941,7 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                     <th className={`p-2 border-r text-center bg-slate-50 sm:z-20 whitespace-nowrap ${PIVOT_FIXED_COLS.eye.base}`}>Eye</th>
                     {pivotData.locations.map((loc) =>
                       loc.trays.map((tray) => (
-                        <th key={tray.id} className="p-2 border-r text-center font-normal min-w-[80px]">
+                        <th key={tray.id} className="p-2 border-r text-center font-normal min-w-[72px] sm:min-w-[80px]">
                           <div>{tray.name}</div>
                           <div className="text-[9px] text-slate-400 font-mono">Cap: {tray.capacity}</div>
                         </th>
@@ -855,7 +953,7 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                   {pivotData.products.map((prod) => (
                     <tr key={prod.key} className="group hover:bg-slate-50 border-b text-xs transition-colors">
                       {/* Row Product Attributes */}
-                      <td className={`p-2 border-r font-medium bg-white group-hover:bg-slate-50 z-10 truncate ${PIVOT_FIXED_COLS.productName.base}`} title={prod.lensProduct?.lens_name}>
+                      <td className={`p-2 border-r font-medium bg-white group-hover:bg-slate-50 sm:z-10 truncate ${PIVOT_FIXED_COLS.productName.base}`} title={prod.lensProduct?.lens_name}>
                         {prod.lensProduct?.lens_name || "—"}
                       </td>
                       <td className={`p-2 border-r bg-white group-hover:bg-slate-50 sm:z-10 truncate ${PIVOT_FIXED_COLS.coating.base}`} title={prod.coating?.name}>
@@ -886,7 +984,7 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                       )}
                       
                       {/* Total Cell */}
-                      <td className="p-2 text-center font-bold font-mono bg-slate-50 text-slate-800 sticky right-0 z-10 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                      <td className="p-2 text-center font-bold font-mono bg-slate-50 text-slate-800 sm:sticky sm:right-0 sm:z-10 sm:shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.05)]">
                         {prod.totalQty}
                       </td>
                     </tr>
@@ -906,14 +1004,14 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
               </div>
             </Card>
           ) : (
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-              <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+            <div className={cn("flex flex-col gap-2", !isMobile && "flex-1 min-h-0 overflow-hidden")}>
+              <div className={cn("space-y-3", !isMobile && "flex-1 min-h-0 overflow-y-auto pr-1")}>
                 {groups.map((group) => {
                   const isExpanded = expandedGroups[group.key];
                   return (
                     <Card key={group.key} className="bg-white shrink-0">
                       <div
-                        className="p-3 cursor-pointer hover:bg-slate-50/50 transition-colors flex items-center justify-between"
+                        className="p-3 cursor-pointer hover:bg-slate-50/50 transition-colors flex flex-wrap items-center justify-between gap-2"
                         onClick={() =>
                           setExpandedGroups((prev) => ({
                             ...prev,
@@ -921,18 +1019,18 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                           }))
                         }
                       >
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           {isExpanded ? (
-                            <ChevronDown className="h-4 w-4 text-primary" />
+                            <ChevronDown className="h-4 w-4 text-primary shrink-0" />
                           ) : (
-                            <ChevronRight className="h-4 w-4 text-primary" />
+                            <ChevronRight className="h-4 w-4 text-primary shrink-0" />
                           )}
-                          <Layers className="h-4 w-4 text-primary" />
-                          <h3 className="font-semibold text-sm">
+                          <Layers className="h-4 w-4 text-primary shrink-0" />
+                          <h3 className="font-semibold text-sm break-words">
                             {group.name}
                           </h3>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                           <Badge variant="outline" className="bg-slate-50 text-slate-700 text-xs">
                             Items: {group.items.length}
                           </Badge>
@@ -946,14 +1044,32 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                       </div>
 
                       {isExpanded && (
-                        <div className="border-t bg-white overflow-auto max-h-[min(50vh,28rem)]">
-                          <Table
-                            columns={listColumns}
-                            data={group.items}
-                            pagination={false}
-                            fillHeight={false}
-                            emptyMessage="No stock items in this group"
-                          />
+                        <div className="border-t bg-slate-50/40 md:bg-white">
+                          <div className="md:hidden p-2 space-y-2">
+                            {group.items.length === 0 ? (
+                              <p className="py-4 text-center text-xs text-muted-foreground">
+                                No stock items in this group
+                              </p>
+                            ) : (
+                              group.items.map((item, idx) => (
+                                <StockItemMobileCard
+                                  key={item.id || `${group.key}-${idx}`}
+                                  item={item}
+                                  showBin={true}
+                                  fmtDate={fmtDate}
+                                />
+                              ))
+                            )}
+                          </div>
+                          <div className="hidden md:block overflow-auto max-h-[min(50vh,28rem)]">
+                            <Table
+                              columns={listColumns}
+                              data={group.items}
+                              pagination={false}
+                              fillHeight={false}
+                              emptyMessage="No stock items in this group"
+                            />
+                          </div>
                         </div>
                       )}
                     </Card>
@@ -965,25 +1081,70 @@ export default function InventoryStockTab({ refreshKey = 0, godownType = "STOCK"
                   </Card>
                 )}
               </div>
-              {renderPagination()}
+              <InventoryPaginationFooter
+                pageIndex={pageIndex}
+                pageSize={pageSize}
+                totalCount={totalCount}
+                onPageChange={setPageIndex}
+                onPageSizeChange={(newSize) => {
+                  setPageSize(newSize);
+                  setPageIndex(0);
+                }}
+              />
             </div>
           )
         ) : (
-          <div className="flex-1 min-h-0">
-            <Table
-              columns={listColumns}
-              data={stockSummary}
-              totalCount={totalCount}
-              pageIndex={pageIndex}
-              pageSize={pageSize}
-              onPageChange={setPageIndex}
-              onPageSizeChange={(newSize) => {
-                setPageSize(newSize);
-                setPageIndex(0);
-              }}
-              loading={isLoading}
-              emptyMessage="No stock data found"
-            />
+          <div className={cn(!isMobile && "flex-1 min-h-0")}>
+            <div className="md:hidden space-y-2">
+              {isLoading ? (
+                <Card className="p-8 text-center bg-white">
+                  <div className="flex flex-col items-center gap-2">
+                    <RefreshCw className="h-6 w-6 animate-spin text-primary" />
+                    <p className="text-xs text-muted-foreground">Loading stock data...</p>
+                  </div>
+                </Card>
+              ) : stockSummary.length === 0 ? (
+                <Card className="p-8 text-center text-muted-foreground text-xs bg-white">
+                  No stock data found
+                </Card>
+              ) : (
+                stockSummary.map((item, idx) => (
+                  <StockItemMobileCard
+                    key={item.id || `stock-${idx}`}
+                    item={item}
+                    showBin={false}
+                    fmtDate={fmtDate}
+                  />
+                ))
+              )}
+              <InventoryPaginationFooter
+                pageIndex={pageIndex}
+                pageSize={pageSize}
+                totalCount={totalCount}
+                onPageChange={setPageIndex}
+                onPageSizeChange={(newSize) => {
+                  setPageSize(newSize);
+                  setPageIndex(0);
+                }}
+              />
+            </div>
+            <div className={cn("hidden md:block", !isMobile && "h-full min-h-0")}>
+              <Table
+                columns={listColumns}
+                data={stockSummary}
+                totalCount={totalCount}
+                pageIndex={pageIndex}
+                pageSize={pageSize}
+                onPageChange={setPageIndex}
+                onPageSizeChange={(newSize) => {
+                  setPageSize(newSize);
+                  setPageIndex(0);
+                }}
+                loading={isLoading}
+                fillHeight={!isMobile}
+                emptyMessage="No stock data found"
+              />
+            </div>
           </div>
         )
       )}

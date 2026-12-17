@@ -5,6 +5,7 @@ import { FormSelect } from "@/components/ui/form-select";
 import { FormInput } from "@/components/ui/form-input";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import {
   Sheet,
   SheetContent,
@@ -27,6 +28,7 @@ export default function InventoryRequestQueueFilter({
   onApply,
   onCancel,
   hasActiveFilters,
+  triggerClassName = "",
 }) {
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
@@ -48,10 +50,10 @@ export default function InventoryRequestQueueFilter({
   }, []);
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className={cn("flex items-center gap-1.5", triggerClassName)}>
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetTrigger asChild>
-          <Button variant="outline" size="xs" className="gap-1.5 h-8 relative">
+          <Button variant="outline" size="xs" className={cn("gap-1.5 h-8 relative", triggerClassName)}>
             <Filter className="h-3.5 w-3.5" />
             <span className="text-sm">Filters</span>
             {hasActiveFilters && (
@@ -61,7 +63,7 @@ export default function InventoryRequestQueueFilter({
             )}
           </Button>
         </SheetTrigger>
-        <SheetContent>
+        <SheetContent className="w-[calc(100vw-2rem)] sm:max-w-md overflow-y-auto">
           <SheetHeader>
             <SheetTitle>Filter SO Request Queue</SheetTitle>
             <SheetDescription>
@@ -133,6 +135,21 @@ export default function InventoryRequestQueueFilter({
                   onFilterChange({ ...filters, orderNo: e.target.value })
                 }
                 placeholder="SO-XXXX..."
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="po-number-filter" className="text-sm font-medium">
+                PO Number
+              </Label>
+              <FormInput
+                id="po-number-filter"
+                name="poNumber"
+                value={filters.poNumber}
+                onChange={(e) =>
+                  onFilterChange({ ...filters, poNumber: e.target.value })
+                }
+                placeholder="PO-XXXX..."
               />
             </div>
           </div>

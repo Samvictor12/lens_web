@@ -2,13 +2,8 @@ import { Building, Trash2, PackageCheck, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { getStatusColor, getStatusLabel } from "./PurchaseOrder.constants";
+import { getStatusColor, getStatusLabel, canReceivePurchaseOrder as canReceive } from "./PurchaseOrder.constants";
 import { isMobileOrTablet, handleAppLinkClick } from "@/utils/openAppWindow";
-
-// Allow receiving when PO is DRAFT or partially received (and still has pending qty)
-const canReceive = (po) =>
-  ["DRAFT", "PARTIALLY_RECEIVED", "PO_PARTIAL_RECEIVED"].includes(po.status) &&
-  (po.quantity || 0) > (po.receivedQty || 0);
 
 function formatListDate(value) {
   if (!value) return "-";

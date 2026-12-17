@@ -1,5 +1,9 @@
 import QRCode from "qrcode";
-import { formatJobCardDate, jobCardLayout } from "@/components/LensPrint/previews/JobCardPreview";
+import {
+  formatJobCardDate,
+  jobCardLayout,
+  resolveJobCardCustomerName,
+} from "@/components/LensPrint/previews/JobCardPreview";
 import { resolveJobCardDimensions } from "@/constants/printPreviewFixtures";
 import {
   checkPrintServiceHealth,
@@ -71,6 +75,7 @@ export function resolveJobCardCategory(order) {
 
 function buildJobCardHtml({
   orderNo,
+  customerName,
   customerRefNo,
   orderDate,
   qrDataUrl,
@@ -138,6 +143,7 @@ In the print dialog set paper to ${w}×${h} mm, margins none, scale 100%.</p>
   <div class="sep"></div>
   <div class="info">
     <div class="line so">${escapeHtml(orderNo)}</div>
+    <div class="line">Cust: ${escapeHtml(dash(customerName))}</div>
     <div class="line">Lens: ${escapeHtml(dash(lensName))}</div>
     <div class="line">Category: ${escapeHtml(dash(categoryName))}</div>
     <div class="line">Type: ${escapeHtml(typeText)}</div>
@@ -211,6 +217,7 @@ export async function printJobCard(order, opts = {}) {
   const configs = opts.configs || (await loadPrinterConfigMap());
   const cfg = configs.JOB_CARD || {};
   const mode = getPrintModeFromConfig(cfg, false, "exe");
+  const customerName = resolveJobCardCustomerName(order);
   const lensType = resolveJobCardLensType(order);
   const lensName = resolveJobCardLensName(order);
   const categoryName = resolveJobCardCategory(order);
@@ -222,6 +229,7 @@ export async function printJobCard(order, opts = {}) {
   });
   const html = buildJobCardHtml({
     orderNo,
+    customerName,
     customerRefNo: order?.customerRefNo,
     orderDate: order?.orderDate,
     qrDataUrl,
@@ -252,6 +260,7 @@ export async function printJobCard(order, opts = {}) {
       printType: "JOB_CARD",
       payload: {
         orderNo,
+        customerName,
         customerRefNo: order?.customerRefNo || "-",
         orderDate: formatJobCardDate(order?.orderDate),
         qrValue: orderNo,

@@ -33,7 +33,7 @@ import {
   getLensProductsFiltered,
   getLensCoatingsByLensProduct,
 } from "@/services/saleOrder";
-import { defaultPurchaseOrder, activeStatusOptions, statusOptions, purchaseTypeOptions, orderTypeOptions, poQuantityFromEyes } from "./PurchaseOrder.constants";
+import { defaultPurchaseOrder, activeStatusOptions, statusOptions, purchaseTypeOptions, orderTypeOptions, poQuantityFromEyes, canReceivePurchaseOrder } from "./PurchaseOrder.constants";
 import {
   getDefaultDeliveryLeadDays,
   buildDefaultDeliverySchedule,
@@ -855,13 +855,11 @@ export default function PurchaseOrderForm() {
   const canReceivePo =
     mode === "view" &&
     !isEditing &&
-    ["DRAFT", "PO_PARTIAL_RECEIVED", "PARTIALLY_RECEIVED"].includes(formData.status) &&
-    (formData.quantity || 0) > (formData.receivedQty || 0);
+    canReceivePurchaseOrder(formData);
 
-  const isFullyReceived =
-    ["RECEIVED", "CLOSED", "INVOICE_RECEIVED", "PAID"].includes(formData.status) ||
-    ((formData.receivedQty || 0) > 0 &&
-      (formData.receivedQty || 0) >= (formData.quantity || 0));
+  const isFullyReceived = ["RECEIVED", "CLOSED", "INVOICE_RECEIVED", "PAID"].includes(
+    formData.status
+  );
 
   const hasAnyReceiptSummary =
     isFullyReceived ||

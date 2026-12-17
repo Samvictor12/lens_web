@@ -12,7 +12,7 @@ const SALE_ORDER_INCLUDE = {
     select: {
       id: true, name: true, shopname: true,
       city: true, state: true, address: true, pincode: true,
-      phone: true, delivery_person_id: true,
+      phone: true, alternatephone: true, delivery_person_id: true,
     },
   },
   category: { select: { id: true, name: true } },
@@ -33,7 +33,7 @@ const DISPATCH_COPY_INCLUDE = {
   customer: {
     select: {
       id: true, name: true, shopname: true,
-      city: true, state: true, address: true, pincode: true, phone: true,
+      city: true, state: true, address: true, pincode: true, phone: true, alternatephone: true,
     },
   },
   deliveryPerson: { select: { id: true, name: true, phonenumber: true, vehicleNumber: true } },

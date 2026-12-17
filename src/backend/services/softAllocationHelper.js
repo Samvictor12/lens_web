@@ -114,6 +114,94 @@ export function orderEyeDemand(order) {
 }
 
 /**
+ * Mask out units earmarked for active owner Sale Orders whose linked PO
+ * brought in those units. Excess qty above the owner's remaining unissued eyes
+ * remains available to other SOs.
+ * @param {object} params
+ * @param {number|null|undefined} params.viewerSaleOrderId
+ * @param {Array} params.rightEyeMatches
+ * @param {Array} params.leftEyeMatches
+ * @param {Map<number, { right: number, left: number }>} params.ownerNeedsMap
+ */
+export function filterForeignOwnerMatches({
+  viewerSaleOrderId = null,
+  rightEyeMatches = [],
+  leftEyeMatches = [],
+  ownerNeedsMap = new Map(),
+}) {
+  if (!ownerNeedsMap || ownerNeedsMap.size === 0) {
+    return { rightEyeMatches, leftEyeMatches };
+  }
+
+  // Clone needs locally so FIFO deduction is strictly scoped to this call
+  const remainingNeeds = new Map();
+  for (const [ownerId, need] of ownerNeedsMap.entries()) {
+    if (viewerSaleOrderId != null && ownerId === viewerSaleOrderId) continue;
+    remainingNeeds.set(ownerId, {
+      right: Math.max(0, Number(need?.right) || 0),
+      left: Math.max(0, Number(need?.left) || 0),
+    });
+  }
+  if (remainingNeeds.size === 0) {
+    return { rightEyeMatches, leftEyeMatches };
+  }
+
+  // Deduplicate across R/L lists by match.id so one physical item is never charged twice
+  const protectedQtyByMatchId = new Map();
+  const seenIds = new Set();
+  for (const match of [...rightEyeMatches, ...leftEyeMatches]) {
+    if (!match?.id || seenIds.has(match.id)) continue;
+    seenIds.add(match.id);
+    const ownerId = match.ownerSaleOrderId;
+    if (!ownerId || ownerId === viewerSaleOrderId) continue;
+    const need = remainingNeeds.get(ownerId);
+    if (!need) continue;
+
+    const qty = Number(match.quantity) || 0;
+    if (qty <= 0) continue;
+
+    let take = 0;
+    if (match.ownerEye === 'right') {
+      take = Math.min(qty, need.right);
+      need.right -= take;
+    } else if (match.ownerEye === 'left') {
+      take = Math.min(qty, need.left);
+      need.left -= take;
+    } else {
+      const totalNeed = need.right + need.left;
+      take = Math.min(qty, totalNeed);
+      const takeR = Math.min(take, need.right);
+      need.right -= takeR;
+      const takeL = Math.min(take - takeR, need.left);
+      need.left -= takeL;
+    }
+
+    if (take > 0) {
+      protectedQtyByMatchId.set(match.id, take);
+    }
+  }
+
+  if (protectedQtyByMatchId.size === 0) {
+    return { rightEyeMatches, leftEyeMatches };
+  }
+
+  const applyDeduction = (list) =>
+    list
+      .map((match) => {
+        const reserved = protectedQtyByMatchId.get(match?.id) || 0;
+        if (reserved <= 0) return match;
+        const leftQty = (Number(match.quantity) || 0) - reserved;
+        return leftQty > 0 ? { ...match, quantity: leftQty } : null;
+      })
+      .filter(Boolean);
+
+  return {
+    rightEyeMatches: applyDeduction(rightEyeMatches),
+    leftEyeMatches: applyDeduction(leftEyeMatches),
+  };
+}
+
+/**
  * Resolve PO eyes: explicit overrides win; else shortage eyes; else SO eyes fallback.
  * Constrains selection to eyes present on the SO.
  */

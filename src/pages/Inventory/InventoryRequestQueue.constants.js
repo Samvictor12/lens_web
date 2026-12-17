@@ -1,9 +1,81 @@
+import {
+  INVENTORY_QUEUE_STATUSES,
+  STATUS_LABELS,
+  procurementBadgeStyles,
+} from "../../constants/saleOrderStatus.js";
+
 export const soRequestQueueFilters = {
   customerId: null,
   lensProductId: null,
   customerRefNo: "",
   orderNo: "",
+  poNumber: "",
 };
+
+export const INVENTORY_QUEUE_STATUS_OPTIONS = INVENTORY_QUEUE_STATUSES.map((status) => ({
+  value: status,
+  label: STATUS_LABELS[status] || status,
+}));
+
+export function getSoQueueStatusStorageKey(godownType) {
+  return godownType === "RX"
+    ? "inventorySoQueueStatuses_RX"
+    : "inventorySoQueueStatuses_STOCK";
+}
+
+export function normalizeSoQueueStatuses(statuses) {
+  if (!Array.isArray(statuses)) return [];
+  const selectedSet = new Set(statuses);
+  return INVENTORY_QUEUE_STATUSES.filter((status) => selectedSet.has(status));
+}
+
+export function loadSavedSoQueueStatuses(
+  godownType,
+  storage = typeof window !== "undefined" ? window.localStorage : undefined
+) {
+  if (!storage) return [...INVENTORY_QUEUE_STATUSES];
+  try {
+    const raw = storage.getItem(getSoQueueStatusStorageKey(godownType));
+    if (raw == null) return [...INVENTORY_QUEUE_STATUSES];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...INVENTORY_QUEUE_STATUSES];
+    if (parsed.length === 0) return [];
+    const valid = normalizeSoQueueStatuses(parsed);
+    return valid.length > 0 ? valid : [...INVENTORY_QUEUE_STATUSES];
+  } catch {
+    return [...INVENTORY_QUEUE_STATUSES];
+  }
+}
+
+export function saveSoQueueStatuses(
+  godownType,
+  statuses,
+  storage = typeof window !== "undefined" ? window.localStorage : undefined
+) {
+  const normalized = normalizeSoQueueStatuses(statuses);
+  if (storage) {
+    try {
+      storage.setItem(getSoQueueStatusStorageKey(godownType), JSON.stringify(normalized));
+    } catch {
+      /* ignore quota / storage access errors */
+    }
+  }
+  return normalized;
+}
+
+export function areAllSoQueueStatusesSelected(statuses) {
+  return normalizeSoQueueStatuses(statuses).length === INVENTORY_QUEUE_STATUSES.length;
+}
+
+export function formatSoQueueStatusLabel(statuses) {
+  const normalized = normalizeSoQueueStatuses(statuses);
+  if (normalized.length === 0) return "Status: None";
+  if (normalized.length === INVENTORY_QUEUE_STATUSES.length) return "Status: All";
+  if (normalized.length === 1) {
+    return `Status: ${STATUS_LABELS[normalized[0]] || normalized[0]}`;
+  }
+  return `Status: ${normalized.length} selected`;
+}
 
 export const soRequestQueueGroupingOptions = [
   { id: null, name: "No Grouping" },
@@ -11,7 +83,7 @@ export const soRequestQueueGroupingOptions = [
   { id: "product", name: "Product" },
 ];
 
-export { procurementBadgeStyles } from "../../constants/saleOrderStatus.js";
+export { INVENTORY_QUEUE_STATUSES, procurementBadgeStyles };
 
 /** @typedef {'available' | 'partial' | 'no_stock'} SoQueueStockStatus */
 

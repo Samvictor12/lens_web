@@ -11,17 +11,20 @@ import saleOrderStatusService from './saleOrderStatusService.js';
 import {
   isSoLocked,
   SALE_ORDER_STATUSES,
+  INVENTORY_QUEUE_STATUSES,
   buildIssuableQueueWhere,
 } from '../constants/saleOrderStatus.js';
 import {
   batchGetIssueEyeReadiness,
   applyEyeReadinessToSoftOrder,
+  loadActiveOwnerNeedsMap,
 } from './issueEyeReadinessHelper.js';
 import { InventoryService } from './inventory.service.js';
 import {
   createClaimPool,
   softAllocateOrder,
   filterMatchesByPool,
+  filterForeignOwnerMatches,
 } from './softAllocationHelper.js';
 import { resolveAutoInwardLocationAndBin } from '../utils/autoInwardBin.js';
 import {
@@ -327,6 +330,15 @@ const opticalSpecVariants = (value) => {
       variants.add(`+${numeric}`);
       variants.add(`+${numeric.toFixed(1)}`);
       variants.add(`+${numeric.toFixed(2)}`);
+    } else if (numeric === 0) {
+      variants.add('0');
+      variants.add('00');
+      variants.add('+0');
+      variants.add('+0.0');
+      variants.add('+0.00');
+      variants.add('-0');
+      variants.add('-0.0');
+      variants.add('-0.00');
     }
   }
   return [...variants].filter((v) => v !== '');
@@ -339,12 +351,12 @@ const addSpecMatch = (where, field, value) => {
   const numeric = Number(normalizeOpticalSpecValue(value));
   const isZero = !Number.isNaN(numeric) && numeric === 0;
 
-  // Effective 0 must also match SQL NULL on the inventory/PO column
+  // Effective 0 must also match SQL NULL or empty string "" on the inventory/PO column
   if (isZero) {
     if (!where.AND) where.AND = [];
     where.AND.push({
       OR: [
-        { [field]: { in: variants } },
+        { [field]: { in: [...variants, ''] } },
         { [field]: null },
       ],
     });
@@ -368,6 +380,19 @@ const categoryUsesAdd = (categoryName) => {
  * Sale Order Service
  * Handles business logic for sale order management with comprehensive audit logging
  */
+const STOCK_PICK_ORDER_INCLUDE = {
+  customer: { select: { id: true, code: true, name: true } },
+  lensProduct: { select: { id: true, lens_name: true, product_code: true } },
+  category: { select: { id: true, name: true } },
+  coating: { select: { id: true, name: true } },
+  lensType: { select: { id: true, name: true } },
+  purchaseOrders: {
+    where: { deleteStatus: false },
+    select: { id: true, poNumber: true, status: true, receivedQty: true, quantity: true },
+    orderBy: { createdAt: 'desc' },
+  },
+};
+
 export class SaleOrderService {
 
   /**
@@ -1671,7 +1696,11 @@ export class SaleOrderService {
    * @param {{ applySoftClaims?: boolean, softClaimAsNewest?: boolean }} [options]
    */
   async findMatchingInventoryBySpecs(saleOrder, options = {}) {
-    const { applySoftClaims = true, softClaimAsNewest = false } = options;
+    const {
+      applySoftClaims = true,
+      softClaimAsNewest = false,
+      ownerNeedsMap: suppliedOwnerNeedsMap = null,
+    } = options;
     const saleOrderId = saleOrder?.id != null ? Number(saleOrder.id) : null;
     const procurementType =
       saleOrder?.procurementType === 'STOCK' || saleOrder?.procurementType === 'RX'
@@ -1749,7 +1778,23 @@ export class SaleOrderService {
           include: {
             location: { select: { id: true, name: true, godownType: true } },
             tray: { select: { id: true, name: true, capacity: true } },
-            purchaseOrder: { select: { id: true, poNumber: true, saleOrderId: true } },
+            purchaseOrder: {
+              select: {
+                id: true,
+                poNumber: true,
+                saleOrderId: true,
+                saleOrder: {
+                  select: {
+                    id: true,
+                    status: true,
+                    rightEye: true,
+                    leftEye: true,
+                    freeLens: true,
+                    freeLensApprovalStatus: true,
+                  },
+                },
+              },
+            },
           },
         }),
         prisma.purchaseOrderReceipt.findMany({
@@ -1758,21 +1803,49 @@ export class SaleOrderService {
             purchaseOrder: buildPoWhereClause(eyeType),
           },
           include: {
-            purchaseOrder: true,
+            purchaseOrder: {
+              include: {
+                saleOrder: {
+                  select: {
+                    id: true,
+                    status: true,
+                    rightEye: true,
+                    leftEye: true,
+                    freeLens: true,
+                    freeLensApprovalStatus: true,
+                  },
+                },
+              },
+            },
             inventoryItems: { select: RECEIPT_INWARD_ITEM_SELECT },
           },
           orderBy: { receivedDate: 'asc' },
         }),
       ]);
+      const isActiveOwnerSo = (soRow) => {
+        if (!soRow) return true; // Unknown relation (e.g. partial mock) — let loader check safely
+        if (!INVENTORY_QUEUE_STATUSES.includes(soRow.status)) return false;
+        if (soRow.freeLens && soRow.freeLensApprovalStatus === 'REJECTED') return false;
+        return true;
+      };
       const formattedPhysical = physical.map((item) => {
+        const ownerSaleOrderId = item.purchaseOrder?.saleOrderId ?? null;
+        const ownerSaleOrder = item.purchaseOrder?.saleOrder ?? null;
         const isRx =
-          item.purchaseOrder?.saleOrderId !== null &&
-          item.purchaseOrder?.saleOrderId !== undefined;
+          ownerSaleOrderId !== null && ownerSaleOrderId !== undefined;
+        const ownerEye =
+          item.rightEye && !item.leftEye
+            ? 'right'
+            : item.leftEye && !item.rightEye
+              ? 'left'
+              : null;
         return {
           ...item,
           id: `inv_${item.id}`,
           sourceType: isRx ? 'RX' : 'STOCK',
           poNumber: item.purchaseOrder?.poNumber || null,
+          ownerSaleOrderId: isActiveOwnerSo(ownerSaleOrder) ? ownerSaleOrderId : null,
+          ownerEye,
         };
       });
 
@@ -1786,10 +1859,17 @@ export class SaleOrderService {
           useAdd: useAddForReceipts,
         });
         if (pendingMatches.length === 0) continue;
+        const ownerSaleOrderId = r.purchaseOrder?.saleOrderId ?? null;
+        const ownerSaleOrder = r.purchaseOrder?.saleOrder ?? null;
         const isRx =
-          r.purchaseOrder?.saleOrderId !== null &&
-          r.purchaseOrder?.saleOrderId !== undefined;
+          ownerSaleOrderId !== null && ownerSaleOrderId !== undefined;
         for (const match of pendingMatches) {
+          const ownerEye =
+            match.receiptKey === 'single_R'
+              ? 'right'
+              : match.receiptKey === 'single_L'
+                ? 'left'
+                : null;
           formattedReceipts.push({
             id: match.id,
             receiptKey: match.receiptKey,
@@ -1801,6 +1881,8 @@ export class SaleOrderService {
             isReceipt: true,
             sourceType: isRx ? 'RX' : 'STOCK',
             poNumber: r.purchaseOrder?.poNumber || null,
+            ownerSaleOrderId: isActiveOwnerSo(ownerSaleOrder) ? ownerSaleOrderId : null,
+            ownerEye,
           });
         }
       }
@@ -1812,6 +1894,21 @@ export class SaleOrderService {
       saleOrder.rightEye ? loadEyeMatches('right') : Promise.resolve([]),
       saleOrder.leftEye ? loadEyeMatches('left') : Promise.resolve([]),
     ]);
+
+    const foreignOwnerIds = [...rightEyeMatches, ...leftEyeMatches]
+      .map((m) => m.ownerSaleOrderId)
+      .filter((id) => id != null && id !== saleOrderId);
+    if (foreignOwnerIds.length > 0) {
+      const ownerNeedsMap =
+        suppliedOwnerNeedsMap ?? (await loadActiveOwnerNeedsMap(foreignOwnerIds));
+      ({ rightEyeMatches, leftEyeMatches } = filterForeignOwnerMatches({
+        viewerSaleOrderId: saleOrderId,
+        rightEyeMatches,
+        leftEyeMatches,
+        ownerNeedsMap,
+      }));
+    }
+
     results.rightEyeMatches = rightEyeMatches;
     results.leftEyeMatches = leftEyeMatches;
 
@@ -1943,12 +2040,7 @@ export class SaleOrderService {
     try {
       const saleOrder = await prisma.saleOrder.findUnique({
         where: { id: saleOrderId, deleteStatus: false },
-        include: {
-          lensProduct: { select: { id: true, lens_name: true, product_code: true } },
-          category: { select: { id: true, name: true } },
-          coating: { select: { id: true, name: true } },
-          lensType: { select: { id: true, name: true } },
-        },
+        include: STOCK_PICK_ORDER_INCLUDE,
       });
 
       if (!saleOrder) {
@@ -1965,10 +2057,10 @@ export class SaleOrderService {
 
   /**
    * Get alternate-lens matching inventory for a sale order (M2).
-   * Matches on SPH/CYL/ADD only (per enabled eye) — explicitly ignores
-   * coating_id, lens_id/brand, and category_id so any in-stock power-matching
-   * item qualifies. Excludes hard-RESERVED stock and (optionally) units
-   * soft-claimed by earlier waiting queue SOs' own alternate matches.
+   * Allows lens_id (product) and coating_id to vary, while strictly requiring
+   * matching category_id, Type_id, location.godownType, and eye power (SPH/CYL/ADD).
+   * Excludes hard-RESERVED stock, foreign PO-earmarked units, and (optionally)
+   * units soft-claimed by earlier waiting queue SOs in the same godown.
    * @param {number} saleOrderId
    * @param {{ applySoftClaims?: boolean }} [options]
    */
@@ -1977,26 +2069,39 @@ export class SaleOrderService {
     try {
       const saleOrder = await prisma.saleOrder.findUnique({
         where: { id: saleOrderId, deleteStatus: false },
-        include: {
-          lensProduct: { select: { id: true, lens_name: true, product_code: true } },
-          category: { select: { id: true, name: true } },
-          coating: { select: { id: true, name: true } },
-          lensType: { select: { id: true, name: true } },
-        }
+        include: STOCK_PICK_ORDER_INCLUDE,
       });
 
       if (!saleOrder) {
         throw new APIError('Sale order not found', 404, 'ORDER_NOT_FOUND');
       }
 
-      // Power-only where clause: intentionally does NOT filter by lens_id,
-      // coating_id, category_id, or Type_id (user-confirmed alternate rule).
+      const procurementType =
+        saleOrder?.procurementType === 'STOCK' || saleOrder?.procurementType === 'RX'
+          ? saleOrder.procurementType
+          : null;
+
+      // Alternate rule: lens_id and coating_id may vary, but category_id,
+      // Type_id, godown (location.godownType), and power specs must strictly match.
       const buildAlternateWhereClause = (eyeType) => {
         const where = {
           status: 'AVAILABLE',
           deleteStatus: false,
           quantity: { gt: 0 },
         };
+
+        if (saleOrder.category_id != null) {
+          where.category_id = saleOrder.category_id;
+        }
+        if (saleOrder.Type_id != null) {
+          where.Type_id = saleOrder.Type_id;
+        }
+        if (procurementType) {
+          where.AND = [
+            ...(where.AND || []),
+            { location: { godownType: procurementType } },
+          ];
+        }
 
         applyEyeSpecFilter(where, { eyeType, saleOrder, isInventoryModel: true });
 
@@ -2026,13 +2131,22 @@ export class SaleOrderService {
           include: identityInclude,
         });
         const mapped = physical.map((item) => {
-          const isRx = item.purchaseOrder?.saleOrderId !== null && item.purchaseOrder?.saleOrderId !== undefined;
+          const ownerSaleOrderId = item.purchaseOrder?.saleOrderId ?? null;
+          const isRx = ownerSaleOrderId !== null && ownerSaleOrderId !== undefined;
           const isExactMatch = isExactOrderInventoryMatch(saleOrder, item);
+          const ownerEye =
+            item.rightEye && !item.leftEye
+              ? 'right'
+              : item.leftEye && !item.rightEye
+                ? 'left'
+                : null;
           return {
             ...item,
             id: `inv_${item.id}`,
             sourceType: isRx ? 'RX' : 'STOCK',
             poNumber: item.purchaseOrder?.poNumber || null,
+            ownerSaleOrderId,
+            ownerEye,
             isAlternate: !isExactMatch,
             isExactMatch,
           };
@@ -2047,12 +2161,26 @@ export class SaleOrderService {
         saleOrder.leftEye ? loadAlternateEye('left') : Promise.resolve([]),
       ]);
 
+      const altForeignOwnerIds = [...rightEyeMatches, ...leftEyeMatches]
+        .map((m) => m.ownerSaleOrderId)
+        .filter((id) => id != null && id !== saleOrderId);
+      if (altForeignOwnerIds.length > 0) {
+        const ownerNeedsMap = await loadActiveOwnerNeedsMap(altForeignOwnerIds);
+        ({ rightEyeMatches, leftEyeMatches } = filterForeignOwnerMatches({
+          viewerSaleOrderId: saleOrderId,
+          rightEyeMatches,
+          leftEyeMatches,
+          ownerNeedsMap,
+        }));
+      }
+
       // Exclude units soft-claimed by earlier waiting SOs' own alternate matches
       // (display-only pool; no DB write) — mirrors getMatchingInventoryFIFO.
       if (applySoftClaims) {
         ({ rightEyeMatches, leftEyeMatches } = await excludeSoftClaimedMatches({
           saleOrder,
           saleOrderId,
+          procurementType,
           rightEyeMatches,
           leftEyeMatches,
           fetchOrderMatches: (earlier) =>

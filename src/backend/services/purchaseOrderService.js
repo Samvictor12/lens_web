@@ -8,6 +8,8 @@ import {
   round2,
   summarizeReceiptsPricing,
   hasActiveVendorInvoice,
+  requiredReceiveQty,
+  isPoReceiptComplete,
 } from "../utils/poPayable.js";
 import { isAdminUser } from "../utils/freeLensApproval.js";
 import {
@@ -18,17 +20,6 @@ import {
   RECEIPT_INWARD_ITEM_SELECT,
 } from "../utils/poInwardInventory.js";
 import { generateNextPurchaseOrderNumber } from "../utils/orderNumberGenerator.js";
-
-/** Required receive qty: 1 per eye for SO-linked POs, else PO quantity */
-function requiredReceiveQty(po) {
-  if (po.saleOrderId) {
-    let qty = 0;
-    if (po.rightEye) qty += 1;
-    if (po.leftEye) qty += 1;
-    return qty || 1;
-  }
-  return parseFloat(po.quantity) || 1;
-}
 
 function istDayStart(dateStr) {
   return new Date(`${dateStr}T00:00:00+05:30`);
@@ -1694,9 +1685,11 @@ class PurchaseOrderService {
       );
       const newCumulativeReceived = prevReceivedQty + totalReceivedQty;
 
-      // Determine PO status from cumulative qty vs required (linked SO eyes or PO quantity)
-      const requiredQty = requiredReceiveQty(po);
-      const isFull = newCumulativeReceived >= requiredQty;
+      // Determine PO status from cumulative qty + per-eye completion (for SO-linked Single POs)
+      const isFull = isPoReceiptComplete(po, [
+        ...po.receipts,
+        { totalReceivedQty, receivedItems: receiptData.receivedItems },
+      ]);
       const receiptStatus = isFull ? "COMPLETE" : "PARTIAL";
       const newPOStatus = isFull ? "RECEIVED" : "PO_PARTIAL_RECEIVED";
 
@@ -1921,14 +1914,14 @@ class PurchaseOrderService {
         (sum, r) => sum + (parseFloat(r.totalReceivedQty) || 0),
         0
       );
-      const requiredQty = requiredReceiveQty(po);
-      const receiptStatus = newCumulativeReceived >= requiredQty - 0.001 ? "COMPLETE" : "PARTIAL";
+      const isFull = isPoReceiptComplete(po, po.receipts);
+      const receiptStatus = isFull ? "COMPLETE" : "PARTIAL";
       const newPOStatus =
         po.status === "CLOSED"
           ? "CLOSED"
           : newCumulativeReceived <= 0
             ? "DRAFT"
-            : newCumulativeReceived >= requiredQty - 0.001
+            : isFull
               ? "RECEIVED"
               : "PO_PARTIAL_RECEIVED";
 

@@ -8,10 +8,14 @@ import { useToast } from "@/hooks/use-toast";
 import { inventoryService } from "@/services/inventory";
 import { transactionTypeDisplayOptions, formatCurrency, formatDate } from "./Inventory.constants";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MobileFilterBar, buildFilterSummaryText } from "@/components/ui/mobile-filter-bar";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { useLocation, useNavigate } from "react-router-dom";
 import { isMobileOrTablet, handleAppLinkClick } from "@/utils/openAppWindow";
+import InventoryPaginationFooter from "./InventoryPaginationFooter";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 
 function resolveTransactionDocs(item) {
   const po =
@@ -47,6 +51,7 @@ function TransactionDocBadge({ prefix, number, path, toneClass, navigate }) {
  */
 export default function InventoryTransactionsTab({ refreshKey = 0, godownType }) {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const location = useLocation();
   const navigate = useNavigate();
   
@@ -104,6 +109,33 @@ export default function InventoryTransactionsTab({ refreshKey = 0, godownType })
     return opt ? { label: opt.label, color: opt.color } : { label: type, color: "bg-gray-100 text-gray-800" };
   };
 
+  const renderDocBadges = (item) => {
+    const { so, po } = resolveTransactionDocs(item);
+    if (!so?.orderNo && !po?.poNumber) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        {so?.id && so?.orderNo && (
+          <TransactionDocBadge
+            prefix="SO"
+            number={so.orderNo}
+            path={`/sales/orders/view/${so.id}`}
+            toneClass="bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
+            navigate={navigate}
+          />
+        )}
+        {po?.id && po?.poNumber && (
+          <TransactionDocBadge
+            prefix="PO"
+            number={po.poNumber}
+            path={`/masters/purchase-orders/view/${po.id}`}
+            toneClass="bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+            navigate={navigate}
+          />
+        )}
+      </div>
+    );
+  };
+
   // Define columns for standard Table component
   const columns = [
     {
@@ -127,34 +159,7 @@ export default function InventoryTransactionsTab({ refreshKey = 0, godownType })
     {
       accessorKey: "referenceDocs",
       header: "SO / PO Ref",
-      cell: (item) => {
-        const { so, po } = resolveTransactionDocs(item);
-        if (!so?.orderNo && !po?.poNumber) {
-          return <span className="text-xs text-muted-foreground">-</span>;
-        }
-        return (
-          <div className="flex flex-wrap items-center gap-1">
-            {so?.id && so?.orderNo && (
-              <TransactionDocBadge
-                prefix="SO"
-                number={so.orderNo}
-                path={`/sales/orders/view/${so.id}`}
-                toneClass="bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
-                navigate={navigate}
-              />
-            )}
-            {po?.id && po?.poNumber && (
-              <TransactionDocBadge
-                prefix="PO"
-                number={po.poNumber}
-                path={`/masters/purchase-orders/view/${po.id}`}
-                toneClass="bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
-                navigate={navigate}
-              />
-            )}
-          </div>
-        );
-      },
+      cell: (item) => renderDocBadges(item) || <span className="text-xs text-muted-foreground">-</span>,
     },
     {
       accessorKey: "lensProduct",
@@ -194,12 +199,38 @@ export default function InventoryTransactionsTab({ refreshKey = 0, godownType })
     },
   ];
 
+  const activeFilterCount = useMemo(
+    () => [Boolean(searchQuery.trim()), transactionType !== "all"].filter(Boolean).length,
+    [searchQuery, transactionType]
+  );
+
+  const filterSummary = useMemo(() => {
+    const typeLabel =
+      transactionType !== "all"
+        ? transactionTypeDisplayOptions.find((o) => o.value === transactionType)?.label || transactionType
+        : "";
+    return buildFilterSummaryText(
+      [typeLabel, searchQuery.trim() ? `Search: ${searchQuery.trim()}` : ""],
+      "All transactions"
+    );
+  }, [transactionType, searchQuery]);
+
+  const handleRefresh = () => {
+    setLocalRefreshKey((prev) => prev + 1);
+    setPageIndex(0);
+  };
+
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden gap-3">
-      {/* Search Bar */}
-      <Card className="p-2 flex-shrink-0">
+    <div className={cn("flex flex-col gap-3", !isMobile && "h-full min-h-0 overflow-hidden")}>
+      {/* Search & Type Filters */}
+      <MobileFilterBar
+        title="Search & Filters"
+        summary={filterSummary}
+        activeCount={activeFilterCount}
+        actions={<Refresh onClick={handleRefresh} />}
+      >
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               placeholder="Search tx no, SO no, PO no, reason..."
@@ -211,7 +242,7 @@ export default function InventoryTransactionsTab({ refreshKey = 0, godownType })
               className="pl-8 h-8 text-sm"
             />
           </div>
-          <div className="w-48">
+          <div className="w-full sm:w-48">
             <Select
               value={transactionType}
               onValueChange={(val) => {
@@ -232,33 +263,105 @@ export default function InventoryTransactionsTab({ refreshKey = 0, godownType })
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center gap-1.5">
-            <Refresh onClick={() => {
-              setLocalRefreshKey(prev => prev + 1);
-              setPageIndex(0);
-            }} />
+          <div className="hidden md:flex items-center gap-1.5">
+            <Refresh onClick={handleRefresh} />
           </div>
         </div>
-      </Card>
+      </MobileFilterBar>
 
       {/* Data Display */}
-      <div className="flex-1 min-h-0">
-      <Table
-        columns={columns}
-        data={transactions}
-        totalCount={totalCount}
-        pageIndex={pageIndex}
-        pageSize={pageSize}
-        onPageChange={setPageIndex}
-        onPageSizeChange={(newSize) => {
-          setPageSize(newSize);
-          setPageIndex(0);
-        }}
-        setSorting={setSorting}
-        sorting={sorting}
-        loading={isLoading}
-        emptyMessage="No transactions found"
-      />
+      <div className={cn(!isMobile && "flex-1 min-h-0")}>
+        <div className="md:hidden space-y-2">
+          {isLoading ? (
+            <Card className="p-6 text-center text-xs text-muted-foreground bg-white">
+              Loading transactions...
+            </Card>
+          ) : transactions.length === 0 ? (
+            <Card className="p-8 text-center text-xs text-muted-foreground bg-white">
+              No transactions found
+            </Card>
+          ) : (
+            transactions.map((item) => {
+              const badge = getTypeBadge(item.type);
+              const docs = renderDocBadges(item);
+              return (
+                <Card key={item.id} className="p-3 space-y-2 bg-white shadow-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-medium text-muted-foreground">#{item.id}</span>
+                        <span className="text-xs font-mono font-semibold text-foreground break-all">
+                          {item.transactionNo || "-"}
+                        </span>
+                      </div>
+                      <div className="text-xs font-medium text-foreground mt-0.5">
+                        {item.lensProduct?.lens_name || "-"}
+                      </div>
+                    </div>
+                    <Badge className={`${badge.color} text-[11px] shrink-0`}>{badge.label}</Badge>
+                  </div>
+
+                  {docs}
+
+                  <div className="grid grid-cols-3 gap-1.5 pt-1 text-[11px] bg-slate-50/70 rounded p-2">
+                    <div>
+                      <span className="block text-[10px] text-muted-foreground">Qty</span>
+                      <span className="font-semibold">{item.quantity}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-muted-foreground">Unit Price</span>
+                      <span className="font-medium">{formatCurrency(item.unitPrice)}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] text-muted-foreground">Total</span>
+                      <span className="font-semibold text-foreground">{formatCurrency(item.totalValue)}</span>
+                    </div>
+                  </div>
+
+                  {(item.reason || item.createdByUser?.name || item.transactionDate || item.createdAt) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground pt-1 border-t">
+                      <span className="min-w-0 truncate">{item.reason || "-"}</span>
+                      <span className="shrink-0">
+                        {formatDate(item.transactionDate || item.createdAt)}
+                        {item.createdByUser?.name ? ` · ${item.createdByUser.name}` : ""}
+                      </span>
+                    </div>
+                  )}
+                </Card>
+              );
+            })
+          )}
+          <InventoryPaginationFooter
+            pageIndex={pageIndex}
+            pageSize={pageSize}
+            totalCount={totalCount}
+            onPageChange={setPageIndex}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setPageIndex(0);
+            }}
+          />
+        </div>
+
+        <div className={cn("hidden md:block", !isMobile && "h-full min-h-0")}>
+          <Table
+            columns={columns}
+            data={transactions}
+            totalCount={totalCount}
+            pageIndex={pageIndex}
+            pageSize={pageSize}
+            onPageChange={setPageIndex}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setPageIndex(0);
+            }}
+            setSorting={setSorting}
+            sorting={sorting}
+            loading={isLoading}
+            fillHeight={!isMobile}
+            emptyMessage="No transactions found"
+          />
+        </div>
       </div>
     </div>
   );

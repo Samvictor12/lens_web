@@ -94,6 +94,33 @@ async function findVendorInvoiceAccrual(tx, vendorInvoiceId) {
   });
 }
 
+export function resolveCourierAmounts(courierRaw, courierGstPercentRaw) {
+  const courierCharges = round2(courierRaw || 0);
+  if (!Number.isFinite(courierCharges) || courierCharges < 0) {
+    throw new APIError('Courier charges cannot be negative', 400, 'VALIDATION_ERROR');
+  }
+
+  let courierGstPercent = null;
+  if (
+    courierGstPercentRaw !== undefined &&
+    courierGstPercentRaw !== null &&
+    String(courierGstPercentRaw).trim() !== ''
+  ) {
+    const pct = round2(parseFloat(courierGstPercentRaw));
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+      throw new APIError('Courier GST percentage must be between 0 and 100', 400, 'VALIDATION_ERROR');
+    }
+    courierGstPercent = pct;
+  }
+
+  const courierTaxAmount =
+    courierCharges > 0 && courierGstPercent != null && courierGstPercent > 0
+      ? round2((courierCharges * courierGstPercent) / 100)
+      : 0;
+
+  return { courierCharges, courierGstPercent, courierTaxAmount };
+}
+
 /**
  * Invoice-first vendor payment workflow (M5): a VendorInvoice is registered against
  * one or more PurchaseOrder rows for a vendor BEFORE any payment is made. Payments
@@ -472,17 +499,25 @@ export class VendorInvoiceService {
    * and creates an OUTSTANDING VendorInvoice for later payment allocation.
    */
   async create(payload, userId, invoiceFile) {
-    const { vendorId, supplierInvoiceNo, invoiceDate, notes, items, courierCharges: courierRaw } = payload;
+    const {
+      vendorId,
+      supplierInvoiceNo,
+      invoiceDate,
+      notes,
+      items,
+      courierCharges: courierRaw,
+      courierGstPercent: courierGstRaw,
+    } = payload;
 
     if (!vendorId) throw new APIError('vendorId is required', 400, 'VALIDATION_ERROR');
     if (!supplierInvoiceNo?.trim()) throw new APIError('Vendor invoice number is required', 400, 'VALIDATION_ERROR');
     if (!invoiceFile) throw new APIError('Vendor invoice copy (PDF or image) is required', 400, 'INVOICE_COPY_REQUIRED');
     if (!items?.length) throw new APIError('At least one PO line is required', 400, 'VALIDATION_ERROR');
 
-    const courierCharges = round2(courierRaw || 0);
-    if (courierCharges < 0) {
-      throw new APIError('Courier charges cannot be negative', 400, 'VALIDATION_ERROR');
-    }
+    const { courierCharges, courierGstPercent, courierTaxAmount } = resolveCourierAmounts(
+      courierRaw,
+      courierGstRaw
+    );
 
     const poIdsResolved = items.map((i) => parseInt(i.purchaseOrderId, 10));
     const pos = await prisma.purchaseOrder.findMany({
@@ -540,7 +575,8 @@ export class VendorInvoiceService {
       totalAmount = round2(totalAmount + lineTotal);
     }
 
-    totalAmount = round2(totalAmount + courierCharges);
+    taxAmount = round2(taxAmount + courierTaxAmount);
+    totalAmount = round2(totalAmount + courierCharges + courierTaxAmount);
 
     if (totalAmount <= 0) throw new APIError('Total invoice amount must be greater than zero', 400, 'VALIDATION_ERROR');
 
@@ -581,6 +617,8 @@ export class VendorInvoiceService {
           taxAmount,
           totalAmount,
           courierCharges,
+          courierGstPercent,
+          courierTaxAmount,
           invoiceCopyPath,
           notes: notes || null,
           createdBy: userId,
@@ -644,7 +682,14 @@ export class VendorInvoiceService {
       throw new APIError('Cannot edit an invoice with recorded payments', 400, 'HAS_PAYMENTS');
     }
 
-    const { supplierInvoiceNo, invoiceDate, notes, items, courierCharges: courierRaw } = payload;
+    const {
+      supplierInvoiceNo,
+      invoiceDate,
+      notes,
+      items,
+      courierCharges: courierRaw,
+      courierGstPercent: courierGstRaw,
+    } = payload;
     if (!supplierInvoiceNo?.trim()) {
       throw new APIError('Vendor invoice number is required', 400, 'VALIDATION_ERROR');
     }
@@ -653,10 +698,10 @@ export class VendorInvoiceService {
       throw new APIError('Vendor invoice copy (PDF or image) is required', 400, 'INVOICE_COPY_REQUIRED');
     }
 
-    const courierCharges = round2(courierRaw || 0);
-    if (courierCharges < 0) {
-      throw new APIError('Courier charges cannot be negative', 400, 'VALIDATION_ERROR');
-    }
+    const { courierCharges, courierGstPercent, courierTaxAmount } = resolveCourierAmounts(
+      courierRaw,
+      courierGstRaw
+    );
 
     const existingPoIds = new Set(invoice.items.map((i) => i.purchaseOrderId));
     const poIdsResolved = items.map((i) => parseInt(i.purchaseOrderId, 10));
@@ -727,7 +772,8 @@ export class VendorInvoiceService {
       totalAmount = round2(totalAmount + lineTotal);
     }
 
-    totalAmount = round2(totalAmount + courierCharges);
+    taxAmount = round2(taxAmount + courierTaxAmount);
+    totalAmount = round2(totalAmount + courierCharges + courierTaxAmount);
     if (totalAmount <= 0) throw new APIError('Total invoice amount must be greater than zero', 400, 'VALIDATION_ERROR');
 
     const supplierNo = supplierInvoiceNo.trim();
@@ -739,7 +785,8 @@ export class VendorInvoiceService {
       round2(parseFloat(invoice.subtotalAmount)) !== subtotalAmount
       || round2(parseFloat(invoice.taxAmount)) !== taxAmount
       || round2(parseFloat(invoice.totalAmount)) !== totalAmount
-      || round2(parseFloat(invoice.courierCharges) || 0) !== courierCharges;
+      || round2(parseFloat(invoice.courierCharges) || 0) !== courierCharges
+      || round2(parseFloat(invoice.courierTaxAmount) || 0) !== courierTaxAmount;
 
     const resolvedInvoiceDate = resolveVendorInvoiceDate(invoiceDate, invoice.invoiceDate);
     const dateChanged = resolvedInvoiceDate.getTime() !== new Date(invoice.invoiceDate).getTime();
@@ -811,6 +858,8 @@ export class VendorInvoiceService {
           taxAmount,
           totalAmount,
           courierCharges,
+          courierGstPercent,
+          courierTaxAmount,
           invoiceCopyPath,
           notes: notes ?? invoice.notes,
           updatedBy: userId,

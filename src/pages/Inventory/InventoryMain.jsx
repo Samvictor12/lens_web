@@ -13,6 +13,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { ArrowRightLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { QrScanButton } from '@/components/ui/QrScanButton';
 import { parseSaleOrderScanPayload } from '@/utils/parseSaleOrderScanPayload';
 import {
@@ -67,6 +68,7 @@ function isAlreadyFullyIssued(order) {
 
 const InventoryMain = () => {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -239,15 +241,20 @@ const InventoryMain = () => {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden p-1 sm:p-1 md:p-3 gap-2 sm:gap-2">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div>
+    <div
+      className={cn(
+        'flex flex-col gap-2 p-2 sm:p-2 md:p-3',
+        isMobile ? 'min-h-0 pb-6' : 'h-full min-h-0 overflow-hidden'
+      )}
+    >
+      <div className="flex items-center justify-between flex-wrap gap-2 flex-shrink-0">
+        <div className="min-w-0">
           <h1 className="text-lg sm:text-xl md:text-2xl font-bold">Inventory Management</h1>
           <p className="text-xs text-muted-foreground mt-0.5">
             Manage inward queue, SO Request Query, transactions, and stock levels for {godownLabel}
           </p>
         </div>
-        <div className="flex gap-1.5 items-center">
+        <div className="flex flex-wrap gap-1.5 items-center">
           <QrScanButton
             onScan={handleInventoryScan}
             label={scanBusy ? 'Scanning…' : 'Scan'}
@@ -260,7 +267,7 @@ const InventoryMain = () => {
             onClick={() => navigate(inventoryTransactionAddPath(slug))}
           >
             <ArrowRightLeft className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">New Transaction</span>
+            <span>New Transaction</span>
           </Button>
         </div>
       </div>
@@ -268,10 +275,10 @@ const InventoryMain = () => {
       <Tabs
         value={activeTab}
         onValueChange={(value) => navigate(inventoryTabPath(slug, value))}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        className={cn('flex flex-col', !isMobile && 'min-h-0 flex-1 overflow-hidden')}
       >
         {/* Split tab bar: godown (left) | feature tabs (right) */}
-        <div className="mb-4 flex min-w-0 flex-shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="mb-3 sm:mb-4 flex min-w-0 flex-shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           {/* Left — RX / STOCK godown */}
           <div
             className="inline-flex h-9 w-full shrink-0 items-center rounded-lg bg-gray-100 p-1 text-gray-500 sm:w-auto"
@@ -310,15 +317,18 @@ const InventoryMain = () => {
 
           <div className="h-px w-full bg-border sm:hidden" aria-hidden />
 
-          {/* Right — feature tabs pinned to the right */}
+          {/* Right — feature tabs pinned to the right on sm+, scrollable from left on phones */}
           <div className="flex min-w-0 items-center gap-3 sm:ml-auto">
             <div className="hidden h-7 w-px shrink-0 bg-border sm:block" aria-hidden />
-            <TabsList className="!flex h-9 !w-full min-w-0 gap-0.5 overflow-x-auto !justify-end p-1 sm:!w-auto">
+            <TabsList
+              scrollable
+              className="min-h-9 h-9 !w-full min-w-0 gap-0.5 sm:!w-auto sm:justify-end p-1"
+            >
               {Object.entries(FEATURE_TAB_LABELS).map(([value, label]) => (
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="!flex-none shrink-0 px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs"
+                  className="!flex-none shrink-0 px-2.5 py-1 text-xs"
                 >
                   {label}
                 </TabsTrigger>
@@ -327,7 +337,7 @@ const InventoryMain = () => {
           </div>
         </div>
 
-        {/* <TabsContent value="dashboard" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* <TabsContent value="dashboard" className={cn('mt-0 flex flex-col', !isMobile && 'min-h-0 flex-1 overflow-hidden')}>
           <InventoryDashboard
             key={`dash-${godownType}`}
             stats={dashboardStats}
@@ -337,23 +347,23 @@ const InventoryMain = () => {
           />
         </TabsContent> */}
 
-        <TabsContent value="inward" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+        <TabsContent value="inward" className={cn('mt-0 flex flex-col', !isMobile && 'min-h-0 flex-1 overflow-hidden')}>
           <InventoryInwardQueueTab key={`inward-${godownType}`} refreshKey={refreshKey} godownType={godownType} />
         </TabsContent>
 
-        <TabsContent value="requestQueue" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+        <TabsContent value="requestQueue" className={cn('mt-0 flex flex-col', !isMobile && 'min-h-0 flex-1 overflow-hidden')}>
           <InventoryRequestQueueTab key={`queue-${godownType}`} refreshKey={refreshKey} godownType={godownType} />
         </TabsContent>
 
-        <TabsContent value="transactions" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+        <TabsContent value="transactions" className={cn('mt-0 flex flex-col', !isMobile && 'min-h-0 flex-1 overflow-hidden')}>
           <InventoryTransactionsTab key={`txn-${godownType}`} refreshKey={refreshKey} godownType={godownType} />
         </TabsContent>
 
-        <TabsContent value="stock" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+        <TabsContent value="stock" className={cn('mt-0 flex flex-col', !isMobile && 'min-h-0 flex-1 overflow-hidden')}>
           <InventoryStockTab key={`stock-${godownType}`} refreshKey={refreshKey} godownType={godownType} />
         </TabsContent>
 
-        <TabsContent value="audit" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+        <TabsContent value="audit" className={cn('mt-0 flex flex-col', !isMobile && 'min-h-0 flex-1 overflow-hidden')}>
           <InventoryAuditTab key={`audit-${godownType}`} godownType={godownType} onRefresh={handleRefresh} />
         </TabsContent>
       </Tabs>

@@ -81,6 +81,7 @@ function createServer(port = 9333) {
         if (printType === 'JOB_CARD') {
           const cardInfo = {
             orderNo: payload.orderNo || payload.qrValue || '',
+            customerName: payload.customerName || payload.customer_name || '-',
             ref: payload.customerRefNo || '-',
             dateStr: payload.orderDate || '',
             lensType: payload.lensType || '-',
@@ -178,6 +179,7 @@ function createServer(port = 9333) {
         if (printType === 'JOB_CARD') {
           const testCard = {
             orderNo: 'SO-TEST-001',
+            customerName: 'Eagle Vision Optical',
             ref: 'REF-TEST',
             dateStr: '29/09/2026',
             lensType: 'STOCK',
@@ -190,6 +192,7 @@ function createServer(port = 9333) {
             const { host, port } = parseNetworkTarget(printerName);
             const job = await prepareJobCardGdiJob({
               orderNo: testCard.orderNo,
+              customerName: testCard.customerName,
               customerRefNo: testCard.ref,
               orderDate: testCard.dateStr,
               lensType: testCard.lensType,
@@ -207,6 +210,7 @@ function createServer(port = 9333) {
           } else {
             const job = await prepareJobCardGdiJob({
               orderNo: testCard.orderNo,
+              customerName: testCard.customerName,
               customerRefNo: testCard.ref,
               orderDate: testCard.dateStr,
               lensType: testCard.lensType,

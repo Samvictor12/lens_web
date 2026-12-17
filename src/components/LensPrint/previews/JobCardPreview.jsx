@@ -4,12 +4,23 @@ import QRCode from "qrcode";
 /**
  * Job Card — 80 × 20 / 25 / 35 mm.
  * Left 15 mm is blank for a stapler. Then QR (orderNo) and
- * order number, lens name, category, type, ref, date.
+ * order number, customer name, lens name, category, type, ref, date.
  * Type size follows the label height.
  */
+export function resolveJobCardCustomerName(order) {
+  const name =
+    order?.customer?.name ||
+    order?.customer_name ||
+    order?.customerName ||
+    "";
+  const text = String(name).trim();
+  return text || "-";
+}
+
 export default function JobCardPreview({ data, qrDataUrl: qrProp, widthMm = 80, heightMm = 25 }) {
   const [qr, setQr] = useState(qrProp || null);
   const orderNo = data?.orderNo || "SO-2026-087";
+  const customerName = resolveJobCardCustomerName(data);
   const ref = data?.customerRefNo && data.customerRefNo !== "-" ? data.customerRefNo : "-";
   const dateStr = data?.orderDateDdMmYyyy || data?.orderDate || "";
   const lensType =
@@ -42,6 +53,7 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp, widthMm = 80, 
 
   const lines = [
     { text: orderNo, weight: 700 },
+    { text: `Cust: ${customerName}`, weight: 600 },
     { text: `Lens: ${lensName}`, weight: 600 },
     { text: `Category: ${categoryName}`, weight: 600 },
     { text: `Type: ${lensType}`, weight: 600 },
@@ -107,9 +119,9 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp, widthMm = 80, 
           lineHeight: 1.05,
         }}
       >
-        {lines.map((line) => (
+        {lines.map((line, idx) => (
           <div
-            key={line.text}
+            key={`${idx}-${line.text}`}
             style={{
               fontSize: `${line.weight >= 700 ? layout.orderMm : layout.bodyMm}mm`,
               fontWeight: line.weight,
@@ -134,7 +146,7 @@ export function jobCardLayout(widthMm = 80, heightMm = 25) {
   const stapleMm = 15;
   const padY = Math.max(0.5, h * 0.05);
   const qrMm = Math.max(8, h - padY * 2);
-  const lineH = (h - padY * 2) / 6;
+  const lineH = (h - padY * 2) / 7;
   return {
     widthMm: w,
     heightMm: h,

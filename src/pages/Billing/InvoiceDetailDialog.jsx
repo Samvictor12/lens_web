@@ -2,14 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Receipt,
   Printer,
-  Share2,
   FileText,
   XCircle,
-  MessageSquare,
-  FileDown,
   CreditCard,
   Save,
 } from "lucide-react";
+import ShareDocumentMenu from "@/components/ui/ShareDocumentMenu";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,12 +21,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import {
   getInvoiceById,
@@ -404,23 +396,12 @@ export default function InvoiceDetailDialog({
             >
               <Printer className="h-4 w-4" /> Print
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-1.5">
-                  <Share2 className="h-4 w-4" /> Share
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuItem onClick={() => whatsappShareInvoicePdf(invoice, companyForPrint)}>
-                  <FileDown className="h-4 w-4 mr-2" />
-                  Invoice PDF
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => whatsappShareInvoiceMessage(invoice)}>
-                  <MessageSquare className="h-4 w-4 mr-2" />
-                  Invoice Message
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <ShareDocumentMenu
+              pdfLabel="Invoice PDF"
+              messageLabel="Invoice Message"
+              onSharePdf={() => whatsappShareInvoicePdf(invoice, companyForPrint)}
+              onShareMessage={() => whatsappShareInvoiceMessage(invoice)}
+            />
             {isDraft && (
               <Button
                 variant="outline"

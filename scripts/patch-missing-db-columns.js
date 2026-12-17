@@ -165,6 +165,20 @@ export async function patchMissingDbColumns(client = prisma) {
     `CREATE INDEX IF NOT EXISTS "SaleOrder_locationTrayId_idx" ON "SaleOrder"("locationTrayId")`
   );
 
+  // VendorInvoice courier GST columns
+  if (!(await columnExists('VendorInvoice', 'courierGstPercent', client))) {
+    await client.$executeRawUnsafe(
+      `ALTER TABLE "VendorInvoice" ADD COLUMN "courierGstPercent" DECIMAL(5,2)`
+    );
+    console.log('   ✅ Added VendorInvoice.courierGstPercent');
+  }
+  if (!(await columnExists('VendorInvoice', 'courierTaxAmount', client))) {
+    await client.$executeRawUnsafe(
+      `ALTER TABLE "VendorInvoice" ADD COLUMN "courierTaxAmount" DECIMAL(15,2) NOT NULL DEFAULT 0`
+    );
+    console.log('   ✅ Added VendorInvoice.courierTaxAmount');
+  }
+
   return true;
 }
 

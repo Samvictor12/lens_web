@@ -2,11 +2,7 @@ import { Package, Calendar, Trash2, Building, PackageCheck, Warehouse } from "lu
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getStatusColor, getStatusLabel } from "./PurchaseOrder.constants";
-
-const canReceive = (po) =>
-  ["DRAFT", "PO_PARTIAL_RECEIVED", "PARTIALLY_RECEIVED"].includes(po.status) &&
-  (po.quantity || 0) > (po.receivedQty || 0);
+import { getStatusColor, getStatusLabel, canReceivePurchaseOrder as canReceive } from "./PurchaseOrder.constants";
 
 /**
  * PurchaseOrderCard component displays purchase order information in card format

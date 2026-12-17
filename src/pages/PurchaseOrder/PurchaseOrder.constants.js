@@ -234,3 +234,14 @@ export function buildSinglePoReceiveRows(po) {
   }
   return rows;
 }
+
+/**
+ * Whether a PO row/detail can still open Receive PO:
+ * DRAFT POs with pending qty, or any PO_PARTIAL_RECEIVED / PARTIALLY_RECEIVED PO
+ * (e.g., when R=2 / L=0 was received and L is still pending despite total >= quantity).
+ */
+export function canReceivePurchaseOrder(po) {
+  if (!po) return false;
+  if (["PO_PARTIAL_RECEIVED", "PARTIALLY_RECEIVED"].includes(po.status)) return true;
+  return po.status === "DRAFT" && (po.quantity || 0) > (po.receivedQty || 0);
+}

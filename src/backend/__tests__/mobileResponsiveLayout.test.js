@@ -86,3 +86,56 @@ describe("Mobile responsiveness Phase 1 (shell & accounts)", () => {
     expect(src).toContain("next.length === prev.length ? prev : next");
   });
 });
+
+describe("Mobile responsiveness Phase 2 (Inventory Management)", () => {
+  it("unlocks mobile scrolling and uses scrollable tabs with visible header labels in InventoryMain", () => {
+    const src = readSrc("src/pages/Inventory/InventoryMain.jsx");
+    expect(src).toContain("useIsMobile");
+    expect(src).toContain("TabsList\n              scrollable");
+    expect(src).toContain("!isMobile && 'min-h-0 flex-1 overflow-hidden'");
+    expect(src).not.toContain("hidden sm:inline");
+  });
+
+  it("uses MobileFilterBar, mobile card views, and fillHeight={!isMobile} across Inventory tabs", () => {
+    const filterTabs = [
+      "src/pages/Inventory/InventoryRequestQueueTab.jsx",
+      "src/pages/Inventory/InventoryStockTab.jsx",
+      "src/pages/Inventory/InventoryTransactionsTab.jsx",
+    ];
+    for (const file of filterTabs) {
+      const src = readSrc(file);
+      expect(src).toContain("MobileFilterBar");
+      expect(src).toContain("useIsMobile");
+    }
+
+    const tableTabs = [
+      "src/pages/Inventory/InventoryInwardQueueTab.jsx",
+      "src/pages/Inventory/InventoryStockTab.jsx",
+      "src/pages/Inventory/InventoryTransactionsTab.jsx",
+    ];
+    for (const file of tableTabs) {
+      const src = readSrc(file);
+      expect(src).toContain("fillHeight={!isMobile}");
+      expect(src).toContain("md:hidden");
+      expect(src).toContain("hidden md:block");
+    }
+
+    const stockSrc = readSrc("src/pages/Inventory/InventoryStockTab.jsx");
+    expect(stockSrc).toContain("window.innerWidth < 768 ? \"list\" : \"pivot\"");
+    expect(stockSrc).toContain("InventoryPaginationFooter");
+
+    const auditSrc = readSrc("src/pages/Inventory/InventoryAuditTab.jsx");
+    expect(auditSrc).toContain("useIsMobile");
+
+    const cycleSrc = readSrc("src/pages/Inventory/InventoryCycleCountSection.jsx");
+    expect(cycleSrc).toContain("md:hidden");
+    expect(cycleSrc).toContain("hidden md:block");
+  });
+
+  it("uses responsive dialog sizing and mobile eye pick cards in StockPickModal", () => {
+    const src = readSrc("src/pages/Inventory/StockPickModal.jsx");
+    expect(src).toContain("RESPONSIVE_PANE_DIALOG_CLASS");
+    expect(src).toContain("md:hidden");
+    expect(src).toContain("hidden md:block border rounded-lg overflow-x-auto");
+  });
+});

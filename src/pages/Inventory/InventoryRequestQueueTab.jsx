@@ -1,12 +1,14 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Search, AlertCircle, ChevronDown, ChevronRight, X } from 'lucide-react';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Refresh } from '@/components/ui/Refresh';
 import { FormSelect } from '@/components/ui/form-select';
+import { MobileFilterBar, buildFilterSummaryText } from '@/components/ui/mobile-filter-bar';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import {
   getInventorySoQueue,
@@ -18,6 +20,7 @@ import {
 import { statusColors, isFreeLensFulfillmentAllowed, FREE_LENS_APPROVAL, freeLensApprovalBadgeStyles } from '@/pages/SaleOrder/SaleOrder.constants';
 import { queueBadge, RESET_ELIGIBLE } from '@/constants/saleOrderStatus';
 import {
+  INVENTORY_QUEUE_STATUSES,
   soRequestQueueFilters,
   soRequestQueueGroupingOptions,
   procurementBadgeStyles,
@@ -26,11 +29,17 @@ import {
   soQueueStockStatusLabels,
   getQueueEyeBadgeInfo,
   getQueueSoftClaimNote,
+  loadSavedSoQueueStatuses,
+  saveSoQueueStatuses,
+  areAllSoQueueStatusesSelected,
+  formatSoQueueStatusLabel,
 } from './InventoryRequestQueue.constants';
 import InventoryRequestQueueFilter from './InventoryRequestQueueFilter';
+import QueueStatusMultiSelect from './QueueStatusMultiSelect';
 import RaisePoModal from '@/components/sale-order/RaisePoModal';
 import StockPickModal from './StockPickModal';
 import QueueCardLensSpecs from './QueueCardLensSpecs';
+import LinkedPoBadges from './LinkedPoBadges';
 
 function buildOrderSummary(order) {
   return {
@@ -123,7 +132,7 @@ function QueueCard({
         ? 'Reserve R Eye'
         : 'Reserve Available';
   const canRaisePo =
-    ['DRAFT', 'PO_CANCELLED'].includes(order.status) &&
+    ['DRAFT', 'PO_CANCELLED', 'PO_RECEIVED'].includes(order.status) &&
     !hasActiveLinkedPo(order) &&
     !order.isStockAvailable &&
     freeLensOk;
@@ -133,9 +142,9 @@ function QueueCard({
     stockStatus !== 'available';
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-xl border p-4 space-y-3 shadow-sm hover:shadow-md transition duration-200 flex flex-col">
-      <div className="flex justify-between gap-2">
-        <span className="font-semibold text-foreground">{order.orderNo}</span>
+    <div className="bg-white dark:bg-slate-900 rounded-xl border p-3 sm:p-4 space-y-3 shadow-sm hover:shadow-md transition duration-200 flex flex-col">
+      <div className="flex items-start justify-between gap-2">
+        <span className="font-semibold text-foreground min-w-0 break-words">{order.orderNo}</span>
         <Badge className={`${statusClass} text-xs border shrink-0`}>
           {order.status?.replace(/_/g, ' ')}
         </Badge>
@@ -174,6 +183,7 @@ function QueueCard({
           <div className="space-y-1">
             <DetailRow label="Customer" value={order.customer?.name} />
             <DetailRow label="Ref" value={order.customerRefNo} />
+            <LinkedPoBadges purchaseOrders={order.purchaseOrders} />
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span className="font-semibold text-foreground">Procurement:</span>
               <ProcurementBadge type={order.procurementType} />
@@ -228,7 +238,7 @@ function QueueCard({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 pt-1 border-t">
+      <div className="flex flex-wrap gap-2 pt-2 border-t">
         {needsReset ? (
           <Button
             size="sm"
@@ -289,6 +299,7 @@ function QueueCard({
 
 export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 'STOCK' }) {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [orders, setOrders] = useState([]);
   const [softReservedQty, setSoftReservedQty] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -308,12 +319,61 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
   const [showFilterDialog, setShowFilterDialog] = useState(false);
   const [groupBy, setGroupBy] = useState(null);
   const [expandedGroups, setExpandedGroups] = useState({});
+  const [selectedStatuses, setSelectedStatuses] = useState(() =>
+    loadSavedSoQueueStatuses(godownType)
+  );
 
-  const hasActiveFilters =
+  useEffect(() => {
+    setSelectedStatuses(loadSavedSoQueueStatuses(godownType));
+  }, [godownType]);
+
+  const handleStatusesChange = useCallback(
+    (nextStatuses) => {
+      const normalized = saveSoQueueStatuses(godownType, nextStatuses);
+      setSelectedStatuses(normalized);
+    },
+    [godownType]
+  );
+
+  const hasNonAllStatus = !areAllSoQueueStatusesSelected(selectedStatuses);
+  const hasDrawerFilters =
     filters.customerId != null ||
     filters.lensProductId != null ||
     Boolean(filters.customerRefNo?.trim()) ||
-    Boolean(filters.orderNo?.trim());
+    Boolean(filters.orderNo?.trim()) ||
+    Boolean(filters.poNumber?.trim());
+  const hasActiveFilters = hasDrawerFilters || hasNonAllStatus || Boolean(search.trim()) || Boolean(groupBy);
+
+  const activeFilterCount = useMemo(
+    () =>
+      [
+        Boolean(search.trim()),
+        Boolean(groupBy),
+        hasNonAllStatus,
+        filters.customerId != null,
+        filters.lensProductId != null,
+        Boolean(filters.customerRefNo?.trim()),
+        Boolean(filters.orderNo?.trim()),
+        Boolean(filters.poNumber?.trim()),
+      ].filter(Boolean).length,
+    [search, groupBy, hasNonAllStatus, filters]
+  );
+
+  const queueFilterSummary = useMemo(
+    () =>
+      buildFilterSummaryText(
+        [
+          formatSoQueueStatusLabel(selectedStatuses),
+          search.trim() ? `Search: ${search.trim()}` : '',
+          groupBy ? `Group: ${groupBy}` : '',
+          filters.orderNo?.trim() ? `SO: ${filters.orderNo.trim()}` : '',
+          filters.poNumber?.trim() ? `PO: ${filters.poNumber.trim()}` : '',
+          filters.customerRefNo?.trim() ? `Ref: ${filters.customerRefNo.trim()}` : '',
+        ],
+        'All queue orders'
+      ),
+    [selectedStatuses, search, groupBy, filters]
+  );
 
   useEffect(() => {
     const handle = window.setTimeout(() => setDebouncedSearch(search.trim()), 400);
@@ -330,6 +390,8 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
         lensProductId: filters.lensProductId || undefined,
         customerRefNo: filters.customerRefNo?.trim() || undefined,
         orderNo: filters.orderNo?.trim() || undefined,
+        poNumber: filters.poNumber?.trim() || undefined,
+        statuses: selectedStatuses.length === 0 ? '__NONE__' : selectedStatuses.join(','),
         procurementType: godownType || undefined,
       };
       const res = await getInventorySoQueue(params);
@@ -342,7 +404,7 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, filters, toast, godownType]);
+  }, [debouncedSearch, filters, selectedStatuses, toast, godownType]);
 
   useEffect(() => {
     load();
@@ -363,8 +425,13 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
 
   const handleClearFilters = () => {
     const cleared = { ...soRequestQueueFilters };
+    setSearch('');
+    setDebouncedSearch('');
+    setGroupBy(null);
+    setExpandedGroups({});
     setFilters(cleared);
     setTempFilters(cleared);
+    handleStatusesChange(INVENTORY_QUEUE_STATUSES);
     setShowFilterDialog(false);
   };
 
@@ -531,13 +598,18 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
   const groupedOrders = getGroupedOrders();
 
   return (
-    <div className="flex flex-col h-full gap-2">
-      <Card className="p-1 sm:p-1 flex-shrink-0">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <div className="relative flex-1">
+    <div className={cn('flex flex-col gap-2', !isMobile && 'h-full min-h-0 overflow-hidden')}>
+      <MobileFilterBar
+        title="Search & Filters"
+        summary={queueFilterSummary}
+        activeCount={activeFilterCount}
+        actions={<Refresh onClick={handleRefresh} />}
+      >
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
-              placeholder="Search by SO # or Ref #..."
+              placeholder="Search by SO #, PO #, Ref #, or Customer..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-8 h-8 text-xs"
@@ -548,7 +620,7 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
             <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
               Group by:
             </span>
-            <div className="w-40">
+            <div className="flex-1 md:flex-none md:w-40">
               <FormSelect
                 name="groupBy"
                 options={soRequestQueueGroupingOptions}
@@ -564,31 +636,42 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
             </div>
           </div>
 
-          <InventoryRequestQueueFilter
-            open={showFilterDialog}
-            onOpenChange={setShowFilterDialog}
-            filters={tempFilters}
-            onFilterChange={setTempFilters}
-            onApply={handleApplyFilters}
-            onCancel={handleCancelFilters}
-            hasActiveFilters={hasActiveFilters}
-          />
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+            <QueueStatusMultiSelect
+              value={selectedStatuses}
+              onChange={handleStatusesChange}
+              className="w-full sm:w-auto"
+            />
 
-          <Refresh onClick={handleRefresh} />
+            <InventoryRequestQueueFilter
+              open={showFilterDialog}
+              onOpenChange={setShowFilterDialog}
+              filters={tempFilters}
+              onFilterChange={setTempFilters}
+              onApply={handleApplyFilters}
+              onCancel={handleCancelFilters}
+              hasActiveFilters={hasDrawerFilters}
+              triggerClassName="w-full sm:w-auto"
+            />
+          </div>
+
+          <span className="hidden md:inline-flex">
+            <Refresh onClick={handleRefresh} />
+          </span>
 
           {hasActiveFilters && (
             <Button
               variant="ghost"
               size="xs"
-              className="h-8 px-2"
+              className="h-8 px-2 self-end md:self-auto"
               onClick={handleClearFilters}
             >
               <X className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline ml-1">Clear</span>
+              <span className="ml-1">Clear</span>
             </Button>
           )}
         </div>
-      </Card>
+      </MobileFilterBar>
 
       {softReservedQty > 0 && (
         <div className="rounded-lg border border-sky-200 bg-sky-50 dark:bg-sky-950/30 dark:border-sky-800 px-3 py-2 text-xs text-sky-900 dark:text-sky-100 flex-shrink-0">
@@ -597,9 +680,9 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className={cn(!isMobile && 'flex-1 min-h-0 overflow-y-auto')}>
         {loading ? (
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 p-1">
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 p-0.5 sm:p-1">
             {[1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-56 w-full rounded-xl" />
             ))}
@@ -607,10 +690,24 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
         ) : orders.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground flex flex-col items-center gap-2">
             <AlertCircle className="h-8 w-8" />
-            No orders in queue
+            {selectedStatuses.length === 0 ? (
+              <>
+                <span>No status selected — select a status or reset to All</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => handleStatusesChange(INVENTORY_QUEUE_STATUSES)}
+                >
+                  Select All Statuses
+                </Button>
+              </>
+            ) : (
+              'No orders in queue'
+            )}
           </div>
         ) : !groupBy ? (
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 p-1">
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 p-0.5 sm:p-1">
             {orders.map((o) => (
               <QueueCard
                 key={o.id}
@@ -625,28 +722,28 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
             ))}
           </div>
         ) : (
-          <div className="space-y-4 p-1">
+          <div className="space-y-4 p-0.5 sm:p-1">
             {Object.entries(groupedOrders).map(([key, groupOrders]) => (
               <div key={key} className="space-y-2">
                 <div
                   onClick={() => toggleGroup(key)}
-                  className="bg-slate-50 dark:bg-slate-900 border px-4 py-2 flex justify-between items-center rounded-xl cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition duration-200"
+                  className="bg-slate-50 dark:bg-slate-900 border px-3 sm:px-4 py-2 flex flex-wrap justify-between items-center gap-2 rounded-xl cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition duration-200"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     {expandedGroups[key] === false ? (
-                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                     ) : (
-                      <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                      <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
                     )}
-                    <span className="font-semibold text-sm text-foreground">{key}</span>
+                    <span className="font-semibold text-sm text-foreground break-words">{key}</span>
                   </div>
-                  <Badge variant="secondary" className="text-xs bg-slate-200/60 dark:bg-slate-850 text-muted-foreground">
+                  <Badge variant="secondary" className="text-xs bg-slate-200/60 dark:bg-slate-850 text-muted-foreground shrink-0">
                     {groupOrders.length} {groupOrders.length === 1 ? 'order' : 'orders'}
                   </Badge>
                 </div>
 
                 {expandedGroups[key] !== false && (
-                  <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 pl-2 transition-all">
+                  <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 sm:pl-2 transition-all">
                     {groupOrders.map((o) => (
                       <QueueCard
                         key={o.id}

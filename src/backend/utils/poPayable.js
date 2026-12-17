@@ -40,6 +40,55 @@ export function requiredReceiveQty(po) {
   return parseFloat(po.quantity) || 1;
 }
 
+/**
+ * Determine whether cumulative receipts satisfy full receipt completion.
+ * For SO-linked Single POs using per-eye rows (single_R / single_L), both ordered
+ * eyes must receive at least 1 unit so receiving R=2 / L=0 stays PO_PARTIAL_RECEIVED.
+ */
+export function isPoReceiptComplete(po, receipts = []) {
+  const totalReceived = (receipts || []).reduce(
+    (sum, r) => sum + (parseFloat(r?.totalReceivedQty) || 0),
+    0
+  );
+
+  if (po?.saleOrderId && po?.orderType !== 'Bulk' && (po?.rightEye || po?.leftEye)) {
+    let rQty = 0;
+    let lQty = 0;
+    let hasPerEyeRows = false;
+    let hasLegacyNonEyeRows = false;
+
+    for (const r of receipts || []) {
+      const items = Array.isArray(r?.receivedItems) ? r.receivedItems : [];
+      if (items.length === 0) {
+        if ((parseFloat(r?.totalReceivedQty) || 0) > 0) hasLegacyNonEyeRows = true;
+        continue;
+      }
+      for (const item of items) {
+        const qty = parseFloat(item?.receivedQty) || 0;
+        if (qty <= 0) continue;
+        if (item?.key === 'single_R' || (item?.eye === 'R' && !item?.key)) {
+          hasPerEyeRows = true;
+          rQty += qty;
+        } else if (item?.key === 'single_L' || (item?.eye === 'L' && !item?.key)) {
+          hasPerEyeRows = true;
+          lQty += qty;
+        } else {
+          hasLegacyNonEyeRows = true;
+        }
+      }
+    }
+
+    if (hasPerEyeRows && !hasLegacyNonEyeRows) {
+      const needR = po.rightEye ? rQty >= 1 - 0.001 : true;
+      const needL = po.leftEye ? lQty >= 1 - 0.001 : true;
+      return needR && needL;
+    }
+  }
+
+  const required = requiredReceiveQty(po);
+  return totalReceived >= required - 0.001;
+}
+
 /** Revert PO status after removal from a vendor bill (based on received & inwarded qty). */
 export function poStatusAfterBillRemoval(po) {
   const received = parseFloat(po.receivedQty) || 0;
@@ -50,6 +99,7 @@ export function poStatusAfterBillRemoval(po) {
     if (totalReceiptQty > 0 && totalInwarded + 0.001 >= totalReceiptQty) {
       return 'CLOSED';
     }
+    return isPoReceiptComplete(po, po.receipts) ? 'RECEIVED' : 'PO_PARTIAL_RECEIVED';
   }
   const required = requiredReceiveQty(po);
   if (received >= required - 0.001) return 'RECEIVED';

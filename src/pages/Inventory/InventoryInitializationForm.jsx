@@ -546,10 +546,10 @@ export default function InventoryInitializationForm({ isOpen, onClose, onSuccess
   const colLabel = gridConfig.useAddAxis ? "ADD" : "CYL";
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-3 sm:p-4">
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-1.5 sm:p-4">
       <Card
-        className={`w-full max-h-[92vh] flex flex-col overflow-hidden ${
-          step === 2 ? "max-w-[96vw] xl:max-w-[1440px]" : "max-w-4xl"
+        className={`w-full max-h-[92dvh] flex flex-col overflow-hidden ${
+          step === 2 ? "max-w-[calc(100vw-0.75rem)] sm:max-w-[96vw] xl:max-w-[1440px]" : "max-w-4xl"
         }`}
       >
         <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 sm:p-5 border-b flex-shrink-0">
@@ -956,7 +956,7 @@ export default function InventoryInitializationForm({ isOpen, onClose, onSuccess
                         <span className="font-semibold text-foreground">{colLabel} → Sph</span> to select its Location and Bin.
                       </div>
                     ) : (
-                      <div className="max-h-[50vh] overflow-y-auto">
+                      <div className="max-h-[50vh] overflow-auto">
                         <table className="w-full text-xs text-left border-collapse">
                           <thead className="text-[11px] text-foreground uppercase bg-muted sticky top-0 z-10">
                             <tr>
@@ -1100,7 +1100,7 @@ export default function InventoryInitializationForm({ isOpen, onClose, onSuccess
           )}
         </CardContent>
 
-        <div className="flex gap-2 justify-end p-4 border-t bg-background flex-shrink-0">
+        <div className="flex flex-wrap gap-2 justify-end p-3 sm:p-4 border-t bg-background flex-shrink-0">
           <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
             Cancel
           </Button>

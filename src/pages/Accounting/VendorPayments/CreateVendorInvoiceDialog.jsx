@@ -17,6 +17,12 @@ import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/contexts/CompanyContext";
 import { getGstRatesFromSettings, gstRatesToSelectOptions } from "@/utils/gstRates";
 import {
+  round2,
+  getDefaultCourierGstPercent,
+  resolveInitialCourierGstPercent,
+  computeVendorInvoiceTotals,
+} from "./vendorInvoiceFormHelpers";
+import {
   createVendorInvoice,
   getEligiblePOsForVendorInvoice,
   getVendorInvoiceById,
@@ -26,10 +32,6 @@ import { vendorInvoiceCopyUrl } from "@/services/vendorPayment";
 
 function fmt(n) {
   return `₹${parseFloat(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
-}
-
-function round2(n) {
-  return Math.round(parseFloat(n || 0) * 100) / 100;
 }
 
 function formatLocalDate(d) {
@@ -129,7 +131,14 @@ export default function CreateVendorInvoiceDialog({
   const isEditMode = Boolean(invoiceId);
   const { toast } = useToast();
   const { company } = useCompany();
-  const gstRateOptions = gstRatesToSelectOptions(getGstRatesFromSettings(company));
+  const gstRateOptions = useMemo(
+    () => gstRatesToSelectOptions(getGstRatesFromSettings(company)),
+    [company]
+  );
+  const defaultCourierGstPercent = useMemo(
+    () => getDefaultCourierGstPercent(gstRateOptions),
+    [gstRateOptions]
+  );
   const fileInputRef = useRef(null);
 
   const [form, setForm] = useState(emptyForm);
@@ -143,6 +152,7 @@ export default function CreateVendorInvoiceDialog({
   const [invoiceFile, setInvoiceFile] = useState(null);
   const [existingCopyPath, setExistingCopyPath] = useState(null);
   const [courierCharges, setCourierCharges] = useState("");
+  const [courierGstPercent, setCourierGstPercent] = useState(defaultCourierGstPercent);
   const [receiveStartDate, setReceiveStartDate] = useState("");
   const [receiveEndDate, setReceiveEndDate] = useState("");
   const [showEligiblePicker, setShowEligiblePicker] = useState(false);
@@ -168,11 +178,12 @@ export default function CreateVendorInvoiceDialog({
     setInvoiceFile(null);
     setExistingCopyPath(null);
     setCourierCharges("");
+    setCourierGstPercent(defaultCourierGstPercent);
     setReceiveStartDate("");
     setReceiveEndDate("");
     setShowEligiblePicker(false);
     setEditable(true);
-  }, [open, initialVendorId, isEditMode]);
+  }, [open, initialVendorId, isEditMode, defaultCourierGstPercent]);
 
   useEffect(() => {
     if (!open || !isEditMode || !invoiceId) return;
@@ -193,6 +204,7 @@ export default function CreateVendorInvoiceDialog({
         setCourierCharges(
           inv.courierCharges != null && inv.courierCharges !== "" ? String(inv.courierCharges) : ""
         );
+        setCourierGstPercent(resolveInitialCourierGstPercent(inv, defaultCourierGstPercent));
         setExistingCopyPath(inv.invoiceCopyPath || null);
         setInvoiceFile(null);
         const rows = (inv.items || []).map(mapInvoicePo);
@@ -212,7 +224,7 @@ export default function CreateVendorInvoiceDialog({
         onOpenChange(false);
       })
       .finally(() => setLoadingInvoice(false));
-  }, [open, isEditMode, invoiceId, toast, onOpenChange]);
+  }, [open, isEditMode, invoiceId, toast, onOpenChange, defaultCourierGstPercent]);
 
   useEffect(() => {
     if (!open || isEditMode || !form.vendorId) {
@@ -302,24 +314,16 @@ export default function CreateVendorInvoiceDialog({
     });
   };
 
-  const totals = useMemo(() => {
-    let subtotal = 0;
-    let tax = 0;
-    for (const po of selectedPOs) {
-      const line = poLines[po.id] || {};
-      subtotal += parseFloat(line.subtotalAmount) || 0;
-      tax += parseFloat(line.taxAmount) || 0;
-    }
-    const courier = round2(parseFloat(courierCharges) || 0);
-    const linesTotal = round2(subtotal + tax);
-    return {
-      subtotal: round2(subtotal),
-      tax: round2(tax),
-      courier,
-      linesTotal,
-      total: round2(linesTotal + courier),
-    };
-  }, [selectedPOs, poLines, courierCharges]);
+  const totals = useMemo(
+    () =>
+      computeVendorInvoiceTotals({
+        selectedPOs,
+        poLines,
+        courierCharges,
+        courierGstPercent,
+      }),
+    [selectedPOs, poLines, courierCharges, courierGstPercent]
+  );
 
   const handleInvoiceFile = (e) => {
     const file = e.target.files?.[0];
@@ -400,6 +404,7 @@ export default function CreateVendorInvoiceDialog({
         invoiceDate: form.invoiceDate,
         notes: form.notes || undefined,
         courierCharges: totals.courier,
+        courierGstPercent: totals.courierGstPercent,
         items,
       };
       const res = isEditMode
@@ -556,7 +561,23 @@ export default function CreateVendorInvoiceDialog({
                 placeholder="0.00"
                 disabled={readOnly}
               />
-              <p className="text-[11px] text-muted-foreground">Added to invoice total; not taxed separately.</p>
+            </div>
+
+            <div className="space-y-1">
+              <FormSelect
+                label="Courier GST"
+                name="courierGstPercent"
+                options={gstRateOptions}
+                value={courierGstPercent !== "" ? String(courierGstPercent) : null}
+                onChange={(val) => setCourierGstPercent(val != null ? String(val) : "")}
+                placeholder="No GST (0%)"
+                isSearchable={false}
+                isClearable
+                disabled={readOnly}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Optional; defaults to 18% GST on courier charges.
+              </p>
             </div>
 
             <div className="space-y-1">
@@ -742,8 +763,12 @@ export default function CreateVendorInvoiceDialog({
               <span className="font-mono text-foreground">{fmt(totals.linesTotal)}</span>
             </div>
             <div className="flex justify-between gap-6 text-muted-foreground">
-              <span>Courier</span>
-              <span className="font-mono text-foreground">{fmt(totals.courier)}</span>
+              <span>
+                {totals.courierTax > 0
+                  ? `Courier (${fmt(totals.courier)} + ${totals.courierGstPercent}% GST ${fmt(totals.courierTax)})`
+                  : "Courier"}
+              </span>
+              <span className="font-mono text-foreground">{fmt(totals.courierTotal)}</span>
             </div>
             <div className="flex justify-between gap-6 font-semibold border-t pt-0.5">
               <span>Invoice Total</span>

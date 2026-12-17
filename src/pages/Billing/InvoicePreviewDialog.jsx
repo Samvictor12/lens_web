@@ -8,8 +8,14 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Printer, X } from "lucide-react";
+import ShareDocumentMenu from "@/components/ui/ShareDocumentMenu";
 import { useCompany } from "@/contexts/CompanyContext";
-import { buildInvoiceHtml, printInvoice } from "./Billing.constants";
+import {
+  buildInvoiceHtml,
+  printInvoice,
+  whatsappShareInvoiceMessage,
+  whatsappShareInvoicePdf,
+} from "./Billing.constants";
 
 /**
  * InvoicePreviewDialog
@@ -48,6 +54,13 @@ export default function InvoicePreviewDialog({ invoice, open, onClose }) {
             <X className="h-4 w-4 mr-2" />
             Close
           </Button>
+          <ShareDocumentMenu
+            pdfLabel="Invoice PDF"
+            messageLabel="Invoice Message"
+            onSharePdf={() => whatsappShareInvoicePdf(invoice, companyForPrint)}
+            onShareMessage={() => whatsappShareInvoiceMessage(invoice)}
+            disabled={!invoice}
+          />
           <Button
             type="button"
             onClick={() => printInvoice(invoice, companyForPrint)}
