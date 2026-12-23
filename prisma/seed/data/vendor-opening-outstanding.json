@@ -1,0 +1,12 @@
+{
+  "_readme": "Vendor pending outstanding at the December cutover. Each row is one vendor bill still to pay. amount is the bill total; tax is zero. month SEP OCT is September. A blank month uses cutoverDate. Rows with no amount are skipped.",
+  "version": 1,
+  "cutoverDate": "2026-12-01",
+  "rows": [
+    { "vendorName": "Bonzer Lenses", "amount": 455708, "month": "September" },
+    { "vendorName": "Parekh Opticals", "amount": 76020, "month": "October" },
+    { "vendorName": "Sri Jain Optics and Daughters", "amount": 40298.31, "month": "September" },
+    { "vendorName": "Sri Jain Optics and Daughters", "amount": 7875, "month": "November" },
+    { "vendorName": "GKB Vision PVT Ltd", "amount": 239358, "month": "November" }
+  ]
+}
