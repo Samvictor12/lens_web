@@ -265,6 +265,62 @@ Send-RawFile "${printerName.replace(/"/g, '`"')}" "${tempRawPath.replace(/"/g, '
 }
 
 /**
+ * Shared PowerShell GDI drawing block for JOB_CARD (80x20/25/35 mm).
+ * Assumes $g (Graphics, Unit=Millimeter), $job, $wMm, and $hMm are in scope.
+ */
+function buildJobCardDrawPsScript() {
+  return `
+$stapleMm = 15.0
+$padY = [Math]::Max(0.35, $hMm * 0.025)
+$qrSize = [Math]::Min(17.5, [Math]::Max(8.0, $hMm - (2.0 * $padY)))
+$qrX = $stapleMm
+$qrY = ($hMm - $qrSize) / 2.0
+if ($job.qrPath -and (Test-Path $job.qrPath)) {
+  $qrImg = [System.Drawing.Image]::FromFile($job.qrPath)
+  $g.DrawImage($qrImg, [float]$qrX, [float]$qrY, [float]$qrSize, [float]$qrSize)
+  $qrImg.Dispose()
+}
+
+$divX = $qrX + $qrSize + 0.6
+$penDiv = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 0.35)
+$g.DrawLine($penDiv, [float]$divX, [float]$padY, [float]$divX, [float]($hMm - $padY))
+$penDiv.Dispose()
+
+$textX = $divX + 0.9
+$maxTextW = [Math]::Max(8.0, $wMm - $textX - 0.8)
+$lineH = ($hMm - (2.0 * $padY)) / 7.0
+$orderSize = [Math]::Max(1.6, $lineH * 0.82)
+$bodySize = [Math]::Max(1.35, $lineH * 0.74)
+$fontOrder = New-Object System.Drawing.Font("Arial", [float]$orderSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+$fontBody = New-Object System.Drawing.Font("Arial", [float]$bodySize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
+$brush = [System.Drawing.Brushes]::Black
+$sf = New-Object System.Drawing.StringFormat
+$sf.Trimming = [System.Drawing.StringTrimming]::EllipsisCharacter
+$sf.FormatFlags = [System.Drawing.StringFormatFlags]::NoWrap
+$sf.LineAlignment = [System.Drawing.StringAlignment]::Center
+
+$lines = @(
+  $job.orderNo,
+  ("Cust: " + $job.customerName),
+  ("Lens: " + $job.lensName),
+  ("Category: " + $job.categoryName),
+  ("Type: " + $job.lensType),
+  ("Ref: " + $job.customerRefNo),
+  ("Date: " + $job.orderDate)
+)
+for ($i = 0; $i -lt $lines.Count; $i++) {
+  $font = if ($i -eq 0) { $fontOrder } else { $fontBody }
+  $yLine = $padY + ($i * $lineH)
+  $rect = New-Object System.Drawing.RectangleF([float]$textX, [float]$yLine, [float]$maxTextW, [float]$lineH)
+  $g.DrawString([string]$lines[$i], $font, $brush, $rect, $sf)
+}
+
+$fontOrder.Dispose()
+$fontBody.Dispose()
+$sf.Dispose()`;
+}
+
+/**
  * Render and print document via Windows GDI (System.Drawing).
  * Supports exact card layouts, meta fields, tables, borders, and QR code.
  */
@@ -343,54 +399,7 @@ function Draw-LensDocument([string]$printer, [string]$jsonPath, [string]$docTitl
 
     if ($isJobCard) {
       # Left 15 mm stays blank so the label can be stapled.
-      $stapleMm = 15.0
-      $padY = [Math]::Max(0.5, $hMm * 0.05)
-      $qrSize = [Math]::Max(8.0, $hMm - (2.0 * $padY))
-      $qrX = $stapleMm
-      $qrY = ($hMm - $qrSize) / 2.0
-      if ($job.qrPath -and (Test-Path $job.qrPath)) {
-        $qrImg = [System.Drawing.Image]::FromFile($job.qrPath)
-        $g.DrawImage($qrImg, [float]$qrX, [float]$qrY, [float]$qrSize, [float]$qrSize)
-        $qrImg.Dispose()
-      }
-
-      $divX = $qrX + $qrSize + 1.0
-      $penDiv = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 0.35)
-      $g.DrawLine($penDiv, [float]$divX, [float]$padY, [float]$divX, [float]($hMm - $padY))
-      $penDiv.Dispose()
-
-      $textX = $divX + 1.3
-      $maxTextW = [Math]::Max(8.0, $wMm - $textX - 1.0)
-      $lineH = ($hMm - (2.0 * $padY)) / 7.0
-      $orderSize = [Math]::Max(1.3, $lineH * 0.72)
-      $bodySize = [Math]::Max(1.05, $lineH * 0.58)
-      $fontOrder = New-Object System.Drawing.Font("Arial", [float]$orderSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
-      $fontBody = New-Object System.Drawing.Font("Arial", [float]$bodySize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
-      $brush = [System.Drawing.Brushes]::Black
-      $sf = New-Object System.Drawing.StringFormat
-      $sf.Trimming = [System.Drawing.StringTrimming]::EllipsisCharacter
-      $sf.FormatFlags = [System.Drawing.StringFormatFlags]::NoWrap
-      $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
-
-      $lines = @(
-        $job.orderNo,
-        ("Cust: " + $job.customerName),
-        ("Lens: " + $job.lensName),
-        ("Category: " + $job.categoryName),
-        ("Type: " + $job.lensType),
-        ("Ref: " + $job.customerRefNo),
-        ("Date: " + $job.orderDate)
-      )
-      for ($i = 0; $i -lt $lines.Count; $i++) {
-        $font = if ($i -eq 0) { $fontOrder } else { $fontBody }
-        $yLine = $padY + ($i * $lineH)
-        $rect = New-Object System.Drawing.RectangleF([float]$textX, [float]$yLine, [float]$maxTextW, [float]$lineH)
-        $g.DrawString([string]$lines[$i], $font, $brush, $rect, $sf)
-      }
-
-      $fontOrder.Dispose()
-      $fontBody.Dispose()
-      $sf.Dispose()
+${buildJobCardDrawPsScript()}
       $e.HasMorePages = $false
       return
     }
@@ -611,50 +620,7 @@ $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
 $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::SingleBitPerPixelGridFit
 $g.Clear([System.Drawing.Color]::White)
 
-$stapleMm = 15.0
-$padY = [Math]::Max(0.5, $hMm * 0.05)
-$qrSize = [Math]::Max(8.0, $hMm - (2.0 * $padY))
-$qrX = $stapleMm
-$qrY = ($hMm - $qrSize) / 2.0
-if ($job.qrPath -and (Test-Path $job.qrPath)) {
-  $qrImg = [System.Drawing.Image]::FromFile($job.qrPath)
-  $g.DrawImage($qrImg, [float]$qrX, [float]$qrY, [float]$qrSize, [float]$qrSize)
-  $qrImg.Dispose()
-}
-$divX = $qrX + $qrSize + 1.0
-$penDiv = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 0.35)
-$g.DrawLine($penDiv, [float]$divX, [float]$padY, [float]$divX, [float]($hMm - $padY))
-$penDiv.Dispose()
-$textX = $divX + 1.3
-$maxTextW = [Math]::Max(8.0, $wMm - $textX - 1.0)
-$lineH = ($hMm - (2.0 * $padY)) / 7.0
-$orderSize = [Math]::Max(1.3, $lineH * 0.72)
-$bodySize = [Math]::Max(1.05, $lineH * 0.58)
-$fontOrder = New-Object System.Drawing.Font("Arial", [float]$orderSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
-$fontBody = New-Object System.Drawing.Font("Arial", [float]$bodySize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Millimeter)
-$brush = [System.Drawing.Brushes]::Black
-$sf = New-Object System.Drawing.StringFormat
-$sf.Trimming = [System.Drawing.StringTrimming]::EllipsisCharacter
-$sf.FormatFlags = [System.Drawing.StringFormatFlags]::NoWrap
-$sf.LineAlignment = [System.Drawing.StringAlignment]::Center
-$lines = @(
-  $job.orderNo,
-  ("Cust: " + $job.customerName),
-  ("Lens: " + $job.lensName),
-  ("Category: " + $job.categoryName),
-  ("Type: " + $job.lensType),
-  ("Ref: " + $job.customerRefNo),
-  ("Date: " + $job.orderDate)
-)
-for ($i = 0; $i -lt $lines.Count; $i++) {
-  $font = if ($i -eq 0) { $fontOrder } else { $fontBody }
-  $yLine = $padY + ($i * $lineH)
-  $rect = New-Object System.Drawing.RectangleF([float]$textX, [float]$yLine, [float]$maxTextW, [float]$lineH)
-  $g.DrawString([string]$lines[$i], $font, $brush, $rect, $sf)
-}
-$fontOrder.Dispose()
-$fontBody.Dispose()
-$sf.Dispose()
+${buildJobCardDrawPsScript()}
 $g.Dispose()
 $bmp.Save('${pngPath.replace(/'/g, "''")}', [System.Drawing.Imaging.ImageFormat]::Png)
 $bmp.Dispose()

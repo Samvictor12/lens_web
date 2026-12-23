@@ -107,10 +107,10 @@ function buildJobCardHtml({
   .staple { width: ${layout.stapleMm}mm; flex-shrink: 0; }
   .qr { width: ${layout.qrMm}mm; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .qr img { width: ${layout.qrMm}mm; height: ${layout.qrMm}mm; display: block; image-rendering: pixelated; }
-  .sep { width: 0.35mm; background: #000; margin: ${layout.padY}mm 0.8mm; flex-shrink: 0; }
+  .sep { width: 0.35mm; background: #000; margin: ${layout.padY}mm 0.55mm; flex-shrink: 0; }
   .info {
     flex: 1; display: flex; flex-direction: column; justify-content: space-evenly;
-    padding: ${layout.padY}mm 1.2mm ${layout.padY}mm 0; min-width: 0; line-height: 1.05;
+    padding: ${layout.padY}mm 0.8mm ${layout.padY}mm 0; min-width: 0; line-height: 1;
   }
   .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #000; font-weight: 600; font-size: ${layout.bodyMm}mm; }
   .so { font-weight: 700; font-size: ${layout.orderMm}mm; }

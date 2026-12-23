@@ -3,7 +3,6 @@ import {
   chunkArray,
   formatGoodsDescriptionPlain,
   formatInvoiceGoodsDescription,
-  INVOICE_ROWS_PER_PAGE,
 } from "../Billing/Billing.constants.js";
 import { printHtmlDocument } from "@/utils/printHtmlDocument";
 import {
@@ -12,7 +11,7 @@ import {
   shareHtmlPdfViaWhatsApp,
 } from "../../utils/whatsappShare.js";
 
-export const DISPATCH_ROWS_PER_PAGE = INVOICE_ROWS_PER_PAGE;
+export const DISPATCH_ROWS_PER_PAGE = 15;
 
 function dash(v) {
   if (v === null || v === undefined || v === "") return "—";

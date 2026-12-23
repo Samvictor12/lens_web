@@ -38,7 +38,13 @@ import {
   FREE_LENS_APPROVAL,
   clearedFreeLensApprovalFields,
 } from '../utils/freeLensApproval.js';
-import { buildSaleOrderTextSearchOr } from '../utils/saleOrderSearch.js';
+import {
+  buildSaleOrderTextSearchOr,
+} from '../utils/saleOrderSearch.js';
+import {
+  computeSaleOrderReservedTotal,
+  releaseCustomerReservedAmount,
+} from '../utils/saleOrderCredit.js';
 import { generateNextSaleOrderNumber } from '../utils/orderNumberGenerator.js';
 import {
   RECEIPT_INWARD_ITEM_SELECT,
@@ -279,25 +285,7 @@ const assertAxisForCylPowers = (order) => {
   }
 };
 
-/** Compute un-invoiced reserved credit total for a SaleOrder. */
-export const computeSaleOrderReservedTotal = (order) => {
-  const lensPrice = Number(order?.lensPrice) || 0;
-  const discountPct = Number(order?.discount) || 0;
-  const lensDiscount = lensPrice * (discountPct / 100);
-  const additionalTotal = Array.isArray(order?.additionalPrice)
-    ? order.additionalPrice.reduce((sum, item) => sum + (parseFloat(item?.value) || 0), 0)
-    : 0;
-  return Math.max(
-    0,
-    lensPrice -
-      lensDiscount +
-      (Number(order?.rightEyeExtra) || 0) +
-      (Number(order?.leftEyeExtra) || 0) +
-      (Number(order?.fittingPrice) || 0) +
-      (Number(order?.tintingPrice) || 0) +
-      additionalTotal
-  );
-};
+export { computeSaleOrderReservedTotal };
 
 /** Reject order creation or customer transfer when exposure meets or exceeds limit. */
 export const assertCustomerCreditLimit = (custCredit, prospectiveTotal) => {
@@ -2424,13 +2412,9 @@ export class SaleOrderService {
         }
       });
 
-      // Decrement customer reserved_amount if the SO was not yet invoiced
-      if (!existing.invoiceId) {
-        const soTotal = computeSaleOrderReservedTotal(existing);
-        await prisma.customer.update({
-          where: { id: existing.customerId },
-          data: { reserved_amount: { decrement: Math.max(0, soTotal) } },
-        });
+      // Decrement customer reserved_amount if SO was not yet invoiced or already cancelled
+      if (!existing.invoiceId && existing.status !== 'CANCELLED') {
+        await releaseCustomerReservedAmount(prisma, existing);
       }
 
       // ✅ LOG THE DELETE OPERATION

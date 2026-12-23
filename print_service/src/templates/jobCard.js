@@ -26,9 +26,9 @@ function buildJobCardTspl(info) {
   const staple = Math.round(15 * dpm);
   const qrCell = h >= 32 ? 4 : h >= 24 ? 3 : 2;
   const qrDots = qrCell * 25;
-  const textX = staple + qrDots + 16;
-  const line = Math.max(14, Math.round(((h * dpm) - 16) / 7));
-  const y0 = 8;
+  const textX = staple + qrDots + 12;
+  const line = Math.max(16, Math.round(((h * dpm) - 8) / 7));
+  const y0 = 4;
   const mult = h >= 32 ? 2 : 1;
 
   return (

@@ -78,8 +78,11 @@ import {
     isFreeLensFulfillmentAllowed,
     isAdminUserRole,
     canEditSaleOrderCustomer,
+    canUserCancelSaleOrder,
     buildSavedPriceBreakdown,
 } from "./SaleOrder.constants";
+import { ROLE_PERMISSION_ACTIONS, ROLE_PERMISSION_KEYS } from "@/constants/role.constants";
+import { useRolePermissionsContextOptional } from "@/contexts/RolePermissionsContext";
 import { STATUS_LABELS, procurementBadgeStyles } from "@/constants/saleOrderStatus";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { check } from "express-validator";
@@ -135,6 +138,10 @@ export default function SaleOrderForm() {
     const { toast } = useToast();
     const currentUser = getCurrentUser();
     const isAdminUser = isAdminUserRole(currentUser);
+    const rolePermissions = useRolePermissionsContextOptional();
+    const hasCancelPermission = Boolean(
+        rolePermissions?.has(ROLE_PERMISSION_KEYS.SALE_ORDERS, ROLE_PERMISSION_ACTIONS.CANCEL)
+    );
     const [isEditing, setIsEditing] = useState(mode === "add" || mode === "edit");
     const [wasEditingBeforeCreditBlock, setWasEditingBeforeCreditBlock] = useState(false);
     const [errors, setErrors] = useState({});
@@ -2134,12 +2141,13 @@ export default function SaleOrderForm() {
         isAdminUser &&
         formData.freeLensApprovalStatus !== FREE_LENS_APPROVAL.REJECTED;
 
-    const canCancelSo =
-        mode === "view" &&
-        !isEditing &&
-        formData.id &&
-        formData.status !== "CANCELLED" &&
-        ["DRAFT", "PO_CANCELLED"].includes(formData.status);
+    const canCancelSo = canUserCancelSaleOrder({
+        mode,
+        isEditing,
+        order: formData,
+        isAdmin: isAdminUser,
+        canCancelPermission: hasCancelPermission,
+    });
 
     const buildSubmitData = (breakdown = null) => {
         const selectedOffer = formData.offer_id

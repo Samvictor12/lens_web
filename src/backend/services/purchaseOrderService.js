@@ -4,6 +4,7 @@ import InventoryService from "./inventory.service.js";
 import ExcelJS from "exceljs";
 import {
   PO_UNBILLED_LIST_STATUSES,
+  PO_VENDOR_INVOICE_ELIGIBLE_STATUSES,
   RECEIPT_EDIT_BLOCKED_STATUSES,
   round2,
   summarizeReceiptsPricing,
@@ -233,7 +234,7 @@ class PurchaseOrderService {
    * Single From–To (`start_date`/`end_date`) + `date_type`:
    * order | received | expected | all (OR across the three).
    * @param {Object} queryParams
-   * @param {{ applyDateFilter?: boolean, excludeCancelled?: boolean }} [opts]
+   * @param {{ applyDateFilter?: boolean, excludeCancelled?: boolean, user?: Object }} [opts]
    */
   buildPurchaseOrderListWhere(queryParams = {}, opts = {}) {
     const {
@@ -252,6 +253,8 @@ class PurchaseOrderService {
       orderType,
       has_receipts,
       hasReceipts,
+      zero_receive_amount,
+      zeroReceiveAmount,
     } = queryParams;
 
     const resolvedVendorId = vendorId ?? vendor_id;
@@ -261,6 +264,14 @@ class PurchaseOrderService {
     const resolvedDateType = String(dateType ?? date_type ?? "all").toLowerCase();
     const applyDateFilter = opts.applyDateFilter !== false;
     const excludeCancelled = opts.excludeCancelled !== false;
+
+    const wantsZeroReceiveAmount =
+      zeroReceiveAmount === true ||
+      zeroReceiveAmount === "true" ||
+      zero_receive_amount === true ||
+      zero_receive_amount === "true";
+    // Honor Receive Amount 0 filter only for verified Admin users.
+    const applyZeroReceiveAmount = wantsZeroReceiveAmount && isAdminUser(opts.user);
 
     const where = { deleteStatus: false };
     const andClauses = [];
@@ -283,17 +294,36 @@ class PurchaseOrderService {
     }
 
     const normalizedStatus = status ? String(status).toUpperCase() : "";
+    const zeroEligibleSet = new Set(PO_VENDOR_INVOICE_ELIGIBLE_STATUSES);
+
+    let candidateStatuses = null;
     if (normalizedStatus === "UNBILLED") {
-      where.status = { in: PO_UNBILLED_LIST_STATUSES };
+      candidateStatuses = PO_UNBILLED_LIST_STATUSES;
     } else if (normalizedStatus === "PENDING") {
-      where.status = { in: ["DRAFT", "PO_PARTIAL_RECEIVED"] };
-    } else if (excludeCancelled && normalizedStatus === "CANCELLED") {
-      where.id = { in: [] };
-    } else if (normalizedStatus === "ALL") {
-      where.status = { not: "CANCELLED" };
-    } else if (normalizedStatus) {
-      where.status = normalizedStatus;
-    } else if (excludeCancelled) {
+      candidateStatuses = ["DRAFT", "PO_PARTIAL_RECEIVED"];
+    } else if (normalizedStatus && normalizedStatus !== "ALL") {
+      candidateStatuses = [normalizedStatus];
+    }
+
+    if (excludeCancelled && candidateStatuses) {
+      candidateStatuses = candidateStatuses.filter((s) => s !== "CANCELLED");
+    }
+
+    const finalStatuses = applyZeroReceiveAmount
+      ? (candidateStatuses
+          ? candidateStatuses.filter((s) => zeroEligibleSet.has(s))
+          : [...PO_VENDOR_INVOICE_ELIGIBLE_STATUSES])
+      : candidateStatuses;
+
+    if (finalStatuses) {
+      if (finalStatuses.length === 0) {
+        where.id = { in: [] };
+      } else if (finalStatuses.length === 1) {
+        where.status = finalStatuses[0];
+      } else {
+        where.status = { in: finalStatuses };
+      }
+    } else if (normalizedStatus === "ALL" || excludeCancelled) {
       where.status = { not: "CANCELLED" };
     }
 
@@ -346,6 +376,37 @@ class PurchaseOrderService {
       });
     }
 
+    if (applyZeroReceiveAmount) {
+      andClauses.push({
+        OR: [
+          {
+            AND: [
+              { receipts: { some: { deleteStatus: false } } },
+              {
+                receipts: {
+                  none: {
+                    deleteStatus: false,
+                    OR: [
+                      { totalValue: { gt: 0 } },
+                      { subtotal: { gt: 0 } },
+                      { taxAmount: { gt: 0 } },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+          {
+            AND: [
+              { receipts: { none: { deleteStatus: false } } },
+              { totalValue: { lte: 0 } },
+              { subtotal: { lte: 0 } },
+            ],
+          },
+        ],
+      });
+    }
+
     if (andClauses.length === 1 && !where.AND) {
       const only = andClauses[0];
       if (only.OR) {
@@ -363,9 +424,10 @@ class PurchaseOrderService {
   /**
    * Get paginated list of purchase orders with filtering
    * @param {Object} queryParams - Query parameters for filtering and pagination
+   * @param {{ user?: Object }} [opts]
    * @returns {Promise<Object>} Paginated purchase orders list
    */
-  async getPurchaseOrders(queryParams) {
+  async getPurchaseOrders(queryParams, opts = {}) {
     try {
       const { page = 1, limit = 10 } = queryParams;
 
@@ -376,6 +438,7 @@ class PurchaseOrderService {
         {
           excludeCancelled: false,
           applyDateFilter: true,
+          user: opts.user,
         }
       );
 
@@ -504,7 +567,7 @@ class PurchaseOrderService {
    * when date_type is received/all). Pending Vendor PO ignores date filters.
    * Total outsourced / TAT use the same list date filter as the table.
    */
-  async getPurchaseOrderDashboard(queryParams = {}) {
+  async getPurchaseOrderDashboard(queryParams = {}, opts = {}) {
     try {
       const receiveStart =
         queryParams.card_receive_start_date ||
@@ -518,11 +581,13 @@ class PurchaseOrderService {
       const poWhere = this.buildPurchaseOrderListWhere(queryParams, {
         excludeCancelled: true,
         applyDateFilter: true,
+        user: opts.user,
       });
 
       const poWhereForReceipts = this.buildPurchaseOrderListWhere(queryParams, {
         excludeCancelled: true,
         applyDateFilter: false,
+        user: opts.user,
       });
 
       const receiptWhere = {

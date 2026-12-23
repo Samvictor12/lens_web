@@ -105,8 +105,8 @@ describe('Tax Invoice compact layout & pagination', () => {
     expect(countMatches(dcDesc, /<br\/>/g)).toBe(2);
   });
 
-  it('keeps 15 rows on a single A4 sheet with compact widths and font sizes', () => {
-    expect(INVOICE_ROWS_PER_PAGE).toBe(15);
+  it('keeps 15 rows on a single A4 sheet with readable bumped font sizes and fitted column widths', () => {
+    expect(INVOICE_ROWS_PER_PAGE).toBe(20);
     const html = buildInvoiceHtml(makeInvoice(15), COMPANY);
 
     expect(countMatches(html, /<div class="sheet">/g)).toBe(1);
@@ -117,19 +117,21 @@ describe('Tax Invoice compact layout & pagination', () => {
     expect(html).toContain('<div class="totals-grid">');
     expect(html).toContain('<footer class="footer">');
 
-    // Compact table sizing & column widths summing to 100%
+    // Table sizing, enlarged fonts & column widths summing to 100%
     expect(html).toContain('table-layout: fixed;');
     expect(html).toContain('style="width:44%"');
+    expect(html).toContain('style="width:9.5%">Billable Amt');
     expect(html).toContain('Cust Ref / MRD');
     expect(html).toContain('Addl.');
     expect(html).toContain('Disc.');
     expect(html).toContain('Billable Amt');
-    expect(html).toContain('font-size: 8.5px;');
-    expect(html).toContain('font-size: 8px; line-height: 1.2;');
+    expect(html).toContain('font-size: 9.5px;');
+    expect(html).toContain('font-size: 9px; line-height: 1.2; letter-spacing: -0.01em;');
     expect(html).toContain('justify-content: space-between;');
   });
 
-  it('splits 16 and 32 rows across A4 sheets (max 15 rows per sheet) with continuous row numbers', () => {
+  it('fills 20 rows per sheet on multi-page invoices (30 and 41 rows) and safely splits 16-20 across 2 sheets', () => {
+    // 16..20 rows: Full Page-1 header + Totals would exceed 1 A4 page above 15 rows, so split 15 + remainder cleanly
     const html16 = buildInvoiceHtml(makeInvoice(16), COMPANY);
     expect(countMatches(html16, /<div class="sheet">/g)).toBe(2);
     expect(countMatches(html16, /<table class="items">/g)).toBe(2);
@@ -142,12 +144,27 @@ describe('Tax Invoice compact layout & pagination', () => {
     expect(html16).toContain('<td class="c num">15</td>');
     expect(html16).toContain('<td class="c num">16</td>');
 
-    const html32 = buildInvoiceHtml(makeInvoice(32), COMPANY);
-    expect(countMatches(html32, /<div class="sheet">/g)).toBe(3);
-    expect(countMatches(html32, /Continued on next page/g)).toBe(2);
-    expect(countMatches(html32, /<div class="totals-grid">/g)).toBe(1);
-    expect(html32).toContain('<td class="c num">32</td>');
-    expect(html32).toContain('Page 3 of 3');
+    // 30 rows: Page 1 gets rows 1..20 (Continued on next page), Page 2 gets rows 21..30 + Totals
+    const html30 = buildInvoiceHtml(makeInvoice(30), COMPANY);
+    expect(countMatches(html30, /<div class="sheet">/g)).toBe(2);
+    expect(countMatches(html30, /Continued on next page/g)).toBe(1);
+    expect(countMatches(html30, /<div class="totals-grid">/g)).toBe(1);
+    const contIdx = html30.indexOf('TAX INVOICE (Continued)');
+    const row20Idx = html30.indexOf('<td class="c num">20</td>');
+    const row21Idx = html30.indexOf('<td class="c num">21</td>');
+    expect(row20Idx).toBeGreaterThan(-1);
+    expect(row20Idx).toBeLessThan(contIdx);
+    expect(row21Idx).toBeGreaterThan(contIdx);
+    expect(html30).toContain('<td class="c num">30</td>');
+    expect(html30).toContain('Page 2 of 2');
+
+    // 41 rows: 20 + 20 + 1 = 3 sheets
+    const html41 = buildInvoiceHtml(makeInvoice(41), COMPANY);
+    expect(countMatches(html41, /<div class="sheet">/g)).toBe(3);
+    expect(countMatches(html41, /Continued on next page/g)).toBe(2);
+    expect(countMatches(html41, /<div class="totals-grid">/g)).toBe(1);
+    expect(html41).toContain('<td class="c num">41</td>');
+    expect(html41).toContain('Page 3 of 3');
   });
 
   it('renders empty state cleanly when an invoice has 0 sale orders', () => {

@@ -37,6 +37,8 @@ import { usePurchaseOrderColumns } from "./usePurchaseOrderColumns";
 import CreateVendorInvoiceDialog from "@/pages/Accounting/VendorPayments/CreateVendorInvoiceDialog";
 import DownloadPODialog from "./DownloadPODialog";
 import { getVendorDropdown } from "@/services/vendor";
+import { getCurrentUser } from "@/services/auth";
+import { isAdminUserRole } from "@/pages/SaleOrder/SaleOrder.constants";
 
 const EMPTY_STATS = {
   jobsReceived: 0,
@@ -109,6 +111,7 @@ function buildListFilters(filters, activeCard) {
 export default function PurchaseOrders() {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const isAdminUser = isAdminUserRole(getCurrentUser());
   const [searchQuery, setSearchQuery] = useState("");
   const [view, setView] = useState("table");
   const [isLoading, setIsLoading] = useState(false);
@@ -626,6 +629,7 @@ export default function PurchaseOrders() {
       Boolean(filters.start_date) ||
       Boolean(filters.end_date) ||
       (filters.date_type != null && filters.date_type !== "all") ||
+      Boolean(filters.zero_receive_amount) ||
       orderType !== "Single"
     );
   }, [filters, orderType]);
@@ -755,6 +759,7 @@ export default function PurchaseOrders() {
                   setOrderType(val);
                   setPageIndex(0);
                 }}
+                isAdmin={isAdminUser}
               />
             </div>
           </Card>

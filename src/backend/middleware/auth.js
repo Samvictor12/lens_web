@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import prisma from '../config/prisma.js';
+import { isAdminUser } from '../utils/freeLensApproval.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-jwt-secret-key';
 
@@ -103,7 +104,7 @@ export const requireRole = ({ module, actions = [] }) => {
     }
 
     // Admin role bypasses all permission checks
-    if (req.user.role.name === 'Admin') {
+    if (isAdminUser(req.user)) {
       return next();
     }
 
@@ -137,12 +138,13 @@ export const checkPermission = (action, subject) => {
       });
     }
 
-    const hasPermission = req.user.role.permissions.some(
-      (p) =>
-        (p.action === action && p.subject === subject) ||
-        (p.action === action && p.subject === 'all') ||
-        req.user.role.name === 'Admin'
-    );
+    const hasPermission =
+      isAdminUser(req.user) ||
+      req.user.role.permissions.some(
+        (p) =>
+          (p.action === action && p.subject === subject) ||
+          (p.action === action && p.subject === 'all')
+      );
 
     if (!hasPermission) {
       return res.status(403).json({

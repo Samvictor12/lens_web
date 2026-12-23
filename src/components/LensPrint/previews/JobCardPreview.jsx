@@ -105,7 +105,7 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp, widthMm = 80, 
           background: "#000",
           flexShrink: 0,
           alignSelf: "stretch",
-          margin: `${layout.padY}mm 0.8mm`,
+          margin: `${layout.padY}mm 0.55mm`,
         }}
       />
       <div
@@ -114,9 +114,9 @@ export default function JobCardPreview({ data, qrDataUrl: qrProp, widthMm = 80, 
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-evenly",
-          padding: `${layout.padY}mm 1.2mm ${layout.padY}mm 0`,
+          padding: `${layout.padY}mm 0.8mm ${layout.padY}mm 0`,
           minWidth: 0,
-          lineHeight: 1.05,
+          lineHeight: 1,
         }}
       >
         {lines.map((line, idx) => (
@@ -144,8 +144,9 @@ export function jobCardLayout(widthMm = 80, heightMm = 25) {
   const w = Number(widthMm) || 80;
   const h = Number(heightMm) || 25;
   const stapleMm = 15;
-  const padY = Math.max(0.5, h * 0.05);
-  const qrMm = Math.max(8, h - padY * 2);
+  const padY = Math.max(0.35, h * 0.025);
+  // Cap QR at 17.5 mm so taller labels (25/35 mm) preserve width for larger text.
+  const qrMm = Math.min(17.5, Math.max(8, h - padY * 2));
   const lineH = (h - padY * 2) / 7;
   return {
     widthMm: w,
@@ -154,8 +155,8 @@ export function jobCardLayout(widthMm = 80, heightMm = 25) {
     padY,
     qrMm,
     lineH,
-    orderMm: lineH * 0.78,
-    bodyMm: lineH * 0.68,
+    orderMm: lineH * 0.9,
+    bodyMm: lineH * 0.8,
   };
 }
 

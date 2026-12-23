@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -7,11 +8,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { getVendorDropdown } from "@/services/vendor";
 import {
   statusFilterOptions,
   dateTypeFilterOptions,
   DATE_TYPE_ALL,
+  toggleZeroReceiveAmountFilter,
 } from "./PurchaseOrder.constants";
 
 const ALL = "__all__";
@@ -62,6 +65,7 @@ export default function PurchaseOrderFilter({
   onChange,
   orderType,
   onOrderTypeChange,
+  isAdmin = false,
 }) {
   const [vendors, setVendors] = useState([]);
 
@@ -136,6 +140,23 @@ export default function PurchaseOrderFilter({
           { value: "Bulk", label: "Bulk" },
         ]}
       />
+      {isAdmin && (
+        <Button
+          type="button"
+          variant={filters.zero_receive_amount ? "default" : "outline"}
+          size="sm"
+          aria-pressed={Boolean(filters.zero_receive_amount)}
+          onClick={() => onChange(toggleZeroReceiveAmountFilter(filters))}
+          className={cn(
+            "h-8 px-2.5 text-xs whitespace-nowrap shrink-0",
+            filters.zero_receive_amount &&
+            "bg-amber-600 hover:bg-amber-700 text-white border-amber-600"
+          )}
+          title="Show Partial Received, Full Received, and Closed POs with ₹0 receive amount"
+        >
+          Rec Amt 0
+        </Button>
+      )}
     </>
   );
 }
