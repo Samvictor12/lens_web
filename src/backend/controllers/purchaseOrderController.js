@@ -76,7 +76,9 @@ class PurchaseOrderController {
    */
   async getPurchaseOrders(req, res, next) {
     try {
-      const result = await purchaseOrderService.getPurchaseOrders(req.query);
+      const result = await purchaseOrderService.getPurchaseOrders(req.query, {
+        user: req.user,
+      });
 
       res.status(200).json({
         success: true,
@@ -93,7 +95,9 @@ class PurchaseOrderController {
    */
   async getPurchaseOrderDashboard(req, res, next) {
     try {
-      const result = await purchaseOrderService.getPurchaseOrderDashboard(req.query);
+      const result = await purchaseOrderService.getPurchaseOrderDashboard(req.query, {
+        user: req.user,
+      });
 
       res.status(200).json({
         success: true,

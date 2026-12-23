@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createRequire } from 'module';
+import { readFileSync } from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
 const printServiceJobCard = require('../../../print_service/src/templates/jobCard.js');
@@ -44,7 +47,15 @@ describe('Job Card print includes customer name', () => {
     expect(resolveJobCardCustomerName({})).toBe('-');
 
     const layout = jobCardLayout(80, 25);
-    expect(layout.lineH).toBeCloseTo((25 - 1.25 * 2) / 7, 4);
+    expect(layout.padY).toBeCloseTo(0.625, 4);
+    expect(layout.lineH).toBeCloseTo((25 - 0.625 * 2) / 7, 4);
+    expect(layout.qrMm).toBe(17.5);
+    expect(layout.orderMm).toBeCloseTo(layout.lineH * 0.9, 4);
+    expect(layout.bodyMm).toBeCloseTo(layout.lineH * 0.8, 4);
+
+    const layout35 = jobCardLayout(80, 35);
+    expect(layout35.qrMm).toBe(17.5);
+    expect(layout35.bodyMm).toBeGreaterThan(layout.bodyMm);
   });
 
   it('renders Cust line in buildJobCardHtml right under orderNo and escapes HTML', () => {
@@ -120,5 +131,12 @@ describe('Job Card print includes customer name', () => {
     } finally {
       gdiJob.cleanup();
     }
+
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+    const winPrintSrc = readFileSync(path.join(root, 'print_service/src/windowsPrint.js'), 'utf8');
+    expect(winPrintSrc).toContain('function buildJobCardDrawPsScript()');
+    expect(winPrintSrc).toContain('$qrSize = [Math]::Min(17.5, [Math]::Max(8.0, $hMm - (2.0 * $padY)))');
+    expect(winPrintSrc).toContain('$orderSize = [Math]::Max(1.6, $lineH * 0.82)');
+    expect(winPrintSrc).toContain('$bodySize = [Math]::Max(1.35, $lineH * 0.74)');
   });
 });

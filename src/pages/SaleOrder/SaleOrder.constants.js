@@ -307,6 +307,26 @@ export function canEditSaleOrderCustomer({
   return Boolean(isEditing || mode === "edit" || wasEditingBeforeCreditBlock);
 }
 
+export const CANCEL_ELIGIBLE_SO_STATUSES = [
+  "DRAFT",
+  "PO_CANCELLED",
+  "PO_RAISED",
+  "PO_RECEIVED",
+];
+
+/** Allow Cancel SO in View mode up to PO_RECEIVED when Admin or granted sale_orders:Cancel. */
+export function canUserCancelSaleOrder({
+  mode,
+  isEditing = false,
+  order,
+  isAdmin = false,
+  canCancelPermission = false,
+} = {}) {
+  if (mode !== "view" || isEditing || !order?.id || order?.invoiceId) return false;
+  if (!CANCEL_ELIGIBLE_SO_STATUSES.includes(order?.status)) return false;
+  return Boolean(isAdmin || canCancelPermission);
+}
+
 /** Reconstruct saved price breakdown from a persisted SaleOrder record. */
 export function buildSavedPriceBreakdown(order) {
   if (!order || !(order.lensPrice || order.fittingPrice || order.tintingPrice)) {

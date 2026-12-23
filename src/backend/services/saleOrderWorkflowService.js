@@ -600,52 +600,21 @@ export class SaleOrderWorkflowService {
         throw new APIError('Cannot cancel sale order with an invoice', 400, 'HAS_INVOICE');
       }
 
-      const blockedStatuses = [
-        'PO_RECEIVED',
-        'PRE_QC',
-        'PRE_QC_REJECTED',
-        'PRE_QC_SCRAPPED',
-        'FITTING_READY',
-        'IN_FITTING',
-        'ON_HOLD',
-        'AWAITING_QUALITY',
-        'POST_QC_REJECTED',
-        'POST_QC_SCRAPPED',
-        'READY_FOR_DISPATCH',
-        'READY_FOR_PICKUP',
-        'DISPATCHED',
-        'DELIVERED',
-        'INVOICED',
-        'COMPLETED',
-      ];
-      if (blockedStatuses.includes(so.status)) {
+      const allowedFrom = ['DRAFT', 'PO_CANCELLED', 'PO_RAISED', 'PO_RECEIVED'];
+      if (!allowedFrom.includes(so.status)) {
         throw new APIError(`Cannot cancel sale order in status ${so.status}`, 400, 'INVALID_STATUS');
       }
 
-      const activePos = so.purchaseOrders.filter(
-        (p) => p.status !== 'CANCELLED' && ACTIVE_PO_STATUSES.includes(p.status)
+      // Cancel only unreceived DRAFT POs; keep any PO with received/inwarded qty
+      // intact so receipts, warehouse stock, and vendor billing stay accurate.
+      const unreceivedDraftPos = so.purchaseOrders.filter(
+        (p) => p.status === 'DRAFT' && !(parseFloat(p.receivedQty) > 0)
       );
-
-      if (so.status === 'PO_RAISED' && activePos.length > 0) {
-        for (const po of activePos) {
-          if ((po.receivedQty || 0) > 0) {
-            throw new APIError(
-              'Cannot cancel sale order while linked PO has received quantity',
-              400,
-              'PO_RECEIVED'
-            );
-          }
-          await tx.purchaseOrder.update({
-            where: { id: po.id },
-            data: { status: 'CANCELLED', updatedBy: userId },
-          });
-        }
-      } else if (activePos.some((p) => (p.receivedQty || 0) > 0)) {
-        throw new APIError(
-          'Cannot cancel sale order while linked PO has received quantity',
-          400,
-          'PO_RECEIVED'
-        );
+      for (const po of unreceivedDraftPos) {
+        await tx.purchaseOrder.update({
+          where: { id: po.id },
+          data: { status: 'CANCELLED', updatedBy: userId },
+        });
       }
 
       return saleOrderStatusService.transition({

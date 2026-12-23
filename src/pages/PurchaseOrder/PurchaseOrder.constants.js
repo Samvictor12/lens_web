@@ -159,7 +159,30 @@ export const purchaseOrderFilters = {
   start_date: "",
   end_date: "",
   date_type: DATE_TYPE_ALL,
+  zero_receive_amount: false,
 };
+
+const ZERO_RECEIVE_INCOMPATIBLE_STATUSES = new Set([
+  "DRAFT",
+  "INVOICE_RECEIVED",
+  "PAID",
+  "CANCELLED",
+]);
+
+/** Toggle Admin-only Receive Amount 0 filter, resetting incompatible statuses to All. */
+export function toggleZeroReceiveAmountFilter(filters = {}) {
+  const nextActive = !filters.zero_receive_amount;
+  const normalizedStatus = String(filters.status || "").toUpperCase();
+  const nextStatus =
+    nextActive && ZERO_RECEIVE_INCOMPATIBLE_STATUSES.has(normalizedStatus)
+      ? ALL_STATUS
+      : filters.status;
+  return {
+    ...filters,
+    zero_receive_amount: nextActive,
+    status: nextStatus,
+  };
+}
 
 /**
  * Calendar date in Asia/Kolkata as YYYY-MM-DD (IST day from 12:00 AM).

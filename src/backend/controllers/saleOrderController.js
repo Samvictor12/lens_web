@@ -10,6 +10,7 @@ import {
   validateIdParam
 } from '../dto/saleOrderDto.js';
 import { APIError } from '../middleware/errorHandler.js';
+import { hasModulePermission } from '../utils/freeLensApproval.js';
 
 /**
  * Sale Order Controller
@@ -643,6 +644,12 @@ export class SaleOrderController {
       const userId = req.user?.id;
       if (!userId) {
         return res.status(401).json({ success: false, message: 'Unauthorized' });
+      }
+      if (!hasModulePermission(req.user, 'sale_orders', 'Cancel')) {
+        return res.status(403).json({
+          success: false,
+          message: 'You do not have permission to cancel sale orders',
+        });
       }
       const order = await saleOrderWorkflowService.cancelSaleOrder(
         validation.data,

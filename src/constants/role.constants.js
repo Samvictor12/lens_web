@@ -8,6 +8,7 @@ export const ROLE_PERMISSION_ACTIONS = {
   EDIT: 'Edit',
   VIEW: 'View',
   DELETE: 'Delete',
+  CANCEL: 'Cancel',
 };
 
 export const ROLE_PERMISSION_KEYS = {
@@ -64,6 +65,11 @@ const CRUD = {
   Delete: false,
 };
 
+const SALE_ORDER_ACTIONS = {
+  ...CRUD,
+  Cancel: false,
+};
+
 const SCREEN_ONLY = { Screen: false };
 
 const SCREEN_VIEW = { Screen: false, View: false };
@@ -74,7 +80,7 @@ function perm(key, label, actions) {
 
 export const PERMISSION_CATALOG = [
   perm('dashboard', 'Dashboard', { ...SCREEN_ONLY }),
-  perm('sale_orders', 'Sale Orders', { ...CRUD }),
+  perm('sale_orders', 'Sale Orders', { ...SALE_ORDER_ACTIONS }),
   perm('inventory', 'Inventory', { ...CRUD }),
   perm('purchase_orders', 'Purchase Orders', { ...CRUD }),
   perm('dispatch', 'Dispatch', { ...CRUD }),

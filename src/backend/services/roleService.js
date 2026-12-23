@@ -7,7 +7,7 @@ function formatPermissions(dbPermissions) {
   // then override with true for actions present in the database.
   const CATALOG_TEMPLATES = [
     { key: 'dashboard', label: 'Dashboard', actions: { Screen: false } },
-    { key: 'sale_orders', label: 'Sale Orders', actions: { Screen: false, Create: false, Edit: false, View: false, Delete: false } },
+    { key: 'sale_orders', label: 'Sale Orders', actions: { Screen: false, Create: false, Edit: false, View: false, Delete: false, Cancel: false } },
     { key: 'inventory', label: 'Inventory', actions: { Screen: false, Create: false, Edit: false, View: false, Delete: false } },
     { key: 'purchase_orders', label: 'Purchase Orders', actions: { Screen: false, Create: false, Edit: false, View: false, Delete: false } },
     { key: 'dispatch', label: 'Dispatch', actions: { Screen: false, Create: false, Edit: false, View: false, Delete: false } },

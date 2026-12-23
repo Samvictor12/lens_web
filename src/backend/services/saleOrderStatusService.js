@@ -9,6 +9,7 @@ import {
 } from '../constants/saleOrderStatus.js';
 import { InventoryService } from './inventory.service.js';
 import { restoreSourceUnits } from './inventoryUnitCostLedger.js';
+import { releaseCustomerReservedAmount } from '../utils/saleOrderCredit.js';
 
 const inventoryService = new InventoryService();
 
@@ -583,6 +584,9 @@ export class SaleOrderStatusService {
             },
           });
         }
+
+        // Free customer reserved credit on un-invoiced cancellation.
+        await releaseCustomerReservedAmount(tx, existing);
       }
 
       await this.appendLog(tx, {

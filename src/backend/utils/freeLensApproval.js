@@ -71,3 +71,15 @@ export function isAdminUser(user) {
   const roleId = user?.role_id ?? user?.roleId ?? user?.role?.id;
   return roleName === 'admin' || roleName === 'system' || String(roleId) === '1';
 }
+
+/** Check whether user is Admin or has the requested module/action permission. */
+export function hasModulePermission(user, subject, action) {
+  if (!user?.role) return false;
+  if (isAdminUser(user)) return true;
+  const permissions = Array.isArray(user.role.permissions) ? user.role.permissions : [];
+  return permissions.some(
+    (p) =>
+      (p.subject === subject || p.subject === 'all') &&
+      (p.action === action || p.action === 'manage')
+  );
+}
