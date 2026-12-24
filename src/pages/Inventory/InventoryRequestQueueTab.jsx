@@ -17,7 +17,13 @@ import {
   raisePoFromSo,
   confirmSoReset,
 } from '@/services/saleOrder';
-import { statusColors, isFreeLensFulfillmentAllowed, FREE_LENS_APPROVAL, freeLensApprovalBadgeStyles } from '@/pages/SaleOrder/SaleOrder.constants';
+import {
+  statusColors,
+  isFreeLensFulfillmentAllowed,
+  FREE_LENS_APPROVAL,
+  freeLensApprovalBadgeStyles,
+  formatOrderDateTimeCompact,
+} from '@/pages/SaleOrder/SaleOrder.constants';
 import { queueBadge, RESET_ELIGIBLE } from '@/constants/saleOrderStatus';
 import {
   INVENTORY_QUEUE_STATUSES,
@@ -33,8 +39,10 @@ import {
   saveSoQueueStatuses,
   areAllSoQueueStatusesSelected,
   formatSoQueueStatusLabel,
+  hasActiveSoQueueDrawerFilters,
+  countActiveSoQueueFilters,
 } from './InventoryRequestQueue.constants';
-import InventoryRequestQueueFilter from './InventoryRequestQueueFilter';
+import InventoryRequestQueueFilter, { formatDateRangeSummary } from './InventoryRequestQueueFilter';
 import QueueStatusMultiSelect from './QueueStatusMultiSelect';
 import RaisePoModal from '@/components/sale-order/RaisePoModal';
 import StockPickModal from './StockPickModal';
@@ -181,6 +189,7 @@ function QueueCard({
             Details
           </h4>
           <div className="space-y-1">
+            <DetailRow label="SO Date" value={order.orderDate ? formatOrderDateTimeCompact(order.orderDate) : null} />
             <DetailRow label="Customer" value={order.customer?.name} />
             <DetailRow label="Ref" value={order.customerRefNo} />
             <LinkedPoBadges purchaseOrders={order.purchaseOrders} />
@@ -336,27 +345,18 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
   );
 
   const hasNonAllStatus = !areAllSoQueueStatusesSelected(selectedStatuses);
-  const hasDrawerFilters =
-    filters.customerId != null ||
-    filters.lensProductId != null ||
-    Boolean(filters.customerRefNo?.trim()) ||
-    Boolean(filters.orderNo?.trim()) ||
-    Boolean(filters.poNumber?.trim());
+  const hasDrawerFilters = hasActiveSoQueueDrawerFilters(filters);
   const hasActiveFilters = hasDrawerFilters || hasNonAllStatus || Boolean(search.trim()) || Boolean(groupBy);
 
   const activeFilterCount = useMemo(
     () =>
-      [
-        Boolean(search.trim()),
-        Boolean(groupBy),
-        hasNonAllStatus,
-        filters.customerId != null,
-        filters.lensProductId != null,
-        Boolean(filters.customerRefNo?.trim()),
-        Boolean(filters.orderNo?.trim()),
-        Boolean(filters.poNumber?.trim()),
-      ].filter(Boolean).length,
-    [search, groupBy, hasNonAllStatus, filters]
+      countActiveSoQueueFilters({
+        search,
+        groupBy,
+        selectedStatuses,
+        filters,
+      }),
+    [search, groupBy, selectedStatuses, filters]
   );
 
   const queueFilterSummary = useMemo(
@@ -364,8 +364,11 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
       buildFilterSummaryText(
         [
           formatSoQueueStatusLabel(selectedStatuses),
+          formatDateRangeSummary(filters.startDate, filters.endDate),
           search.trim() ? `Search: ${search.trim()}` : '',
           groupBy ? `Group: ${groupBy}` : '',
+          filters.customerId != null ? `Customer #${filters.customerId}` : '',
+          filters.lensProductId != null ? `Product #${filters.lensProductId}` : '',
           filters.orderNo?.trim() ? `SO: ${filters.orderNo.trim()}` : '',
           filters.poNumber?.trim() ? `PO: ${filters.poNumber.trim()}` : '',
           filters.customerRefNo?.trim() ? `Ref: ${filters.customerRefNo.trim()}` : '',
@@ -391,6 +394,8 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
         customerRefNo: filters.customerRefNo?.trim() || undefined,
         orderNo: filters.orderNo?.trim() || undefined,
         poNumber: filters.poNumber?.trim() || undefined,
+        startDate: filters.startDate || undefined,
+        endDate: filters.endDate || undefined,
         statuses: selectedStatuses.length === 0 ? '__NONE__' : selectedStatuses.join(','),
         procurementType: godownType || undefined,
       };
@@ -416,6 +421,11 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
       title: 'Refreshed',
       description: 'SO Request Queue has been refreshed.',
     });
+  };
+
+  const handleFilterSheetOpenChange = (nextOpen) => {
+    setTempFilters(filters);
+    setShowFilterDialog(nextOpen);
   };
 
   const handleApplyFilters = () => {
@@ -582,9 +592,15 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
     return orders.reduce((groups, order) => {
       let key = 'Unknown';
       if (groupBy === 'customer') {
-        key = order.customer ? `${order.customer.name} (${order.customer.code})` : 'Unknown Customer';
+        key = order.customer
+          ? (order.customer.code ? `${order.customer.name} (${order.customer.code})` : order.customer.name)
+          : 'Unknown Customer';
       } else if (groupBy === 'product') {
-        key = order.lensProduct ? `${order.lensProduct.lens_name} (${order.lensProduct.product_code})` : 'Unknown Product';
+        key = order.lensProduct
+          ? (order.lensProduct.product_code
+              ? `${order.lensProduct.lens_name} (${order.lensProduct.product_code})`
+              : order.lensProduct.lens_name)
+          : 'Unknown Product';
       }
 
       if (!groups[key]) {
@@ -645,7 +661,7 @@ export default function InventoryRequestQueueTab({ refreshKey = 0, godownType = 
 
             <InventoryRequestQueueFilter
               open={showFilterDialog}
-              onOpenChange={setShowFilterDialog}
+              onOpenChange={handleFilterSheetOpenChange}
               filters={tempFilters}
               onFilterChange={setTempFilters}
               onApply={handleApplyFilters}

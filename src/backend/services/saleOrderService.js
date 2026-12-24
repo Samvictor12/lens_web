@@ -40,6 +40,7 @@ import {
 } from '../utils/freeLensApproval.js';
 import {
   buildSaleOrderTextSearchOr,
+  buildOrderDateRange,
 } from '../utils/saleOrderSearch.js';
 import {
   computeSaleOrderReservedTotal,
@@ -893,25 +894,9 @@ export class SaleOrderService {
       if (searchOr) where.OR = searchOr;
     }
 
-    if (startDate || endDate) {
-      where.orderDate = {};
-      // Date-only filters use IST calendar day (12:00 AM – 11:59:59.999 PM IST)
-      const istDayBound = (raw, endOfDay) => {
-        const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})/);
-        if (m) {
-          const suffix = endOfDay ? "T23:59:59.999+05:30" : "T00:00:00.000+05:30";
-          return new Date(`${m[1]}-${m[2]}-${m[3]}${suffix}`);
-        }
-        const d = new Date(raw);
-        if (Number.isNaN(d.getTime())) return d;
-        return d;
-      };
-      if (startDate) {
-        where.orderDate.gte = istDayBound(startDate, false);
-      }
-      if (endDate) {
-        where.orderDate.lte = istDayBound(endDate, true);
-      }
+    const orderDateRange = buildOrderDateRange(startDate, endDate);
+    if (orderDateRange) {
+      where.orderDate = orderDateRange;
     }
 
     return where;
