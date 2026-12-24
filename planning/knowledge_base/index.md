@@ -67,4 +67,5 @@
 | KB-060 | Spot Expenses header on the Expenses tab | PRD-4.38, PRD-4.39, DD-2.1, FD-2.8, req-056 |
 | KB-061 | Dashboard day book uses its own date | PRD-4.41, PRD-4.25, DD-2.1, FD-2.4, req-059 |
 | KB-062 | Expense breakup credit accounts grouped by ledger | PRD-4.42, PRD-4.6, DD-2.1, FD-2.4, req-060 |
+| KB-063 | Vendor opening outstanding JSON upload and clear | PRD-4.43, PRD-4.4, DD-2.1, req-061 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |

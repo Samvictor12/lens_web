@@ -5,7 +5,7 @@ requirements:
   - {id: PRD-4.1, title: "Billing and invoicing merge", status: shipped, module: accounting, line: 48, end: 65, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.1], fd: [FD-2.1]}
   - {id: PRD-4.2, title: "Income and loans workspace", status: shipped, module: accounting, line: 66, end: 76, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
   - {id: PRD-4.3, title: "Customer 360 view", status: shipped, module: accounting, line: 77, end: 87, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.3]}
-  - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 105, end: 119, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
+  - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 112, end: 126, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
   - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 103, end: 115, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
   - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 129, end: 142, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
   - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 164, end: 171, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
@@ -44,7 +44,8 @@ requirements:
   - {id: PRD-4.39, title: "Spot expenses on Expenses and Payments lists", status: shipped, module: accounting, line: 791, end: 805, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-057"}
   - {id: PRD-4.40, title: "Spot expense read-only view", status: shipped, module: accounting, line: 807, end: 819, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-058"}
   - {id: PRD-4.41, title: "Financial dashboard day book date", status: shipped, module: accounting, line: 823, end: 835, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-059"}
-  - {id: PRD-4.42, title: "Expense breakup credit accounts", status: shipped, module: accounting, line: 837, end: 848, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-060"}
+  - {id: PRD-4.42, title: "Expense breakup credit accounts", status: shipped, module: accounting, line: 838, end: 850, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-060"}
+  - {id: PRD-4.43, title: "Vendor opening outstanding from JSON", status: shipped, module: accounting, line: 851, end: 871, tsd: [], dd: [DD-2.1], sd: [], fd: [], note: "req-061"}
 ---
 
 # Project Requirements Document
@@ -846,6 +847,27 @@ Opening an expense category on the Financial Dashboard lists the accounts credit
 - Those lines are grouped by ledger, not one row per payment.
 - Every category in the breakup uses the same grouping.
 - Categories with a zero amount stay hidden, and the list fills the section.
+
+## PRD-4.43 Vendor opening outstanding from JSON
+
+**Status:** shipped (`req-061`, 2026-12-23). Extends PRD-4.4.
+
+Vendor outstanding still to pay is loaded the same way as customer opening outstanding: a JSON file and an npm command that can run on the server in the background. The file is filled from the pending list: Vendor, Amount, Month.
+
+Upload reads that JSON and creates one outstanding vendor bill per row that has a vendor and an amount. The bill needs no purchase order and no invoice copy. It posts the liability on the vendor ledger so Record Payment can close it later. The amount is the bill total and tax is zero. A month written as SEP OCT is marked as September, and the bill date is the last day of September 2026. A single month uses the last day of that month in 2026. A blank month uses the cutover date. A row with no amount is skipped. A second upload of the same row does not create a second bill.
+
+A separate npm command clears only the vendor outstanding bills created by that upload and reverses their ledger posting, so a corrected file can be uploaded again. Customer opening outstanding and ordinary vendor bills are left in place.
+
+### Acceptance
+
+- A JSON file holds the vendor pending rows: Bonzer 455708 September, Parekh Opticals 76020 October, Sri Jain Optics & Daughters 40298.31 September, Sri Jain Optics & Daughters 7875 November, GKB Vision PVT Ltd 239358 with a blank month. Matha ji has no amount and is not loaded.
+- An npm upload command reads that JSON and can be run on the server the same way as customer opening outstanding.
+- Upload creates an outstanding vendor bill for each row with an amount, with no purchase order and no invoice copy, and the vendor ledger shows the liability.
+- Record Payment can allocate against those bills.
+- Two rows for Sri Jain Optics & Daughters create two bills.
+- A second upload of the same file does not duplicate a bill.
+- An npm clear command removes only those uploaded vendor outstanding bills and reverses their ledger posting.
+- Customer opening outstanding, Register Bill, Raise from a purchase order, and Record Payment stay as they are.
 
 ## Shipped index (legacy)
 
