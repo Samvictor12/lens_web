@@ -301,6 +301,7 @@ model Vendor {
   // Default fields
   active_status         Boolean                @default(true)
   delete_status         Boolean                @default(false)
+  other_vendor          Boolean                @default(true)
   notes                 String?
   createdAt             DateTime               @default(now())
   createdBy             Int
@@ -2300,6 +2301,7 @@ model Expense {
   logs          ExpenseLog[]
   paymentItems  VendorPaymentVoucherItem[] @relation("vendorPaymentExpenseItems")
   indirectPaymentItems IndirectExpensePaymentVoucherItem[] @relation("indirectExpensePaymentItems")
+  spotExpense   SpotExpense?
 
   @@index([expenseDate])
   @@index([categoryId])
@@ -2307,7 +2309,7 @@ model Expense {
   @@index([liabilityLedgerId])
 }
 
-// One spot expense and exactly two journals (referenceType SPOT_EXPENSE). Not an Expense row.
+// Spot expense shortcut: SpotExpense + PAID Expense + payment voucher, two SPOT_EXPENSE journals.
 model SpotExpense {
   id                  Int      @id @default(autoincrement())
   spotExpenseNumber   String   @unique
@@ -2318,6 +2320,8 @@ model SpotExpense {
   notes               String?  @db.Text
   attachments         Json?
   postingDate         DateTime
+  expenseId           Int?     @unique
+  paymentVoucherId    Int?     @unique
   active_status       Boolean  @default(true)
   delete_status       Boolean  @default(false)
   createdAt           DateTime @default(now())
@@ -2327,6 +2331,8 @@ model SpotExpense {
   category            ExpenseCategory @relation(fields: [categoryId], references: [id])
   expenseForLedger    Ledger   @relation("spotExpenseForLedger", fields: [expenseForLedgerId], references: [id])
   paidThroughLedger   Ledger   @relation("spotExpensePaidThroughLedger", fields: [paidThroughLedgerId], references: [id])
+  expense             Expense? @relation(fields: [expenseId], references: [id])
+  paymentVoucher      IndirectExpensePaymentVoucher? @relation(fields: [paymentVoucherId], references: [id])
   createdByUser       User     @relation("spotExpenseCreatedBy", fields: [createdBy], references: [id])
   updatedByUser       User?    @relation("spotExpenseUpdatedBy", fields: [updatedBy], references: [id])
 
@@ -2359,6 +2365,7 @@ model IndirectExpensePaymentVoucher {
   createdByUser     User     @relation("iepvCreatedBy", fields: [createdBy], references: [id])
   updatedByUser     User?    @relation("iepvUpdatedBy", fields: [updatedBy], references: [id])
   items             IndirectExpensePaymentVoucherItem[]
+  spotExpense       SpotExpense?
 
   @@index([liabilityLedgerId])
   @@index([paymentDate])

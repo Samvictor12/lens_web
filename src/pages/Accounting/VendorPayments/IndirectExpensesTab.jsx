@@ -32,7 +32,7 @@ function spotToExpenseRow(spot) {
     expenseNumber: spot.spotExpenseNumber,
     liabilityLedger: spot.expenseForLedger,
     category: spot.category,
-    expenseDate: spot.postingDate,
+    expenseDate: spot.expenseDate || spot.postingDate,
     amount: spot.amount,
     outstanding: 0,
     vendorExpenseStatus: "PAID",
@@ -63,7 +63,7 @@ function rowSearchHaystack(row) {
     .toLowerCase();
 }
 
-export default function IndirectExpensesTab({ filters, refreshKey = 0, onSpotRowClick }) {
+export default function IndirectExpensesTab({ filters, refreshKey = 0, onExpenseRowClick }) {
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const [rows, setRows] = useState([]);
@@ -124,7 +124,7 @@ export default function IndirectExpensesTab({ filters, refreshKey = 0, onSpotRow
         getVendorIndirectExpenses(params),
         includeSpots ? listSpotExpenses(spotParams) : Promise.resolve({ data: [] }),
       ]);
-      const expenseRows = res.data || [];
+      const expenseRows = (res.data || []).map((row) => ({ ...row, rowKind: "marked" }));
       const spotRows = (Array.isArray(spotRes?.data) ? spotRes.data : []).map(spotToExpenseRow);
       setRows([...expenseRows, ...spotRows]);
     } catch {
@@ -257,13 +257,14 @@ export default function IndirectExpensesTab({ filters, refreshKey = 0, onSpotRow
           fillHeight={!isMobile}
           getRowId={(row) => (row.rowKind === "spot" ? `spot-expense-${row.id}` : row.id)}
           onRowClick={
-            onSpotRowClick
+            onExpenseRowClick
               ? (row) => {
-                  if (row?.rowKind === "spot") onSpotRowClick(row.id);
+                  if (row?.rowKind === "spot") onExpenseRowClick({ kind: "spot", id: row.id });
+                  else onExpenseRowClick({ kind: "marked", id: row.id });
                 }
               : undefined
           }
-          isRowClickable={(row) => row.rowKind === "spot"}
+          isRowClickable={() => Boolean(onExpenseRowClick)}
           emptyMessage="No indirect expenses for the selected filters."
         />
       </div>

@@ -6,7 +6,7 @@ requirements:
   - {id: PRD-4.2, title: "Income and loans workspace", status: shipped, module: accounting, line: 66, end: 76, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1, SD-2.2], fd: [FD-2.2]}
   - {id: PRD-4.3, title: "Customer 360 view", status: shipped, module: accounting, line: 77, end: 87, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.3]}
   - {id: PRD-4.4, title: "Vendor and payments restructure", status: shipped, module: accounting, line: 112, end: 126, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
-  - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 103, end: 115, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
+  - {id: PRD-4.5, title: "Vendor indirect expenses accrual", status: shipped, module: accounting, line: 129, end: 140, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.1]}
   - {id: PRD-4.6, title: "Finance dashboard", status: shipped, module: accounting, line: 129, end: 142, tsd: [TSD-1.1], dd: [DD-1.1, DD-2.1], sd: [SD-1.1], fd: [FD-2.4]}
   - {id: PRD-4.7, title: "Business intelligence Finance and Lab", status: draft, module: accounting, line: 164, end: 171, tsd: [], dd: [], sd: [], fd: [], note: "HOLD"}
   - {id: PRD-4.8, title: "Inventory Audit and dashboard overhaul", status: shipped, module: inventory, line: 172, end: 184, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-2.5]}
@@ -39,13 +39,17 @@ requirements:
   - {id: PRD-4.34, title: "Operations header date, customer, and product", status: shipped, module: sales, line: 689, end: 709, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-052"}
   - {id: PRD-4.35, title: "Operations date defaults to the current month", status: shipped, module: sales, line: 711, end: 728, tsd: [], dd: [DD-2.2], sd: [], fd: [FD-2.6], note: "req-053"}
   - {id: PRD-4.36, title: "Raise vendor outstanding from awaiting bills", status: shipped, module: accounting, line: 729, end: 747, tsd: [], dd: [DD-2.1], sd: [], fd: [], note: "req-054"}
-  - {id: PRD-4.37, title: "Spot expenses", status: shipped, module: accounting, line: 750, end: 773, tsd: [], dd: [DD-2.1], sd: [SD-2.3], fd: [FD-2.8], note: "req-055"}
-  - {id: PRD-4.38, title: "Spot expenses on the Expenses tab", status: shipped, module: accounting, line: 776, end: 788, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-056"}
-  - {id: PRD-4.39, title: "Spot expenses on Expenses and Payments lists", status: shipped, module: accounting, line: 791, end: 805, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-057"}
-  - {id: PRD-4.40, title: "Spot expense read-only view", status: shipped, module: accounting, line: 807, end: 819, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-058"}
-  - {id: PRD-4.41, title: "Financial dashboard day book date", status: shipped, module: accounting, line: 823, end: 835, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-059"}
-  - {id: PRD-4.42, title: "Expense breakup credit accounts", status: shipped, module: accounting, line: 838, end: 850, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-060"}
-  - {id: PRD-4.43, title: "Vendor opening outstanding from JSON", status: shipped, module: accounting, line: 851, end: 871, tsd: [], dd: [DD-2.1], sd: [], fd: [], note: "req-061"}
+  - {id: PRD-4.37, title: "Spot expenses", status: shipped, module: accounting, line: 756, end: 780, tsd: [], dd: [DD-2.1], sd: [SD-2.3], fd: [FD-2.8], note: "req-055"}
+  - {id: PRD-4.38, title: "Spot expenses on the Expenses tab", status: shipped, module: accounting, line: 782, end: 795, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-056"}
+  - {id: PRD-4.39, title: "Spot expenses on Expenses and Payments lists", status: shipped, module: accounting, line: 795, end: 810, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-057"}
+  - {id: PRD-4.40, title: "Spot expense read-only view", status: shipped, module: accounting, line: 812, end: 825, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.8], note: "req-058"}
+  - {id: PRD-4.41, title: "Financial dashboard day book date", status: shipped, module: accounting, line: 825, end: 838, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-059"}
+  - {id: PRD-4.42, title: "Expense breakup credit accounts", status: shipped, module: accounting, line: 839, end: 851, tsd: [], dd: [DD-2.1], sd: [], fd: [FD-2.4], note: "req-060"}
+  - {id: PRD-4.43, title: "Vendor opening outstanding from JSON", status: shipped, module: accounting, line: 852, end: 872, tsd: [], dd: [DD-2.1], sd: [], fd: [], note: "req-061"}
+  - {id: PRD-4.44, title: "Vendor master Other Vendor flag and PO Lens-supplier filter", status: shipped, module: procurement, line: 873, end: 890, tsd: [TSD-1.1], dd: [DD-1.1], sd: [SD-1.1], fd: [FD-1.1], note: "req-062"}
+  - {id: PRD-4.45, title: "Spot expense create shortcut; view and edit via Expense and Payment", status: shipped, module: accounting, line: 894, end: 907, tsd: [], dd: [DD-2.1], sd: [SD-2.3], fd: [FD-2.8], note: "req-063, req-064"}
+  - {id: PRD-4.46, title: "Shared Spot reference and notes; tab-specific expense and payment edit", status: shipped, module: accounting, line: 909, end: 922, tsd: [], dd: [DD-2.1], sd: [SD-2.3], fd: [FD-2.8], note: "req-065"}
+  - {id: PRD-4.47, title: "Paid expense amount confirm and payment popup from the expense form", status: shipped, module: accounting, line: 924, end: 937, tsd: [], dd: [DD-2.1], sd: [SD-2.3], fd: [FD-2.8], note: "req-066"}
 ---
 
 # Project Requirements Document
@@ -868,6 +872,69 @@ A separate npm command clears only the vendor outstanding bills created by that 
 - A second upload of the same file does not duplicate a bill.
 - An npm clear command removes only those uploaded vendor outstanding bills and reverses their ledger posting.
 - Customer opening outstanding, Register Bill, Raise from a purchase order, and Record Payment stay as they are.
+
+## PRD-4.44 Vendor master Other Vendor flag and PO Lens-supplier filter
+
+**Status:** shipped (`req-062`, 2026-12-24). Extends vendor master and purchase-order vendor selection.
+
+Vendor Master gets an **Other Vendor** option. It is checked by default on create, and existing vendors without the flag are treated as Other Vendor until someone unchecks them. Unchecking Other Vendor saves the vendor as a Lens Supplier. Checking it again saves the vendor as an Other Vendor.
+
+Purchase Order vendor selection lists only Lens Suppliers: vendors whose Other Vendor flag is unchecked. Other Vendors stay in Vendor Master and on other screens that already list vendors, but they do not appear in the PO vendor picker.
+
+### Acceptance
+
+- Vendor Master create and edit include an Other Vendor option.
+- Other Vendor is selected/checked by default when creating a vendor.
+- Existing vendors without the flag are treated as Other Vendor (checked) until explicitly unchecked.
+- Unchecking Other Vendor saves the vendor as a Lens Supplier.
+- Re-checking Other Vendor saves the vendor as an Other Vendor again.
+- PO vendor selection shows only vendors with Other Vendor unchecked.
+- Vendors with Other Vendor checked do not appear in the PO vendor picker.
+
+## PRD-4.45 Spot expense create shortcut; view and edit via Expense and Payment
+
+**Status:** shipped (`req-063`, 2026-12-24; dialog restore `req-064`, 2026-12-25). Extends shipped PRD-4.37, PRD-4.38, PRD-4.39, and PRD-4.40.
+
+Spot Expenses is a create-only shortcut for mark-then-pay. The create form is two columns: Mark expense fields (Expense for, Category, Amount, Bill date, Due date, Description, Reference No., Notes) and Pay expense fields (Total Payment Amount locked to Amount, Payment Date, Payment Method, Payment Account, Reference No., Notes). Attachments stay optional. Save writes one Spot Expense, a PAID Expense, and a payment voucher, all numbered `SPE-YYYY-NNNN`, and posts the two `SPOT_EXPENSE` journals. Existing `SPX-` records keep their numbers. Viewing or editing a Spot Expense opens the Expense form and the Payment form for that pair. The Spot Expenses create screen is not used for view or edit. Mark Expense, Pay Expense Bill, and Add Expense stay as they are.
+
+### Acceptance
+
+- Spot Expenses on the Expenses tab opens a create-only two-column Mark and Pay form.
+- Save is blocked until the required Mark and Pay fields are set and Amount is greater than zero.
+- A new save numbers the Spot Expense, Expense, and payment voucher `SPE-YYYY-NNNN`.
+- The saved Spot Expense appears on the Expenses list as Paid with outstanding zero, and on the Payments list. The linked Expense is not a second Expenses-list row.
+- Clicking a Spot Expense on Expenses or Payments opens one modal with the Expense form and the Payment form, not the Spot Expenses create screen. Close or Escape dismisses both forms.
+- Mark Expense still uses `EXP-`, Pay Expense Bill still uses `IEPV-`, and Add Expense is unchanged.
+
+## PRD-4.46 Shared Spot reference and notes; tab-specific expense and payment edit
+
+**Status:** shipped (`req-065`, 2026-12-25). Extends shipped PRD-4.5, PRD-4.38, PRD-4.40, and PRD-4.45.
+
+Spot Expenses create uses one Reference No. and one Notes field. Save writes those values onto both the Expense and the Payment. After save, clicking a Spot expense or a marked expense on the Expenses tab opens the Mark Expense form. Clicking a Spot payment or an expense payment on the Payments tab opens the Payment form. View is read-only. Edit saves the document and reverse-and-reposts the connected ledger transactions. PO / vendor-bill expenses and vendor-bill payments do not get this expense Edit.
+
+### Acceptance
+
+- Spot Expenses create form has one Reference No. and one Notes field; save writes those values to both the Expense and the Payment.
+- Clicking a Spot expense or another marked expense on the Expenses tab opens the Mark Expense form, not the Spot create form and not both forms together.
+- Clicking a Spot expense payment or another expense payment on the Payments tab opens the Payment form.
+- A marked expense on the Expenses tab can be edited, and save updates the ledger transactions connected to that expense.
+- An expense payment on the Payments tab can be edited, and save updates the ledger transactions connected to that payment.
+- PO / vendor-bill expenses do not get this expense Edit action.
+
+## PRD-4.47 Paid expense amount confirm and payment popup from the expense form
+
+**Status:** shipped (`req-066`, 2026-12-25). Extends shipped PRD-4.5, PRD-4.45, and PRD-4.46.
+
+When a paid, partially paid, or Spot expense is edited and Amount changes, save asks the user to confirm. Cancel writes neither the payment nor the expense. After confirm, the linked payment is updated first, then the expense. The expense form has a Payment action that opens the payment popup for that same Spot or latest linked IEPV, so payment and expense can be updated without switching to the Payments tab. Unpaid marked expenses still save an amount change with no confirm. Vendor Bills and vendor-bill payments stay unchanged.
+
+### Acceptance
+
+- Editing a paid or partially paid expense and changing the amount asks the user to confirm before save.
+- After the user confirms, the linked payment is updated first, then the expense is saved.
+- If the user cancels the confirmation, neither the payment nor the expense is changed.
+- The expense form has an action that opens the payment popup for that same expense.
+- From that payment popup the user can update the payment, then continue editing the expense, without switching to the Payments tab.
+- Vendor Bills and vendor-bill payments stay unchanged.
 
 ## Shipped index (legacy)
 

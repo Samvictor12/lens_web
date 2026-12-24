@@ -52,6 +52,7 @@ import VendorLedgerTab from "./VendorLedgerTab";
 import IndirectExpensesTab from "./IndirectExpensesTab";
 import SpotExpenseDialog from "../Expenses/SpotExpenseDialog";
 import { listSpotExpenses } from "@/services/spotExpense";
+import { listVendorIndirectExpensePayments } from "@/services/vendorIndirectExpense";
 import { VENDOR_INVOICE_LIST_STATUS_FILTER_OPTIONS } from "./VendorPayments.constants";
 
 function ledgerCodeName(ledger) {
@@ -68,8 +69,25 @@ function spotPaymentRow(spot) {
     id: spot.id,
     voucherNumber: spot.spotExpenseNumber || "",
     postingDate: spot.postingDate,
+    paymentDate: spot.paymentDate || spot.postingDate,
     vendorLabel: `${expenseFor} paid by ${paidThrough}`,
     amount: spot.amount,
+  };
+}
+
+function iepvPaymentRow(voucher) {
+  const expenseFor = ledgerCodeName(voucher.liabilityLedger);
+  const paidThrough = ledgerCodeName(voucher.bankLedger);
+  return {
+    rowKind: "iepv",
+    id: voucher.id,
+    voucherNumber: voucher.voucherNumber || "",
+    paymentDate: voucher.paymentDate,
+    vendorLabel: `${expenseFor} paid by ${paidThrough}`,
+    amount: voucher.totalAmount,
+    totalAmount: voucher.totalAmount,
+    paymentMethod: voucher.paymentMethod,
+    referenceNo: voucher.referenceNo,
   };
 }
 
@@ -115,7 +133,10 @@ export default function VendorPaymentsMain() {
   const [markExpenseOpen, setMarkExpenseOpen] = useState(false);
   const [payExpenseBillOpen, setPayExpenseBillOpen] = useState(false);
   const [spotExpenseOpen, setSpotExpenseOpen] = useState(false);
-  const [spotExpenseId, setSpotExpenseId] = useState(null);
+  const [expenseView, setExpenseView] = useState(null);
+  const [paymentView, setPaymentView] = useState(null);
+  const [expensePaymentPopup, setExpensePaymentPopup] = useState(null);
+  const [expensePaidRefreshKey, setExpensePaidRefreshKey] = useState(0);
   const [debitNoteCreateOpen, setDebitNoteCreateOpen] = useState(false);
   const [vendors, setVendors] = useState([]);
   const [products, setProducts] = useState([]);
@@ -252,14 +273,16 @@ export default function VendorPaymentsMain() {
         ...(filters.startDate && { from: filters.startDate }),
         ...(filters.endDate && { to: filters.endDate }),
       };
-      const [res, spotRes] = await Promise.all([
+      const [res, spotRes, iepvRes] = await Promise.all([
         getVendorPayments(params),
         filters.vendorId ? Promise.resolve({ data: [] }) : listSpotExpenses(spotParams),
+        filters.vendorId ? Promise.resolve({ data: [] }) : listVendorIndirectExpensePayments(spotParams),
       ]);
       const voucherRows = res.data || [];
       const spotRows = (Array.isArray(spotRes?.data) ? spotRes.data : []).map(spotPaymentRow);
-      setPayments([...spotRows, ...voucherRows]);
-      setTotalCount(res.pagination?.total ?? voucherRows.length);
+      const iepvRows = (Array.isArray(iepvRes?.data) ? iepvRes.data : []).map(iepvPaymentRow);
+      setPayments([...spotRows, ...iepvRows, ...voucherRows]);
+      setTotalCount((res.pagination?.total ?? voucherRows.length) + spotRows.length + iepvRows.length);
     } catch {
       toast({ variant: "destructive", title: "Failed to load payments" });
     } finally {
@@ -365,6 +388,45 @@ export default function VendorPaymentsMain() {
     }
   }, []);
 
+  const closeExpenseForms = useCallback(() => {
+    setMarkExpenseOpen(false);
+    setExpenseView(null);
+    setExpensePaymentPopup(null);
+  }, []);
+
+  const closePaymentForms = useCallback(() => {
+    setPayExpenseBillOpen(false);
+    setPaymentView(null);
+    setExpensePaymentPopup(null);
+  }, []);
+
+  const closeExpensePaymentPopup = useCallback(() => {
+    setExpensePaymentPopup(null);
+    setExpensePaidRefreshKey((key) => key + 1);
+    setRefreshKey((k) => k + 1);
+  }, []);
+
+  const openPaymentFromExpense = useCallback((target) => {
+    if (!target?.kind || target.id == null || target.id === "") return;
+    setExpensePaymentPopup({ kind: target.kind, id: target.id, mode: "edit" });
+  }, []);
+
+  const openExpenseView = (kind, id) => {
+    setSpotExpenseOpen(false);
+    setPayExpenseBillOpen(false);
+    setPaymentView(null);
+    setMarkExpenseOpen(false);
+    setExpenseView({ kind, id, mode: "view" });
+  };
+
+  const openPaymentView = (kind, id) => {
+    setSpotExpenseOpen(false);
+    setMarkExpenseOpen(false);
+    setExpenseView(null);
+    setPayExpenseBillOpen(false);
+    setPaymentView({ kind, id, mode: "view" });
+  };
+
   const headerActions = useMemo(() => {
     switch (activeTab) {
       case "awaiting":
@@ -390,19 +452,30 @@ export default function VendorPaymentsMain() {
             icon: Wallet,
             testId: "spot-expenses-open",
             onClick: () => {
-              setSpotExpenseId(null);
+              closeExpenseForms();
+              closePaymentForms();
               setSpotExpenseOpen(true);
             },
           },
           {
             label: "Mark Expense",
             icon: Banknote,
-            onClick: () => setMarkExpenseOpen(true),
+            onClick: () => {
+              closeExpenseForms();
+              closePaymentForms();
+              setSpotExpenseOpen(false);
+              setMarkExpenseOpen(true);
+            },
           },
           {
             label: "Pay Expense Bill",
             icon: CreditCard,
-            onClick: () => setPayExpenseBillOpen(true),
+            onClick: () => {
+              closeExpenseForms();
+              closePaymentForms();
+              setSpotExpenseOpen(false);
+              setPayExpenseBillOpen(true);
+            },
           },
         ];
       case "debitNotes":
@@ -416,10 +489,17 @@ export default function VendorPaymentsMain() {
       default:
         return [];
     }
-  }, [activeTab, openCreateInvoice, openRecordPayment]);
+  }, [activeTab, openCreateInvoice, openRecordPayment, closeExpenseForms, closePaymentForms]);
 
   const handleViewPayment = async (p) => {
-    if (p?.rowKind === "spot") return;
+    if (p?.rowKind === "spot") {
+      openPaymentView("spot", p.id);
+      return;
+    }
+    if (p?.rowKind === "iepv") {
+      openPaymentView("iepv", p.id);
+      return;
+    }
     setLoadingDetail(true);
     setDetailOpen(true);
     try {
@@ -773,10 +853,7 @@ export default function VendorPaymentsMain() {
           <IndirectExpensesTab
             filters={filters}
             refreshKey={refreshKey}
-            onSpotRowClick={(id) => {
-              setSpotExpenseId(id);
-              setSpotExpenseOpen(true);
-            }}
+            onExpenseRowClick={({ kind, id }) => openExpenseView(kind, id)}
           />
         </TabsContent>
 
@@ -802,7 +879,13 @@ export default function VendorPaymentsMain() {
             <Table
               data={payments}
               columns={columns}
-              getRowId={(row) => (row.rowKind === "spot" ? `spot-expense-${row.id}` : row.id)}
+              getRowId={(row) => (
+                row.rowKind === "spot"
+                  ? `spot-expense-${row.id}`
+                  : row.rowKind === "iepv"
+                    ? `iepv-${row.id}`
+                    : row.id
+              )}
               pageIndex={pageIndex}
               pageSize={pageSize}
               totalCount={totalCount}
@@ -812,6 +895,11 @@ export default function VendorPaymentsMain() {
                 setPageIndex(0);
               }}
               loading={isLoadingPayments}
+              onRowClick={(row) => {
+                if (row?.rowKind === "spot") openPaymentView("spot", row.id);
+                if (row?.rowKind === "iepv") openPaymentView("iepv", row.id);
+              }}
+              isRowClickable={(row) => row.rowKind === "spot" || row.rowKind === "iepv"}
               sorting={sorting}
               setSorting={setSorting}
               pagination
@@ -894,25 +982,70 @@ export default function VendorPaymentsMain() {
 
       <SpotExpenseDialog
         open={spotExpenseOpen}
-        spotExpenseId={spotExpenseId}
-        onOpenChange={(next) => {
-          setSpotExpenseOpen(next);
-          if (!next) setSpotExpenseId(null);
-        }}
+        onOpenChange={setSpotExpenseOpen}
         onSaved={() => setRefreshKey((k) => k + 1)}
       />
 
       <MarkIndirectExpenseDialog
-        open={markExpenseOpen}
-        onOpenChange={setMarkExpenseOpen}
-        onCreated={handleRefresh}
+        open={markExpenseOpen || Boolean(expenseView)}
+        onOpenChange={(next) => {
+          if (!next) closeExpenseForms();
+        }}
+        spotExpenseId={expenseView?.kind === "spot" ? expenseView.id : null}
+        expenseId={expenseView?.kind === "marked" ? expenseView.id : null}
+        mode={expenseView ? expenseView.mode : "create"}
+        onRequestEdit={() => setExpenseView((current) => (current ? { ...current, mode: "edit" } : current))}
+        onOpenPayment={openPaymentFromExpense}
+        paidAmountRefreshKey={expensePaidRefreshKey}
+        onCreated={() => {
+          setRefreshKey((k) => k + 1);
+          closeExpenseForms();
+        }}
       />
 
       <PayExpenseBillDialog
-        open={payExpenseBillOpen}
-        onOpenChange={setPayExpenseBillOpen}
+        open={payExpenseBillOpen || Boolean(paymentView) || Boolean(expensePaymentPopup)}
+        onOpenChange={(next) => {
+          if (next) return;
+          if (expensePaymentPopup) {
+            closeExpensePaymentPopup();
+            return;
+          }
+          closePaymentForms();
+        }}
         bankLedgers={bankLedgers}
-        onCreated={handleRefresh}
+        spotExpenseId={
+          expensePaymentPopup?.kind === "spot"
+            ? expensePaymentPopup.id
+            : paymentView?.kind === "spot"
+              ? paymentView.id
+              : null
+        }
+        paymentVoucherId={
+          expensePaymentPopup?.kind === "iepv"
+            ? expensePaymentPopup.id
+            : paymentView?.kind === "iepv"
+              ? paymentView.id
+              : null
+        }
+        mode={expensePaymentPopup ? expensePaymentPopup.mode : paymentView ? paymentView.mode : "create"}
+        stacked={Boolean(expensePaymentPopup)}
+        onRequestEdit={() => {
+          if (expensePaymentPopup) {
+            setExpensePaymentPopup((current) => (current ? { ...current, mode: "edit" } : current));
+            return;
+          }
+          setPaymentView((current) => (current ? { ...current, mode: "edit" } : current));
+        }}
+        onCreated={() => {
+          if (expensePaymentPopup) {
+            if (activeTab === "payments") fetchPayments();
+            return;
+          }
+          setRefreshKey((k) => k + 1);
+          closePaymentForms();
+          if (activeTab === "payments") fetchPayments();
+        }}
       />
 
       <VendorPaymentDetailDialog

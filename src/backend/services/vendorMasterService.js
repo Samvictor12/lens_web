@@ -60,6 +60,9 @@ export class VendorMasterService {
             gstin: vendorData.gstin,
             active_status: vendorData.active_status,
             delete_status: vendorData.delete_status || false,
+            other_vendor: vendorData.other_vendor !== undefined && vendorData.other_vendor !== null
+              ? vendorData.other_vendor
+              : true,
             notes: vendorData.notes,
             createdBy: vendorData.createdBy,
             // updatedBy is optional - only set on updates, not on create
@@ -458,12 +461,14 @@ export class VendorMasterService {
    * Get vendor master dropdown list (for forms)
    * @returns {Promise<Array>} Simple vendor list for dropdowns
    */
-  async getVendorDropdown() {
+  async getVendorDropdown(options = {}) {
     try {
+      const lensSupplierOnly = options.lensSupplier === true;
       const vendors = await prisma.vendor.findMany({
         where: {
           active_status: true,
           delete_status: false,
+          ...(lensSupplierOnly ? { other_vendor: false } : {}),
         },
         select: {
           id: true,

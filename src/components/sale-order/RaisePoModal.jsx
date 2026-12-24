@@ -96,7 +96,7 @@ export default function RaisePoModal({
     const defaults = defaultEyeSelection(summary);
     setSelectRight(defaults.rightEye);
     setSelectLeft(defaults.leftEye);
-    getVendorDropdown()
+    getVendorDropdown({ lensSupplier: true })
       .then((res) => {
         if (res.success) setVendors(res.data || []);
       })

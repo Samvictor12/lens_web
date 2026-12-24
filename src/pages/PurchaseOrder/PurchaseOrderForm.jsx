@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { ArrowLeft, Save, Edit, X, Package, PackageCheck, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -70,6 +70,14 @@ export default function PurchaseOrderForm() {
     return buildDefaultDeliverySchedule(orderDate, leadDays);
   };
   const [vendors, setVendors] = useState([]);
+  const [currentPoVendor, setCurrentPoVendor] = useState(null);
+  const vendorOptions = useMemo(() => {
+    if (!currentPoVendor) return vendors;
+    const exists = vendors.some(
+      (v) => String(v.id ?? v.value) === String(currentPoVendor.id)
+    );
+    return exists ? vendors : [...vendors, currentPoVendor];
+  }, [vendors, currentPoVendor]);
   const [saleOrders, setSaleOrders] = useState([]);
   const [lensProducts, setLensProducts] = useState([]);
   const [lensCategories, setLensCategories] = useState([]);
@@ -97,7 +105,7 @@ export default function PurchaseOrderForm() {
           lensCoatingResponse,
           lensTintingResponse,
         ] = await Promise.all([
-          getVendorDropdown(),
+          getVendorDropdown({ lensSupplier: true }),
           getSaleOrdersDropdown(),
           getLensProductsDropdown(),
           getLensCategoriesDropdown(),
@@ -432,6 +440,16 @@ export default function PurchaseOrderForm() {
 
             setFormData(poData);
             setOriginalData(poData);
+            if (po.vendor) {
+              setCurrentPoVendor({
+                id: po.vendor.id,
+                name: `${po.vendor.name} (${po.vendor.code})${
+                  po.vendor.city ? ` - ${po.vendor.city}` : ""
+                }`,
+                code: po.vendor.code,
+                phone: po.vendor.phone,
+              });
+            }
           } else {
             toast({
               title: "Error",
@@ -944,7 +962,7 @@ export default function PurchaseOrderForm() {
             <FormSelect
               label="Vendor"
               name="vendorId"
-              options={vendors}
+              options={vendorOptions}
               value={formData.vendorId}
               onChange={handleVendorChange}
               placeholder="Select vendor"
@@ -1131,7 +1149,7 @@ export default function PurchaseOrderForm() {
             <FormSelect
               label="Vendor"
               name="vendorId"
-              options={vendors}
+              options={vendorOptions}
               value={formData.vendorId}
               onChange={handleVendorChange}
               placeholder="Select vendor"

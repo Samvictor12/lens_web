@@ -15,49 +15,34 @@ import { FormSelect } from "@/components/ui/form-select";
 import { useToast } from "@/hooks/use-toast";
 import { getExpenseCategories } from "@/services/expense";
 import { getCashBankLedgers, getLiabilityPostingLedgers } from "@/services/ledger";
-import { createSpotExpense, getSpotExpense, spotExpenseFileUrl } from "@/services/spotExpense";
+import { createSpotExpense } from "@/services/spotExpense";
 import { formatCashBankLedgerLabel } from "@/utils/cashBankLedgerLabel";
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "../VendorPayments/VendorPayments.constants";
+
+const today = () => new Date().toISOString().split("T")[0];
 
 const emptyForm = {
-  amount: "",
+  liabilityLedgerId: "",
   categoryId: "",
-  expenseForLedgerId: "",
-  paidThroughLedgerId: "",
+  amount: "",
+  expenseDate: today(),
+  dueDate: "",
+  description: "",
+  referenceNo: "",
   notes: "",
+  paymentDate: today(),
+  paymentMethod: PAYMENT_METHODS[0],
+  bankLedgerId: "",
 };
+
+const paymentMethodOptions = PAYMENT_METHODS.map((m) => ({
+  id: m,
+  name: PAYMENT_METHOD_LABELS[m],
+}));
 
 function formatLiabilityLabel(ledger) {
   if (!ledger) return "";
   return `${ledger.ledgerCode} — ${ledger.ledgerName}`;
-}
-
-function withSavedOption(options, id, label) {
-  if (id == null || id === "") return options;
-  const key = String(id);
-  if ((options || []).some((option) => String(option.id ?? option.value) === key)) return options;
-  return [...(options || []), { id: key, name: label || key }];
-}
-
-async function attachmentPreviews(attachments) {
-  const previews = [];
-  for (const file of attachments || []) {
-    const remote = spotExpenseFileUrl(file.previewUrl || file.url);
-    const name = file.fileName || "attachment";
-    try {
-      const response = await fetch(remote);
-      if (!response.ok) throw new Error("preview failed");
-      const blob = await response.blob();
-      previews.push({
-        key: remote,
-        name,
-        mimeType: file.mimeType || blob.type,
-        url: URL.createObjectURL(blob),
-      });
-    } catch {
-      previews.push({ key: remote || name, name, mimeType: file.mimeType, url: remote });
-    }
-  }
-  return previews;
 }
 
 function isImage(mimeType, name) {
@@ -89,18 +74,17 @@ function FilePreview({ name, mimeType, url }) {
   );
 }
 
-export default function SpotExpenseDialog({ open, onOpenChange, onSaved, spotExpenseId = null }) {
+export default function SpotExpenseDialog({ open, onOpenChange, onSaved }) {
   const { toast } = useToast();
   const fileInputRef = useRef(null);
-  const viewMode = spotExpenseId != null && spotExpenseId !== "";
   const [form, setForm] = useState(emptyForm);
   const [categories, setCategories] = useState([]);
   const [expenseForOptions, setExpenseForOptions] = useState([]);
   const [paidThroughOptions, setPaidThroughOptions] = useState([]);
   const [localFiles, setLocalFiles] = useState([]);
-  const [savedPreviews, setSavedPreviews] = useState([]);
   const [saving, setSaving] = useState(false);
-  const fieldsDisabled = viewMode || savedPreviews.length > 0;
+
+  const set = (key, val) => setForm((current) => ({ ...current, [key]: val }));
 
   const revokeAll = (items) => {
     for (const item of items || []) {
@@ -110,26 +94,18 @@ export default function SpotExpenseDialog({ open, onOpenChange, onSaved, spotExp
 
   useEffect(() => {
     if (!open) {
-      setForm(emptyForm);
+      setForm({ ...emptyForm, expenseDate: today(), paymentDate: today() });
       setLocalFiles((current) => {
-        revokeAll(current);
-        return [];
-      });
-      setSavedPreviews((current) => {
         revokeAll(current);
         return [];
       });
       return undefined;
     }
-    setForm(emptyForm);
+    setForm({ ...emptyForm, expenseDate: today(), paymentDate: today() });
     if (fileInputRef.current) fileInputRef.current.value = "";
 
     let cancelled = false;
     (async () => {
-      let nextCategories = [];
-      let nextExpenseFor = [];
-      let nextPaidThrough = [];
-      let optionsLoaded = false;
       try {
         const [catRes, liabilityLedgers, cashBankLedgers] = await Promise.all([
           getExpenseCategories(),
@@ -138,65 +114,29 @@ export default function SpotExpenseDialog({ open, onOpenChange, onSaved, spotExp
         ]);
         if (cancelled) return;
         const list = catRes?.success ? catRes.data : catRes?.data || catRes;
-        nextCategories = (Array.isArray(list) ? list : []).filter(
-          (category) => category.active_status !== false && category.delete_status !== true
+        setCategories(
+          (Array.isArray(list) ? list : []).filter(
+            (category) =>
+              category.active_status !== false &&
+              category.delete_status !== true &&
+              (category.expenseType === "INDIRECT" || !category.expenseType)
+          )
         );
-        nextExpenseFor = (Array.isArray(liabilityLedgers) ? liabilityLedgers : []).map((ledger) => ({
-          id: ledger.id,
-          name: formatLiabilityLabel(ledger),
-        }));
-        nextPaidThrough = (Array.isArray(cashBankLedgers) ? cashBankLedgers : []).map((ledger) => ({
-          id: ledger.id,
-          name: formatCashBankLedgerLabel(ledger),
-        }));
-        optionsLoaded = true;
+        setExpenseForOptions(
+          (Array.isArray(liabilityLedgers) ? liabilityLedgers : []).map((ledger) => ({
+            id: ledger.id,
+            name: formatLiabilityLabel(ledger),
+          }))
+        );
+        setPaidThroughOptions(
+          (Array.isArray(cashBankLedgers) ? cashBankLedgers : []).map((ledger) => ({
+            id: ledger.id,
+            name: formatCashBankLedgerLabel(ledger),
+          }))
+        );
       } catch {
         if (!cancelled) {
           toast({ variant: "destructive", title: "Failed to load spot expense options" });
-        }
-      }
-      if (cancelled) return;
-      if (!viewMode) {
-        if (optionsLoaded) {
-          setCategories(nextCategories);
-          setExpenseForOptions(nextExpenseFor);
-          setPaidThroughOptions(nextPaidThrough);
-        }
-        return;
-      }
-      try {
-        const loaded = await getSpotExpense(spotExpenseId);
-        if (cancelled) return;
-        const record = loaded?.data ?? {};
-        const categoryId = record.categoryId != null ? String(record.categoryId) : "";
-        const expenseForLedgerId = record.expenseForLedgerId != null ? String(record.expenseForLedgerId) : "";
-        const paidThroughLedgerId = record.paidThroughLedgerId != null ? String(record.paidThroughLedgerId) : "";
-        setCategories(withSavedOption(nextCategories, categoryId, record.category?.name));
-        setExpenseForOptions(
-          withSavedOption(nextExpenseFor, expenseForLedgerId, formatLiabilityLabel(record.expenseForLedger))
-        );
-        setPaidThroughOptions(
-          withSavedOption(nextPaidThrough, paidThroughLedgerId, formatLiabilityLabel(record.paidThroughLedger))
-        );
-        setForm({
-          amount: record.amount != null && record.amount !== "" ? String(record.amount) : "",
-          categoryId,
-          expenseForLedgerId,
-          paidThroughLedgerId,
-          notes: record.notes ?? "",
-        });
-        const previews = await attachmentPreviews(record.attachments);
-        if (cancelled) {
-          revokeAll(previews);
-          return;
-        }
-        setSavedPreviews(previews);
-      } catch {
-        if (!cancelled) {
-          setCategories(nextCategories);
-          setExpenseForOptions(nextExpenseFor);
-          setPaidThroughOptions(nextPaidThrough);
-          toast({ variant: "destructive", title: "Failed to load spot expense" });
         }
       }
     })();
@@ -204,18 +144,30 @@ export default function SpotExpenseDialog({ open, onOpenChange, onSaved, spotExp
     return () => {
       cancelled = true;
     };
-  }, [open, spotExpenseId, viewMode]);
+  }, [open, toast]);
 
   const amountValue = Math.round(parseFloat(form.amount) * 100) / 100;
   const canSave = useMemo(
     () =>
       Number.isFinite(amountValue) &&
       amountValue > 0 &&
+      Boolean(form.liabilityLedgerId) &&
       Boolean(form.categoryId) &&
-      Boolean(form.expenseForLedgerId) &&
-      Boolean(form.paidThroughLedgerId) &&
-      savedPreviews.length === 0,
-    [amountValue, form.categoryId, form.expenseForLedgerId, form.paidThroughLedgerId, savedPreviews.length]
+      Boolean(form.expenseDate) &&
+      Boolean(form.description.trim()) &&
+      Boolean(form.paymentDate) &&
+      Boolean(form.paymentMethod) &&
+      Boolean(form.bankLedgerId),
+    [
+      amountValue,
+      form.liabilityLedgerId,
+      form.categoryId,
+      form.expenseDate,
+      form.description,
+      form.paymentDate,
+      form.paymentMethod,
+      form.bankLedgerId,
+    ]
   );
 
   const addFiles = (fileList) => {
@@ -238,35 +190,36 @@ export default function SpotExpenseDialog({ open, onOpenChange, onSaved, spotExp
   };
 
   const handleSave = async () => {
-    if (viewMode) return;
     if (!canSave) {
       toast({
         variant: "destructive",
-        title: "Amount, Category, Expense for, and Paid through are required",
+        title: "Complete the required Mark and Pay fields",
       });
+      return;
+    }
+    if (form.dueDate && form.expenseDate && form.expenseDate > form.dueDate) {
+      toast({ variant: "destructive", title: "Bill date cannot be after due date" });
       return;
     }
     setSaving(true);
     try {
-      const created = await createSpotExpense({
+      await createSpotExpense({
         amount: amountValue,
         categoryId: parseInt(form.categoryId, 10),
-        expenseForLedgerId: parseInt(form.expenseForLedgerId, 10),
-        paidThroughLedgerId: parseInt(form.paidThroughLedgerId, 10),
+        expenseForLedgerId: parseInt(form.liabilityLedgerId, 10),
+        paidThroughLedgerId: parseInt(form.bankLedgerId, 10),
+        description: form.description.trim(),
+        expenseDate: form.expenseDate,
+        dueDate: form.dueDate,
+        referenceNo: form.referenceNo,
         notes: form.notes,
+        paymentDate: form.paymentDate,
+        paymentMethod: form.paymentMethod,
         files: localFiles.map((item) => item.file),
       });
       onSaved?.();
-      const id = created?.data?.id;
-      const loaded = id ? await getSpotExpense(id) : created;
-      const attachments = loaded?.data?.attachments || created?.data?.attachments || [];
-      const previews = await attachmentPreviews(attachments);
-      setSavedPreviews(previews);
-      setLocalFiles((current) => {
-        revokeAll(current);
-        return [];
-      });
       toast({ title: "Spot expense saved" });
+      onOpenChange(false);
     } catch (error) {
       toast({ variant: "destructive", title: error?.message || "Failed to save spot expense" });
     } finally {
@@ -276,94 +229,159 @@ export default function SpotExpenseDialog({ open, onOpenChange, onSaved, spotExp
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="w-[calc(100vw-0.75rem)] sm:w-[92vw] max-w-5xl max-h-[92dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Spot Expenses</DialogTitle>
         </DialogHeader>
-        <div className="space-y-3 py-2" data-testid="spot-expense-form" data-mode={viewMode ? "view" : "create"}>
-          <div className="space-y-1">
-            <Label>
-              Amount (₹) <span className="text-red-500">*</span>
-            </Label>
+        <div
+          className="grid gap-4 py-2 md:grid-cols-2"
+          data-testid="spot-expense-form"
+          data-mode="create"
+        >
+          <div className="space-y-3" data-testid="spot-expense-mark-column">
+            <p className="text-sm font-medium">Mark expense</p>
+            <div className="space-y-1">
+              <Label>
+                Expense for <span className="text-red-500">*</span>
+              </Label>
+              <FormSelect
+                options={expenseForOptions}
+                value={form.liabilityLedgerId || null}
+                onChange={(value) => set("liabilityLedgerId", value != null ? String(value) : "")}
+                placeholder={expenseForOptions.length ? "Select liability account" : "No liability ledgers"}
+                isSearchable
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>
+                Category <span className="text-red-500">*</span>
+              </Label>
+              <FormSelect
+                options={categories}
+                value={form.categoryId || null}
+                onChange={(value) => set("categoryId", value != null ? String(value) : "")}
+                placeholder={categories.length ? "Select expense category" : "No expense categories"}
+                isSearchable
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>
+                Amount <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                data-testid="spot-expense-amount"
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.amount}
+                onChange={(e) => set("amount", e.target.value)}
+                placeholder="0.00"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>
+                Bill date <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                data-testid="spot-expense-bill-date"
+                type="date"
+                value={form.expenseDate}
+                onChange={(e) => set("expenseDate", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Due date</Label>
+              <Input
+                type="date"
+                value={form.dueDate}
+                onChange={(e) => set("dueDate", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>
+                Description <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                data-testid="spot-expense-description"
+                value={form.description}
+                onChange={(e) => set("description", e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3" data-testid="spot-expense-pay-column">
+            <p className="text-sm font-medium">Pay expense</p>
+            <div className="space-y-1">
+              <Label>
+                Total Payment Amount <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                data-testid="spot-expense-payment-amount"
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.amount}
+                readOnly
+                disabled
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>
+                Payment Date <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                data-testid="spot-expense-payment-date"
+                type="date"
+                value={form.paymentDate}
+                onChange={(e) => set("paymentDate", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>
+                Payment Method <span className="text-red-500">*</span>
+              </Label>
+              <FormSelect
+                options={paymentMethodOptions}
+                value={form.paymentMethod || null}
+                onChange={(value) => set("paymentMethod", value ?? "")}
+                placeholder="Select payment method"
+                isSearchable={false}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>
+                Payment Account <span className="text-red-500">*</span>
+              </Label>
+              <FormSelect
+                options={paidThroughOptions}
+                value={form.bankLedgerId || null}
+                onChange={(value) => set("bankLedgerId", value != null ? String(value) : "")}
+                placeholder={paidThroughOptions.length ? "Cash / Bank account" : "No cash/bank ledgers"}
+                isSearchable
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1 md:col-span-2">
+            <Label>Reference No.</Label>
             <Input
-              data-testid="spot-expense-amount"
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.amount}
-              onChange={(e) => setForm((current) => ({ ...current, amount: e.target.value }))}
-              placeholder="0.00"
-              disabled={fieldsDisabled}
+              data-testid="spot-expense-reference"
+              value={form.referenceNo}
+              onChange={(e) => set("referenceNo", e.target.value)}
             />
           </div>
-
-          <div className="space-y-1">
-            <Label>
-              Category <span className="text-red-500">*</span>
-            </Label>
-            <FormSelect
-              options={categories}
-              value={form.categoryId || null}
-              onChange={(value) =>
-                setForm((current) => ({ ...current, categoryId: value != null ? String(value) : "" }))
-              }
-              placeholder={categories.length ? "Select expense category" : "No expense categories"}
-              isSearchable
-              disabled={fieldsDisabled}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label>
-              Expense for <span className="text-red-500">*</span>
-            </Label>
-            <FormSelect
-              options={expenseForOptions}
-              value={form.expenseForLedgerId || null}
-              onChange={(value) =>
-                setForm((current) => ({
-                  ...current,
-                  expenseForLedgerId: value != null ? String(value) : "",
-                }))
-              }
-              placeholder={expenseForOptions.length ? "Select liability account" : "No liability ledgers"}
-              isSearchable
-              disabled={fieldsDisabled}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label>
-              Paid through <span className="text-red-500">*</span>
-            </Label>
-            <FormSelect
-              options={paidThroughOptions}
-              value={form.paidThroughLedgerId || null}
-              onChange={(value) =>
-                setForm((current) => ({
-                  ...current,
-                  paidThroughLedgerId: value != null ? String(value) : "",
-                }))
-              }
-              placeholder={paidThroughOptions.length ? "Cash / Bank account" : "No cash/bank ledgers"}
-              isSearchable
-              disabled={fieldsDisabled}
-            />
-          </div>
-
-          <div className="space-y-1">
+          <div className="space-y-1 md:col-span-2">
             <Label>Notes</Label>
             <Textarea
               data-testid="spot-expense-notes"
               value={form.notes}
-              onChange={(e) => setForm((current) => ({ ...current, notes: e.target.value }))}
+              onChange={(e) => set("notes", e.target.value)}
               rows={2}
               placeholder="Optional notes"
-              disabled={fieldsDisabled}
             />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2 md:col-span-2">
             <Label>Attachments</Label>
             <input
               ref={fileInputRef}
@@ -376,18 +394,15 @@ export default function SpotExpenseDialog({ open, onOpenChange, onSaved, spotExp
                 addFiles(e.target.files);
                 e.target.value = "";
               }}
-              disabled={fieldsDisabled}
             />
-            {!viewMode && savedPreviews.length === 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full gap-2"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload className="h-4 w-4" /> Add files
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full gap-2"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="h-4 w-4" /> Add files
+            </Button>
             {localFiles.length > 0 && (
               <div className="space-y-2" data-testid="spot-expense-local-previews">
                 {localFiles.map((item) => (
@@ -406,25 +421,15 @@ export default function SpotExpenseDialog({ open, onOpenChange, onSaved, spotExp
                 ))}
               </div>
             )}
-            {savedPreviews.length > 0 && (
-              <div className="space-y-2" data-testid="spot-expense-saved-previews">
-                <p className="text-xs text-muted-foreground">Saved files</p>
-                {savedPreviews.map((item) => (
-                  <FilePreview key={item.key} name={item.name} mimeType={item.mimeType} url={item.url} />
-                ))}
-              </div>
-            )}
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {viewMode || savedPreviews.length > 0 ? "Close" : "Cancel"}
+            Cancel
           </Button>
-          {!viewMode && (
-            <Button data-testid="spot-expense-save" onClick={handleSave} disabled={!canSave || saving}>
-              {saving ? "Saving..." : "Save"}
-            </Button>
-          )}
+          <Button data-testid="spot-expense-save" onClick={handleSave} disabled={!canSave || saving}>
+            {saving ? "Saving..." : "Save"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

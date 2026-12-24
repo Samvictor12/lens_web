@@ -21,6 +21,7 @@ export const defaultVendor = {
   gstNumber: "",
   remarks: "",
   activeStatus: true,
+  otherVendor: true,
 };
 
 // Common vendor categories

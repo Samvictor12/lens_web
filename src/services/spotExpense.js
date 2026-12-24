@@ -7,17 +7,43 @@ export const listSpotExpenses = (params = {}) => apiClient("get", BASE, { params
 
 export const getSpotExpense = (id) => apiClient("get", `${BASE}/${id}`);
 
-export async function createSpotExpense({ amount, categoryId, expenseForLedgerId, paidThroughLedgerId, notes, files }) {
-  const formData = new FormData();
-  formData.append("amount", String(amount));
-  formData.append("categoryId", String(categoryId));
-  formData.append("expenseForLedgerId", String(expenseForLedgerId));
-  formData.append("paidThroughLedgerId", String(paidThroughLedgerId));
-  formData.append("notes", notes ?? "");
-  for (const file of files || []) {
+function appendPairFields(formData, payload) {
+  formData.append("amount", String(payload.amount));
+  formData.append("categoryId", String(payload.categoryId));
+  formData.append("expenseForLedgerId", String(payload.expenseForLedgerId));
+  formData.append("liabilityLedgerId", String(payload.expenseForLedgerId));
+  formData.append("paidThroughLedgerId", String(payload.paidThroughLedgerId));
+  formData.append("bankLedgerId", String(payload.paidThroughLedgerId));
+  formData.append("description", payload.description ?? "");
+  formData.append("expenseDate", payload.expenseDate ?? "");
+  formData.append("billDate", payload.expenseDate ?? "");
+  formData.append("dueDate", payload.dueDate ?? "");
+  formData.append("referenceNo", payload.referenceNo ?? "");
+  formData.append("notes", payload.notes ?? "");
+  formData.append("paymentDate", payload.paymentDate ?? "");
+  formData.append("paymentMethod", payload.paymentMethod ?? "");
+  formData.append("paymentAmount", String(payload.amount));
+  formData.append("totalAmount", String(payload.amount));
+  formData.append("paymentReferenceNo", payload.paymentReferenceNo ?? payload.referenceNo ?? "");
+  formData.append("paymentNotes", payload.paymentNotes ?? payload.notes ?? "");
+  for (const file of payload.files || []) {
     formData.append("attachments", file);
   }
+}
+
+export async function createSpotExpense(payload) {
+  const formData = new FormData();
+  appendPairFields(formData, payload);
   const response = await api.post(BASE, formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data;
+}
+
+export async function updateSpotExpense(id, payload) {
+  const formData = new FormData();
+  appendPairFields(formData, payload);
+  const response = await api.put(`${BASE}/${id}`, formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
   return response.data;

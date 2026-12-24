@@ -20,6 +20,7 @@ const mapToBackend = (frontendData) => {
     gstin: frontendData.gstNumber || null,
     notes: frontendData.remarks || null,
     active_status: frontendData.activeStatus !== undefined ? frontendData.activeStatus : true,
+    other_vendor: frontendData.otherVendor !== false,
     createdBy: 1, // TODO: Get from auth context
     updatedBy: 1, // TODO: Get from auth context
   };
@@ -43,6 +44,7 @@ const mapFromBackend = (backendData) => {
     gstNumber: backendData.gstin || "",
     remarks: backendData.notes || "",
     activeStatus: backendData.active_status !== undefined ? backendData.active_status : true,
+    otherVendor: backendData.other_vendor !== false,
     ledgerId: backendData.ledgerId || backendData.ledger?.id || null,
     createdAt: backendData.createdAt,
     updatedAt: backendData.updatedAt,
@@ -189,8 +191,12 @@ export async function deleteVendor(id) {
  * Get vendor dropdown list (for use in other forms)
  * @returns {Promise<Object>} List of vendors for dropdown
  */
-export async function getVendorDropdown() {
-  const response = await apiClient("get", "/vendor-master/dropdown");
+export async function getVendorDropdown({ lensSupplier } = {}) {
+  const params = {};
+  if (lensSupplier) {
+    params.lensSupplier = true;
+  }
+  const response = await apiClient("get", "/vendor-master/dropdown", { params });
   
   return {
     success: response.success,

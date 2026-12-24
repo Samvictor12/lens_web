@@ -480,6 +480,21 @@ export class SaleOrderWorkflowService {
       throw new APIError('Vendor is required to raise PO', 400, 'VENDOR_REQUIRED');
     }
 
+    const vendor = await prisma.vendor.findFirst({
+      where: { id: parsedVendorId, delete_status: false },
+      select: { id: true, other_vendor: true },
+    });
+    if (!vendor) {
+      throw new APIError('Vendor not found', 400, 'VENDOR_NOT_FOUND');
+    }
+    if (vendor.other_vendor) {
+      throw new APIError(
+        'Other Vendors cannot be used on purchase orders',
+        400,
+        'OTHER_VENDOR_NOT_ALLOWED'
+      );
+    }
+
     const shortage = await getSoftShortageForSaleOrder(saleOrderId);
 
     return prisma.$transaction(async (tx) => {

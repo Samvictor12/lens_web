@@ -46,4 +46,18 @@ export class SpotExpenseController {
       next(e);
     }
   }
+
+  async update(req, res, next) {
+    try {
+      const data = await service.update(parseInt(req.params.id, 10), req.body, req.files, req.user.id);
+      res.json({
+        success: true,
+        data: absolutePreviewUrls(data, originOf(req)),
+        message: 'Spot expense updated',
+      });
+    } catch (e) {
+      removeUploaded(req.files);
+      next(e);
+    }
+  }
 }

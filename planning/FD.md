@@ -9,14 +9,14 @@ sections:
   - {id: FD-2.5, title: "Inventory Audit and dashboard operator flow", line: 62, end: 70}
   - {id: FD-2.6, title: "Operations home operator flow", line: 72, end: 82}
   - {id: FD-2.7, title: "Sale order price and edit", line: 83, end: 91}
-  - {id: FD-2.8, title: "Spot expenses", line: 93, end: 103}
+  - {id: FD-2.8, title: "Spot expenses", line: 93, end: 104}
 ---
 
 # Flow Document
 
 ## FD-1.1 Primary operator journey
 
-Lab ERP path: Sale Order → Production/QC → Dispatch → Billing → Customer Payment → Ledger. Procurement: PO → Inward → Vendor Invoice → Vendor Payment.
+Lab ERP path: Sale Order → Production/QC → Dispatch → Billing → Customer Payment → Ledger. Procurement: PO → Inward → Vendor Invoice → Vendor Payment. Vendor Master **Other Vendor** is checked by default; uncheck to mark a Lens Supplier. PO and Raise PO vendor pickers list only Lens Suppliers.
 
 ## FD-2.1 Billing and invoicing operator flow
 
@@ -92,12 +92,13 @@ Legacy deep-link `/accounts/customer-payments?...` should redirect or open the m
 
 ## FD-2.8 Spot expenses
 
-**Status:** shipped (`req-055`, 2026-12-16; header `req-056`; lists `req-057`; view `req-058`).
+**Status:** shipped (`req-055`, 2026-12-16; header `req-056`; lists `req-057`; view `req-058`; create shortcut `req-063`, 2026-12-24; dialog restore `req-064`, 2026-12-25; shared reference and tab edit `req-065`, 2026-12-25; paid amount confirm and payment popup `req-066`, 2026-12-25).
 
 1. Open Vendor Bills & Expenses and select the Expenses tab.
-2. Spot Expenses in that tab header opens the popup, with Mark Expense and Pay Expense Bill. Other tabs do not show it.
-3. Enter Amount, Category, Expense for, and Paid through. Notes and attachments are optional. There is no date field.
-4. Preview each attachment before save. Save stores the record and both journals. Preview stored attachments from the saved record.
-5. Add Expense still records a normal expense.
-6. The Expenses list shows that Category spent by Expense for (Paid, outstanding zero). The Payments list shows that Expense for paid by the cash or bank account.
-7. Click a Spot Expense row on the Expenses list to open the saved form read-only. Attachments can be previewed. There is no save.
+2. Spot Expenses in that tab header opens the create-only form, with Mark Expense and Pay Expense Bill. Other tabs do not show it.
+3. The form is two columns. Mark: Expense for, Category, Amount, Bill date, Due date, Description. Pay: Total Payment Amount locked to Amount, Payment Date, Payment Method, Payment Account. One Reference No. and one Notes apply to both records. Attachments are optional.
+4. Save stores a Spot Expense, a PAID Expense, and a payment voucher numbered `SPE-YYYY-NNNN`, copies the shared Reference No. and Notes onto both sides, and posts both journals.
+5. Add Expense still records a normal expense. Mark Expense and Pay Expense Bill stay as they are.
+6. The Expenses list shows that Category spent by Expense for (Paid, outstanding zero). The Payments list shows that Expense for paid by the cash or bank account, and also lists IEPV expense payments.
+7. Click a Spot Expense or a marked expense on the Expenses tab to open the Mark Expense form. Click a Spot payment or an IEPV payment on the Payments tab to open the Payment form. View is read-only. Edit saves that document and updates the connected ledger transactions. The Spot Expenses create form is not used for view or edit. Vendor Bills and vendor-bill payments have no expense Edit.
+8. Editing a paid, partially paid, or Spot expense and changing Amount asks for confirm. Cancel leaves payment and expense unchanged. Confirm updates the linked payment first, then the expense. Payment on the expense form opens that same payment popup without leaving the Expenses tab, then returns to the expense form.

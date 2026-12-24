@@ -22,6 +22,28 @@ import {
 } from "../utils/poInwardInventory.js";
 import { generateNextPurchaseOrderNumber } from "../utils/orderNumberGenerator.js";
 
+async function assertLensSupplierVendor(vendorId, { currentVendorId } = {}) {
+  if (vendorId == null || vendorId === "") return;
+  const id = parseInt(vendorId, 10);
+  if (!id) return;
+  if (currentVendorId != null && id === parseInt(currentVendorId, 10)) return;
+
+  const vendor = await prisma.vendor.findFirst({
+    where: { id, delete_status: false },
+    select: { id: true, other_vendor: true },
+  });
+  if (!vendor) {
+    throw new APIError("Vendor not found", 400, "VENDOR_NOT_FOUND");
+  }
+  if (vendor.other_vendor) {
+    throw new APIError(
+      "Other Vendors cannot be used on purchase orders",
+      400,
+      "OTHER_VENDOR_NOT_ALLOWED"
+    );
+  }
+}
+
 function istDayStart(dateStr) {
   return new Date(`${dateStr}T00:00:00+05:30`);
 }
@@ -142,6 +164,8 @@ class PurchaseOrderService {
         poData.totalValue = afterDiscount + taxAmount + roundOff;
         poData.lensBulkSelection = bulkProcessing.processedItems;
       }
+
+      await assertLensSupplierVendor(poData.vendorId);
 
       const purchaseOrder = await prisma.purchaseOrder.create({
         data: poData,
@@ -1530,6 +1554,12 @@ class PurchaseOrderService {
         throw new APIError("Purchase order not found", 404, "PO_NOT_FOUND");
       }
 
+      if (updateData.vendorId !== undefined) {
+        await assertLensSupplierVendor(updateData.vendorId, {
+          currentVendorId: existing.vendorId,
+        });
+      }
+
       // reference_id is optional and intentionally not globally unique
 
       // Handle bulk order processing if being updated to bulk or bulk data is modified
@@ -1657,6 +1687,7 @@ class PurchaseOrderService {
         where: {
           active_status: true,
           delete_status: false,
+          other_vendor: false,
         },
         select: {
           id: true,

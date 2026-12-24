@@ -1,10 +1,10 @@
 ﻿---
 v: 1
 sections:
-  - {id: SD-1.1, title: "Database ERD", line: 14, end: 176}
-  - {id: SD-2.1, title: "Invoice and customer payment models", line: 178, end: 183}
-  - {id: SD-2.2, title: "Income and loan records", line: 185, end: 188}
-  - {id: SD-2.3, title: "Spot expense record", line: 190, end: 192}
+  - {id: SD-1.1, title: "Database ERD", line: 14, end: 177}
+  - {id: SD-2.1, title: "Invoice and customer payment models", line: 179, end: 184}
+  - {id: SD-2.2, title: "Income and loan records", line: 186, end: 189}
+  - {id: SD-2.3, title: "Spot expense record", line: 191, end: 194}
 ---
 
 # Lens Web — Database ERD
@@ -136,6 +136,7 @@ Payment }o--o| CustomerPaymentVoucher : "voucherId"
 
 ### 7. Vendor Payment Voucher & Vendor Invoice
 Invoice-first payables (2026-07): `VendorInvoice` / `VendorInvoiceItem` link supplier invoices to POs; `VendorPaymentVoucherItem.vendorInvoiceId` allocates payments. **`cancelledStatus` / `cancelledAt`** on vouchers (2026-07-25). Eligible-PO query excludes POs already on a non-cancelled Vendor Invoice. **GL timing (req-014):** accrual FT posts on Vendor Bill create (`postVendorInvoice`, `ReferenceType.VENDOR_INVOICE`); PO receipt does not post GL; payment closes AP via `postVendorPayment`.
+**Vendor.other_vendor (req-062):** `Boolean NOT NULL DEFAULT true`. Checked/true = Other Vendor; false = Lens Supplier. Existing rows default true. Migration `20261224180000_vendor_other_vendor`. PO create/update and Raise PO reject `other_vendor=true`.
 
 ### 8. Account Groups & Ledger Classification (2026-07-05)
 
@@ -190,4 +191,5 @@ UI: Customer **Credit Note** only; Vendor **Debit Note** only (create of Custome
 ## SD-2.3 Spot expense record
 
 - `SpotExpense` (req-055) — `spotExpenseNumber`, `categoryId`, `amount`, `expenseForLedgerId`, `paidThroughLedgerId`, optional `notes`, `attachments` JSON, `postingDate` (server save day). Two `FinancialTransaction` rows use reference type `SPOT_EXPENSE` and this id. Migration `20261216183000_add_spot_expense`.
+- Pair links (req-063) — optional unique `expenseId` and `paymentVoucherId`. New saves use `SPE-YYYY-NNNN` on SpotExpense, Expense, and voucher. Legacy `SPX-` rows keep their numbers. Migration `20261224235000_spot_expense_pair`.
 

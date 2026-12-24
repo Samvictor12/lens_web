@@ -4,10 +4,10 @@ import { syncAfterPosting } from './ledgerYearBalance.js';
 
 // ── Number generators ────────────────────────────────────────────────────────
 
-async function generateTransactionNumber() {
+async function generateTransactionNumber(dbClient = prisma) {
   const year = new Date().getFullYear();
   const prefix = `TXN-${year}-`;
-  const last = await prisma.financialTransaction.findFirst({
+  const last = await dbClient.financialTransaction.findFirst({
     where: { transactionNumber: { startsWith: prefix } },
     orderBy: { transactionNumber: 'desc' },
   });
@@ -139,7 +139,7 @@ export async function postTransaction(tx, { transactionType, referenceType, refe
     }
   }
 
-  const txnNumber = transactionNumber || await generateTransactionNumber();
+  const txnNumber = transactionNumber || await generateTransactionNumber(tx);
 
   const txn = await tx.financialTransaction.create({
     data: {

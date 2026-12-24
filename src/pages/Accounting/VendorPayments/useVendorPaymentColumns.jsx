@@ -5,7 +5,8 @@ import { PAYMENT_METHOD_LABELS } from "./VendorPayments.constants";
 
 export const useVendorPaymentColumns = (onView, { expandedIds = [], onToggleExpand } = {}) => {
   const isSpot = (p) => p.rowKind === "spot";
-  const hasBreakdown = (p) => !isSpot(p) && p.items?.length > 0;
+  const isExpensePayment = (p) => p.rowKind === "spot" || p.rowKind === "iepv";
+  const hasBreakdown = (p) => !isExpensePayment(p) && p.items?.length > 0;
 
   return [
     {
@@ -42,7 +43,7 @@ export const useVendorPaymentColumns = (onView, { expandedIds = [], onToggleExpa
       header: "Date",
       sortable: true,
       cell: (p) => {
-        const value = isSpot(p) ? p.postingDate : p.paymentDate;
+        const value = isExpensePayment(p) ? (p.paymentDate || p.postingDate) : p.paymentDate;
         return (
           <span className="text-xs">
             {value ? new Date(value).toLocaleDateString("en-IN") : ""}
@@ -56,7 +57,7 @@ export const useVendorPaymentColumns = (onView, { expandedIds = [], onToggleExpa
       sortable: false,
       cell: (p) => (
         <span className="font-medium text-xs">
-          {isSpot(p) ? p.vendorLabel : (p.vendor?.name || "—")}
+          {isExpensePayment(p) ? p.vendorLabel : (p.vendor?.name || "—")}
         </span>
       ),
     },
@@ -67,7 +68,7 @@ export const useVendorPaymentColumns = (onView, { expandedIds = [], onToggleExpa
       cell: (p) =>
         isSpot(p) ? null : (
           <Badge variant="outline" className="text-xs font-normal">
-            {PAYMENT_METHOD_LABELS[p.paymentMethod] || p.paymentMethod}
+            {PAYMENT_METHOD_LABELS[p.paymentMethod] || p.paymentMethod || "—"}
           </Badge>
         ),
     },
@@ -89,7 +90,7 @@ export const useVendorPaymentColumns = (onView, { expandedIds = [], onToggleExpa
       align: "right",
       cell: (p) => (
         <span className="text-xs font-semibold">
-          ₹{parseFloat((isSpot(p) ? p.amount : p.totalAmount) || 0).toLocaleString("en-IN", {
+          ₹{parseFloat((isExpensePayment(p) ? (p.amount ?? p.totalAmount) : p.totalAmount) || 0).toLocaleString("en-IN", {
             minimumFractionDigits: 2,
           })}
         </span>
@@ -100,7 +101,7 @@ export const useVendorPaymentColumns = (onView, { expandedIds = [], onToggleExpa
       header: "Status",
       sortable: false,
       cell: (p) => {
-        if (isSpot(p)) return null;
+        if (isExpensePayment(p)) return null;
         if (p.cancelledStatus) {
           return (
             <Badge
@@ -130,7 +131,7 @@ export const useVendorPaymentColumns = (onView, { expandedIds = [], onToggleExpa
       header: "Vendor Inv.",
       sortable: false,
       cell: (p) =>
-        isSpot(p) ? null : (
+        isExpensePayment(p) ? null : (
           <span className="text-xs text-muted-foreground">{p.vendorInvoiceNo || "—"}</span>
         ),
     },
@@ -138,17 +139,16 @@ export const useVendorPaymentColumns = (onView, { expandedIds = [], onToggleExpa
       accessorKey: "id",
       header: "",
       align: "right",
-      cell: (p) =>
-        isSpot(p) ? null : (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={() => onView(p)}
-          >
-            <Eye className="h-3.5 w-3.5" />
-          </Button>
-        ),
+      cell: (p) => (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7"
+          onClick={() => onView(p)}
+        >
+          <Eye className="h-3.5 w-3.5" />
+        </Button>
+      ),
     },
   ];
 };

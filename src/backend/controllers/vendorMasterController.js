@@ -222,8 +222,12 @@ export class VendorMasterController {
    */
   async getDropdown(req, res, next) {
     try {
-      // Get vendor dropdown list
-      const vendors = await this.vendorMasterService.getVendorDropdown();
+      const lensSupplier =
+        req.query.lensSupplier === 'true' ||
+        req.query.lensSupplier === true ||
+        req.query.otherVendor === 'false' ||
+        req.query.otherVendor === false;
+      const vendors = await this.vendorMasterService.getVendorDropdown({ lensSupplier });
 
       res.json({
         success: true,

@@ -4,6 +4,17 @@
  */
 
 /**
+ * Coerce boolean-like values the same way status flags are accepted.
+ * Returns undefined when the value cannot be interpreted as a boolean.
+ */
+const coerceBoolean = (value) => {
+    if (typeof value === 'boolean') return value;
+    if (value === 'true' || value === '1' || value === 1) return true;
+    if (value === 'false' || value === '0' || value === 0) return false;
+    return undefined;
+};
+
+/**
  * Validate email format
  */
 const isValidEmail = (email) => {
@@ -108,6 +119,10 @@ export const validateCreateVendorMaster = (data) => {
         errors.push({ field: 'active_status', message: 'Active status must be a boolean value' });
     }
 
+    if (data.other_vendor !== undefined && data.other_vendor !== null && coerceBoolean(data.other_vendor) === undefined) {
+        errors.push({ field: 'other_vendor', message: 'Other vendor must be a boolean value' });
+    }
+
     if (data.notes && !isValidLength(data.notes, 0, 1000)) {
         errors.push({ field: 'notes', message: 'Notes must not exceed 1000 characters' });
     }
@@ -129,6 +144,9 @@ export const validateCreateVendorMaster = (data) => {
             gstin: data.gstin?.trim() || null,
             active_status: data.active_status !== undefined ? data.active_status : true, // Default to true
             delete_status: false, // Default to false for new records
+            other_vendor: data.other_vendor === undefined || data.other_vendor === null
+                ? true
+                : coerceBoolean(data.other_vendor),
             notes: data.notes?.trim() || null,
             createdBy: parseInt(data.createdBy)
         } : null
@@ -219,6 +237,10 @@ export const validateUpdateVendorMaster = (data) => {
         errors.push({ field: 'active_status', message: 'Active status must be a boolean value' });
     }
 
+    if (data.other_vendor !== undefined && data.other_vendor !== null && coerceBoolean(data.other_vendor) === undefined) {
+        errors.push({ field: 'other_vendor', message: 'Other vendor must be a boolean value' });
+    }
+
     if (data.notes !== undefined && data.notes && !isValidLength(data.notes, 0, 1000)) {
         errors.push({ field: 'notes', message: 'Notes must not exceed 1000 characters' });
     }
@@ -230,6 +252,10 @@ export const validateUpdateVendorMaster = (data) => {
                 cleanedData[key] = parseInt(data[key]);
             } else if (key === 'businessCategory_id') {
                 cleanedData[key] = data[key] != null ? parseInt(data[key]) : null;
+            } else if (key === 'other_vendor') {
+                if (data[key] !== null) {
+                    cleanedData[key] = coerceBoolean(data[key]);
+                }
             } else if (typeof data[key] === 'string') {
                 cleanedData[key] = data[key].trim();
                 // Set null for empty strings on optional fields

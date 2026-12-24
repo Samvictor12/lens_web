@@ -48,7 +48,7 @@ import accountGroupRoutes from './routes/accountGroup.routes.js';
 import expenseCategoryRoutes from './routes/expenseCategory.routes.js';
 import expenseRoutes from './routes/expenses.routes.js';
 import spotExpenseRoutes from './routes/spotExpense.routes.js';
-import { realignSpotExpenseJournals } from './services/spotExpenseService.js';
+import { realignSpotExpenseJournals, backfillLegacySpotExpensePairs } from './services/spotExpenseService.js';
 import incomeCategoryRoutes from './routes/incomeCategory.routes.js';
 import incomeRoutes from './routes/incomes.routes.js';
 import bankAccountRoutes from './routes/bankAccount.routes.js';
@@ -222,6 +222,12 @@ const server = app.listen(PORT, '0.0.0.0', () => {
       if (count) console.log(`Realigned ${count} spot expense journal${count === 1 ? '' : 's'}`);
     })
     .catch((err) => console.error('Spot expense journal realign failed:', err?.message || err));
+  backfillLegacySpotExpensePairs()
+    .then((count) => {
+      if (count) console.log(`Backfilled ${count} legacy spot expense pair${count === 1 ? '' : 's'}`);
+    })
+    .catch((err) => console.error('Spot expense pair backfill failed:', err?.message || err));
+
 });
 
 initWebSocket(server);

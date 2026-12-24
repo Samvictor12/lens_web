@@ -68,4 +68,9 @@
 | KB-061 | Dashboard day book uses its own date | PRD-4.41, PRD-4.25, DD-2.1, FD-2.4, req-059 |
 | KB-062 | Expense breakup credit accounts grouped by ledger | PRD-4.42, PRD-4.6, DD-2.1, FD-2.4, req-060 |
 | KB-063 | Vendor opening outstanding JSON upload and clear | PRD-4.43, PRD-4.4, DD-2.1, req-061 |
+| KB-064 | Vendor Other Vendor flag and PO Lens-supplier filter | PRD-4.44, DD-1.1, SD-1.1, FD-1.1, req-062 |
+| KB-065 | Spot expense create pair and Expense/Payment view | PRD-4.45, DD-2.1, SD-2.3, FD-2.8, req-063 |
+| KB-066 | Spot expense modal pair | PRD-4.45, DD-2.1, FD-2.8, req-064 |
+| KB-067 | Expense and payment edit journal numbering | PRD-4.46, DD-2.1, FD-2.8, req-065 |
+| KB-068 | Paid expense amount confirm and payment-first save | PRD-4.47, DD-2.1, FD-2.8, req-066 |
 | — | Legacy lessons: `docs/planning-archive/lessons_learned.md` | |

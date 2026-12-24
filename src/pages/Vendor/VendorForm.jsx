@@ -7,6 +7,7 @@ import { FormTextarea } from "@/components/ui/form-textarea";
 import { FormSelect } from "@/components/ui/form-select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import {
   createVendor,
@@ -75,6 +76,7 @@ export default function VendorForm() {
               remarks: vendor.remarks || "",
               activeStatus:
                 vendor.activeStatus !== undefined ? vendor.activeStatus : true,
+              otherVendor: vendor.otherVendor !== false,
             };
             setFormData(vendorData);
             setOriginalData(vendorData);
@@ -486,6 +488,24 @@ export default function VendorForm() {
                   required
                   error={errors.activeStatus}
                 />
+              </div>
+
+              {/* Other Vendor */}
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="otherVendor"
+                  checked={formData.otherVendor !== false}
+                  onCheckedChange={(checked) =>
+                    setFormData((prev) => ({ ...prev, otherVendor: Boolean(checked) }))
+                  }
+                  disabled={isReadOnly}
+                />
+                <label
+                  htmlFor="otherVendor"
+                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                >
+                  Other Vendor
+                </label>
               </div>
 
               {/* Phone & Alternate Phone */}
