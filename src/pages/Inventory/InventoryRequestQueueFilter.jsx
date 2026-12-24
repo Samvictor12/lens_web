@@ -20,6 +20,13 @@ import {
   getLensProductsDropdown,
 } from "@/services/saleOrder";
 
+function formatDateRangeSummary(startDate, endDate) {
+  if (startDate && endDate) return `SO Date: ${startDate} → ${endDate}`;
+  if (startDate) return `SO From: ${startDate}`;
+  if (endDate) return `SO To: ${endDate}`;
+  return "";
+}
+
 export default function InventoryRequestQueueFilter({
   open,
   onOpenChange,
@@ -49,6 +56,12 @@ export default function InventoryRequestQueueFilter({
     loadDropdowns();
   }, []);
 
+  const ignoreSelectPortalEvent = (event) => {
+    if (event?.target?.closest?.(".react-select__menu-portal, .react-select__menu")) {
+      event.preventDefault();
+    }
+  };
+
   return (
     <div className={cn("flex items-center gap-1.5", triggerClassName)}>
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -63,7 +76,11 @@ export default function InventoryRequestQueueFilter({
             )}
           </Button>
         </SheetTrigger>
-        <SheetContent className="w-[calc(100vw-2rem)] sm:max-w-md overflow-y-auto">
+        <SheetContent
+          className="w-[calc(100vw-2rem)] sm:max-w-md overflow-y-auto"
+          onPointerDownOutside={ignoreSelectPortalEvent}
+          onInteractOutside={ignoreSelectPortalEvent}
+        >
           <SheetHeader>
             <SheetTitle>Filter SO Request Queue</SheetTitle>
             <SheetDescription>
@@ -72,13 +89,53 @@ export default function InventoryRequestQueueFilter({
           </SheetHeader>
 
           <div className="space-y-4 py-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="so-start-date-filter" className="text-sm font-medium">
+                  SO Date From
+                </Label>
+                <FormInput
+                  id="so-start-date-filter"
+                  name="startDate"
+                  type="date"
+                  value={filters.startDate || ""}
+                  max={filters.endDate || undefined}
+                  onChange={(e) =>
+                    onFilterChange({ ...filters, startDate: e.target.value || "" })
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="so-end-date-filter" className="text-sm font-medium">
+                  SO Date To
+                </Label>
+                <FormInput
+                  id="so-end-date-filter"
+                  name="endDate"
+                  type="date"
+                  value={filters.endDate || ""}
+                  min={filters.startDate || undefined}
+                  onChange={(e) =>
+                    onFilterChange({ ...filters, endDate: e.target.value || "" })
+                  }
+                />
+              </div>
+            </div>
+
             <div className="space-y-2">
-              <Label htmlFor="customer-filter" className="text-sm font-medium">
+              <Label htmlFor="customerId" className="text-sm font-medium">
                 Customer
               </Label>
               <FormSelect
+                inputId="customerId"
                 name="customerId"
-                options={[{ id: null, name: "All Customers" }, ...customers]}
+                options={[
+                  { id: null, name: "All Customers" },
+                  ...customers.map((c) => ({
+                    id: c.id,
+                    name: c.label || c.name,
+                  })),
+                ]}
                 value={filters.customerId}
                 onChange={(value) =>
                   onFilterChange({ ...filters, customerId: value })
@@ -89,16 +146,17 @@ export default function InventoryRequestQueueFilter({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="product-filter" className="text-sm font-medium">
+              <Label htmlFor="lensProductId" className="text-sm font-medium">
                 Lens Product
               </Label>
               <FormSelect
+                inputId="lensProductId"
                 name="lensProductId"
                 options={[
                   { id: null, name: "All Products" },
                   ...products.map((p) => ({
                     id: p.id,
-                    name: p.label || p.lens_name,
+                    name: p.label || p.lens_name || p.name,
                   })),
                 ]}
                 value={filters.lensProductId}
@@ -111,12 +169,13 @@ export default function InventoryRequestQueueFilter({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="customer-ref-filter" className="text-sm font-medium">
+              <Label htmlFor="customerRefNo" className="text-sm font-medium">
                 Customer Ref No
               </Label>
               <FormInput
+                id="customerRefNo"
                 name="customerRefNo"
-                value={filters.customerRefNo}
+                value={filters.customerRefNo || ""}
                 onChange={(e) =>
                   onFilterChange({ ...filters, customerRefNo: e.target.value })
                 }
@@ -125,12 +184,13 @@ export default function InventoryRequestQueueFilter({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="order-no-filter" className="text-sm font-medium">
+              <Label htmlFor="orderNo" className="text-sm font-medium">
                 SO Number
               </Label>
               <FormInput
+                id="orderNo"
                 name="orderNo"
-                value={filters.orderNo}
+                value={filters.orderNo || ""}
                 onChange={(e) =>
                   onFilterChange({ ...filters, orderNo: e.target.value })
                 }
@@ -145,7 +205,7 @@ export default function InventoryRequestQueueFilter({
               <FormInput
                 id="po-number-filter"
                 name="poNumber"
-                value={filters.poNumber}
+                value={filters.poNumber || ""}
                 onChange={(e) =>
                   onFilterChange({ ...filters, poNumber: e.target.value })
                 }
@@ -167,3 +227,4 @@ export default function InventoryRequestQueueFilter({
     </div>
   );
 }
+export { formatDateRangeSummary };

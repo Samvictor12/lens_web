@@ -10,7 +10,43 @@ export const soRequestQueueFilters = {
   customerRefNo: "",
   orderNo: "",
   poNumber: "",
+  startDate: "",
+  endDate: "",
 };
+
+/** Whether any filter inside the SO Request Queue drawer is set. */
+export function hasActiveSoQueueDrawerFilters(filters = {}) {
+  return Boolean(
+    filters.customerId != null ||
+      filters.lensProductId != null ||
+      filters.customerRefNo?.trim() ||
+      filters.orderNo?.trim() ||
+      filters.poNumber?.trim() ||
+      filters.startDate ||
+      filters.endDate
+  );
+}
+
+/** Count active SO Request Queue filters across top bar and drawer. */
+export function countActiveSoQueueFilters({
+  search = "",
+  groupBy = null,
+  selectedStatuses = INVENTORY_QUEUE_STATUSES,
+  filters = soRequestQueueFilters,
+} = {}) {
+  return [
+    Boolean(search.trim()),
+    Boolean(groupBy),
+    !areAllSoQueueStatusesSelected(selectedStatuses),
+    filters.customerId != null,
+    filters.lensProductId != null,
+    Boolean(filters.customerRefNo?.trim()),
+    Boolean(filters.orderNo?.trim()),
+    Boolean(filters.poNumber?.trim()),
+    Boolean(filters.startDate),
+    Boolean(filters.endDate),
+  ].filter(Boolean).length;
+}
 
 export const INVENTORY_QUEUE_STATUS_OPTIONS = INVENTORY_QUEUE_STATUSES.map((status) => ({
   value: status,

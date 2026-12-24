@@ -138,8 +138,88 @@ export function formatInvoiceGoodsDescription(o) {
   return eyes ? `${line1}<br/><span class="desc-specs">${escapeHtml(eyes)}</span>` : line1;
 }
 
-export const INVOICE_ROWS_PER_PAGE = 20;
-export const INVOICE_FIRST_PAGE_WITH_TOTALS_MAX_ROWS = 15;
+export const INVOICE_ROWS_PER_PAGE = 25;
+export const INVOICE_ROW_LINE_HEIGHT_PX = 12;
+export const INVOICE_ROW_VERTICAL_PADDING_PX = 6; // 2.5px top + 2.5px bottom + 1px border
+export const INVOICE_DEFAULT_ROW_HEIGHT_PX = 30;
+export const INVOICE_SHEET_USABLE_HEIGHT_PX = 1058; // 296.5mm - 12mm padding - 16px safety buffer
+
+function estimateWrappedLines(text, maxCharsPerLine) {
+  const clean = String(text || "").trim();
+  if (!clean) return 1;
+  return Math.max(1, Math.ceil(clean.length / maxCharsPerLine));
+}
+
+/** Estimate rendered row height in px from actual lens/coating, [R]/[L] specs, SO No, and Ref. */
+export function estimateInvoiceRowHeight(order) {
+  if (!order || typeof order !== "object") return INVOICE_DEFAULT_ROW_HEIGHT_PX;
+
+  const product = order.lensProduct || {};
+  const name = product.lens_name || "Lens";
+  const coating = order.coating?.name || "";
+  const titleLine = coating ? `${name} · ${coating}` : name;
+
+  const r = formatEyeSpecs("right", order);
+  const l = formatEyeSpecs("left", order);
+  const specsLine = [r ? `[R] ${r}` : null, l ? `[L] ${l}` : null]
+    .filter(Boolean)
+    .join(" ");
+
+  const descLines =
+    estimateWrappedLines(titleLine, 56) +
+    (specsLine ? estimateWrappedLines(specsLine, 84) : 0);
+  const soLines = estimateWrappedLines(dash(order.orderNo), 16);
+  const refText = dash(
+    formatCustomerRefMrd(order.customerRefNo, order.mrdRefNo) || order.customerRefNo
+  );
+  const refLines = estimateWrappedLines(refText, 12);
+
+  const totalLines = Math.max(descLines, soLines, refLines);
+  const extraWrapSafety = totalLines > 2 ? (totalLines - 2) * 1.5 : 0;
+  return (
+    totalLines * INVOICE_ROW_LINE_HEIGHT_PX +
+    INVOICE_ROW_VERTICAL_PADDING_PX +
+    extraWrapSafety
+  );
+}
+
+/** Estimate fixed top/bottom chrome heights on Page 1 vs continuation sheets. */
+export function estimateInvoicePageMetrics({
+  company = {},
+  customer = {},
+  sellerAddress = "",
+  buyerAddress = "",
+  tintingShown = 0,
+  eyeExtrasShown = 0,
+} = {}) {
+  const sellerAddrLines = estimateWrappedLines(sellerAddress || "—", 52);
+  const headerLeftH = (company.tagline ? 76 : 64) + Math.max(0, sellerAddrLines - 1) * 13;
+  const headerBlockH = Math.max(headerLeftH, 84) + 13;
+
+  const buyerAddrLines = estimateWrappedLines(buyerAddress || "—", 46);
+  const buyerPartyLines =
+    3 +
+    (customer.shopname && customer.name ? 1 : 0) +
+    (customer.phone ? 1 : 0) +
+    buyerAddrLines;
+  const partyRows = Math.max(5, buyerPartyLines);
+  const partiesBlockH = 16 + partyRows * 13.5 + 18;
+  const shipBlockH = 30;
+
+  const totalRowsCount =
+    8 + (tintingShown > 0 ? 1 : 0) + (eyeExtrasShown > 0 ? 1 : 0);
+  const totalsH = 10 + (totalRowsCount - 1) * 18.5 + 26 + 6;
+  const summaryFooterPx = totalsH + 32 + 30 + 62;
+
+  return {
+    usableHeightPx: INVOICE_SHEET_USABLE_HEIGHT_PX,
+    firstPageHeaderPx: headerBlockH + partiesBlockH + shipBlockH,
+    contPageHeaderPx: 32,
+    tableHeadPx: 36,
+    contFooterPx: 24,
+    summaryFooterPx,
+  };
+}
 
 export function chunkArray(items, size) {
   if (!items.length) return [[]];
@@ -150,19 +230,74 @@ export function chunkArray(items, size) {
   return pages;
 }
 
-export function paginateInvoiceRows(
-  items,
-  perPage = INVOICE_ROWS_PER_PAGE,
-  firstPageWithTotalsMax = INVOICE_FIRST_PAGE_WITH_TOTALS_MAX_ROWS,
-) {
+/**
+ * Dynamically pack invoice rows across A4 sheets by remaining vertical capacity:
+ * - If remaining rows + Summary Footer fit on the current sheet, finish on it.
+ * - Otherwise pack as many rows as fit without Summary Footer (keeping >= 1 row for next sheet).
+ */
+export function paginateInvoiceRows(items, metrics = {}) {
   if (!items.length) return [[]];
-  if (items.length <= firstPageWithTotalsMax) return [items];
-  // Full page-1 header plus totals/bank/signature blocks exceed 1 A4 page above 15 rows;
-  // split 16..20 across two sheets so Totals land cleanly on sheet 2 without clipping.
-  if (items.length <= perPage) {
-    return [items.slice(0, firstPageWithTotalsMax), items.slice(firstPageWithTotalsMax)];
+
+  const {
+    usableHeightPx = INVOICE_SHEET_USABLE_HEIGHT_PX,
+    firstPageHeaderPx = 240,
+    contPageHeaderPx = 32,
+    tableHeadPx = 36,
+    contFooterPx = 24,
+    summaryFooterPx = 296,
+    rowHeights = null,
+  } = metrics;
+
+  const heights = items.map((item, idx) => {
+    if (Array.isArray(rowHeights) && Number.isFinite(rowHeights[idx])) {
+      return Math.max(18, rowHeights[idx]);
+    }
+    return estimateInvoiceRowHeight(item);
+  });
+
+  const suffixSum = new Array(heights.length + 1).fill(0);
+  for (let i = heights.length - 1; i >= 0; i -= 1) {
+    suffixSum[i] = suffixSum[i + 1] + heights[i];
   }
-  return chunkArray(items, perPage);
+
+  const pages = [];
+  let cursor = 0;
+
+  while (cursor < items.length) {
+    const isFirst = pages.length === 0;
+    const headerPx = isFirst ? firstPageHeaderPx : contPageHeaderPx;
+    const lastPageRowBudget = Math.max(
+      120,
+      usableHeightPx - headerPx - tableHeadPx - summaryFooterPx
+    );
+    const nonLastRowBudget = Math.max(
+      180,
+      usableHeightPx - headerPx - tableHeadPx - contFooterPx
+    );
+
+    if (suffixSum[cursor] <= lastPageRowBudget) {
+      pages.push(items.slice(cursor));
+      break;
+    }
+
+    let usedPx = 0;
+    let count = 0;
+    const maxNonLastCount = items.length - cursor - 1;
+    while (count < maxNonLastCount) {
+      const nextH = heights[cursor + count];
+      if (count > 0 && usedPx + nextH > nonLastRowBudget) break;
+      usedPx += nextH;
+      count += 1;
+    }
+    if (count === 0) {
+      count = maxNonLastCount >= 1 ? 1 : items.length - cursor;
+    }
+
+    pages.push(items.slice(cursor, cursor + count));
+    cursor += count;
+  }
+
+  return pages;
 }
 
 export function formatGoodsDescriptionPlain(o) {
@@ -399,7 +534,16 @@ export function buildInvoiceHtml(invoice, companyOverride) {
     : "";
 
   const buyerDisplayName = escapeHtml(dash(customer.shopname || customer.name));
-  const rowPages = paginateInvoiceRows(orderRows);
+  const pageMetrics = estimateInvoicePageMetrics({
+    company,
+    customer,
+    sellerAddress,
+    buyerAddress,
+    tintingShown,
+    eyeExtrasShown,
+  });
+  const rowHeights = orders.map((o) => estimateInvoiceRowHeight(o));
+  const rowPages = paginateInvoiceRows(orderRows, { ...pageMetrics, rowHeights });
   const totalPages = rowPages.length;
 
   const renderItemsTable = (rowsHtml) => `
@@ -407,13 +551,13 @@ export function buildInvoiceHtml(invoice, companyOverride) {
       <thead>
         <tr>
           <th class="c" style="width:3%">#</th>
-          <th style="width:12%">SO No</th>
-          <th style="width:11%">Cust Ref / MRD</th>
-          <th style="width:44%">Description of Goods</th>
-          <th class="r" style="width:7.5%">Rate</th>
-          <th class="r" style="width:6.5%">Addl.</th>
-          <th class="r" style="width:6.5%">Disc.</th>
-          <th class="r" style="width:9.5%">Billable Amt</th>
+          <th style="width:11.5%">SO No</th>
+          <th style="width:10%">Cust Ref / MRD</th>
+          <th style="width:46.5%">Description of Goods</th>
+          <th class="r" style="width:7%">Rate</th>
+          <th class="r" style="width:6%">Addl.</th>
+          <th class="r" style="width:6%">Disc.</th>
+          <th class="r" style="width:10%">Billable Amt</th>
         </tr>
       </thead>
       <tbody>
@@ -525,7 +669,7 @@ export function buildInvoiceHtml(invoice, companyOverride) {
       </div>
     </footer>`;
 
-  // Paginated A4 tax invoice sheets (up to 20 rows per sheet; 16-20 split 15 + remainder so full header + totals never clip)
+  // Paginated A4 tax invoice sheets (filled dynamically from row descriptions & sheet capacity)
   const sheetsHtml = rowPages
     .map((pageRows, pageIdx) => {
       const pageNum = pageIdx + 1;
@@ -561,7 +705,7 @@ export function buildInvoiceHtml(invoice, companyOverride) {
       html { height: 100%; }
       body {
         font-family: "Segoe UI", Arial, sans-serif;
-        font-size: 10.5px;
+        font-size: 11.5px;
         color: #0f172a;
         line-height: 1.25;
         background: #cbd5e1;
@@ -588,7 +732,7 @@ export function buildInvoiceHtml(invoice, companyOverride) {
         min-height: 0;
         display: flex;
         flex-direction: column;
-        padding: 7mm 9mm;
+        padding: 6mm 8mm;
       }
       .header {
         display: flex;
@@ -609,17 +753,17 @@ export function buildInvoiceHtml(invoice, companyOverride) {
         margin-bottom: 7px;
         flex-shrink: 0;
       }
-      .cont-company { font-size: 12.5px; font-weight: 700; margin-right: 8px; }
+      .cont-company { font-size: 13.5px; font-weight: 700; margin-right: 8px; }
       .cont-badge {
-        font-size: 9.5px; font-weight: 700; letter-spacing: .06em;
+        font-size: 10.5px; font-weight: 700; letter-spacing: .06em;
         color: #0f766e; text-transform: uppercase;
       }
-      .cont-meta { display: flex; gap: 10px; font-size: 9.5px; }
+      .cont-meta { display: flex; gap: 10px; font-size: 10.5px; }
       .brand { display: flex; gap: 8px; align-items: flex-start; max-width: 60%; }
       .logo { max-height: 40px; max-width: 64px; object-fit: contain; }
-      .company-name { font-size: 15px; font-weight: 700; letter-spacing: .02em; }
-      .tagline { font-size: 9px; color: #64748b; margin-top: 1px; }
-      .muted { color: #475569; font-size: 9.5px; line-height: 1.25; margin-top: 1px; }
+      .company-name { font-size: 16px; font-weight: 700; letter-spacing: .02em; }
+      .tagline { font-size: 10px; color: #64748b; margin-top: 1px; }
+      .muted { color: #475569; font-size: 10.5px; line-height: 1.25; margin-top: 1px; }
       .inv-head {
         display: flex;
         flex-direction: column;
@@ -629,7 +773,7 @@ export function buildInvoiceHtml(invoice, companyOverride) {
         flex-shrink: 0;
       }
       .doc-title {
-        font-size: 14px; font-weight: 800; letter-spacing: .08em;
+        font-size: 15px; font-weight: 800; letter-spacing: .08em;
         color: #0f766e; margin-bottom: 4px;
       }
       .inv-meta {
@@ -637,7 +781,7 @@ export function buildInvoiceHtml(invoice, companyOverride) {
         flex-direction: column;
         gap: 2px;
         width: 100%;
-        font-size: 10px;
+        font-size: 11px;
       }
       .inv-meta > div {
         display: flex;
@@ -648,11 +792,11 @@ export function buildInvoiceHtml(invoice, companyOverride) {
       }
       .inv-meta .lbl {
         text-align: left;
-        font-size: 8px; text-transform: uppercase; letter-spacing: .04em;
+        font-size: 9px; text-transform: uppercase; letter-spacing: .04em;
         color: #64748b; margin-right: 0;
       }
       .lbl {
-        color: #64748b; font-size: 8px; text-transform: uppercase;
+        color: #64748b; font-size: 9px; text-transform: uppercase;
         letter-spacing: .04em; margin-right: 4px;
       }
       .parties {
@@ -670,17 +814,17 @@ export function buildInvoiceHtml(invoice, companyOverride) {
         line-height: 1.3;
       }
       .party-title {
-        font-size: 8px; font-weight: 700; text-transform: uppercase;
+        font-size: 9px; font-weight: 700; text-transform: uppercase;
         letter-spacing: .06em; color: #64748b; margin-bottom: 2px;
       }
-      .party-name { font-size: 11.5px; font-weight: 700; margin-bottom: 1px; }
+      .party-name { font-size: 12.5px; font-weight: 700; margin-bottom: 1px; }
       .ship-row {
         display: flex; gap: 14px;
         border: 1px solid #e2e8f0;
         border-radius: 4px;
         padding: 4px 8px;
         margin-bottom: 6px;
-        font-size: 10px;
+        font-size: 11px;
         flex-shrink: 0;
       }
       .ship-row > div { flex: 1; }
@@ -688,21 +832,21 @@ export function buildInvoiceHtml(invoice, companyOverride) {
         width: 100%;
         table-layout: fixed;
         border-collapse: collapse;
-        margin-bottom: 6px;
+        margin-bottom: 5px;
       }
       table.items th, table.items td {
         border: 1px solid #cbd5e1;
-        padding: 3px 4px;
+        padding: 2.5px 4px;
         vertical-align: top;
-        font-size: 9.5px;
-        line-height: 1.22;
+        font-size: 10.5px;
+        line-height: 1.2;
         overflow-wrap: break-word;
       }
       table.items th {
         background: #fff;
-        font-size: 8.5px;
+        font-size: 9.5px;
         line-height: 1.15;
-        padding: 4px 4px;
+        padding: 3.5px 4px;
         text-transform: uppercase;
         letter-spacing: .03em;
         text-align: left;
@@ -711,7 +855,7 @@ export function buildInvoiceHtml(invoice, companyOverride) {
       table.items th.c, table.items td.c { text-align: center; }
       table.items th.r, table.items td.r { text-align: right; }
       table.items td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
-      table.items td.desc { font-size: 9px; line-height: 1.2; letter-spacing: -0.01em; }
+      table.items td.desc { font-size: 10px; line-height: 1.2; letter-spacing: -0.015em; }
       table.items td.desc .desc-main { font-weight: 600; }
       table.items td.desc .desc-coat { color: #334155; }
       table.items td.desc .desc-specs { color: #475569; }
@@ -722,17 +866,17 @@ export function buildInvoiceHtml(invoice, companyOverride) {
         margin-bottom: 6px; flex-shrink: 0;
       }
       .charges { flex: 1; }
-      .words { padding: 3px 0; line-height: 1.3; font-size: 10px; }
+      .words { padding: 3px 0; line-height: 1.3; font-size: 11px; }
       .totals {
-        width: 205px; flex-shrink: 0;
+        width: 215px; flex-shrink: 0;
         border: 1px solid #e2e8f0;
         border-radius: 4px;
         padding: 2px 0;
-        font-size: 10.5px;
+        font-size: 11.5px;
       }
       .t-row { display: flex; justify-content: space-between; padding: 2px 8px; line-height: 1.25; }
       .t-row.net {
-        font-weight: 700; font-size: 11.5px;
+        font-weight: 700; font-size: 12.5px;
         border-top: 1px solid #94a3b8;
         margin-top: 2px; padding-top: 4px; padding-bottom: 4px;
       }
@@ -742,11 +886,11 @@ export function buildInvoiceHtml(invoice, companyOverride) {
         border-radius: 4px;
         padding: 5px 8px;
         margin-bottom: 5px;
-        font-size: 9.5px;
+        font-size: 10.5px;
         flex-shrink: 0;
       }
       .decl {
-        font-size: 8.5px; color: #475569; line-height: 1.3;
+        font-size: 9.5px; color: #475569; line-height: 1.3;
         margin-bottom: 5px; flex-shrink: 0;
       }
       .footer {
@@ -755,20 +899,20 @@ export function buildInvoiceHtml(invoice, companyOverride) {
       }
       .cont-footer {
         display: flex; justify-content: space-between; align-items: center;
-        margin-top: auto; padding-top: 6px; border-top: 1px dashed #cbd5e1;
+        margin-top: auto; padding-top: 5px; border-top: 1px dashed #cbd5e1;
         flex-shrink: 0;
       }
-      .cont-next { font-size: 9px; font-weight: 600; color: #475569; }
-      .print-meta { font-size: 8px; color: #94a3b8; }
+      .cont-next { font-size: 10px; font-weight: 600; color: #475569; }
+      .print-meta { font-size: 9px; color: #94a3b8; }
       .sign { width: 165px; text-align: center; }
-      .sign-line { font-size: 9px; margin-bottom: 2px; }
+      .sign-line { font-size: 10px; margin-bottom: 2px; }
       .sign-box {
         border-bottom: 1px solid #94a3b8;
-        height: 30px;
+        height: 28px;
         margin-bottom: 2px;
       }
       .sign-caption {
-        font-size: 8px; font-weight: 700;
+        font-size: 9px; font-weight: 700;
         text-transform: uppercase; letter-spacing: .04em;
       }
       @media print {

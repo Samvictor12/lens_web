@@ -32,7 +32,10 @@ export {
   batchGetIssueEyeReadiness,
 };
 import { assertFreeLensApprovedForFulfillment } from '../utils/freeLensApproval.js';
-import { buildSaleOrderTextSearchOr } from '../utils/saleOrderSearch.js';
+import {
+  buildSaleOrderTextSearchOr,
+  buildOrderDateRange,
+} from '../utils/saleOrderSearch.js';
 import { resolveAutoInwardLocationAndBin } from '../utils/autoInwardBin.js';
 import { resolveBilledPoUnitPrice, sourceLedgerFields } from './inventoryUnitCostLedger.js';
 import { generateNextPurchaseOrderNumber } from '../utils/orderNumberGenerator.js';
@@ -300,6 +303,8 @@ export class SaleOrderWorkflowService {
     customerRefNo,
     orderNo,
     poNumber,
+    startDate,
+    endDate,
     statuses,
     procurementType,
     includeAlternateStock = false,
@@ -333,12 +338,14 @@ export class SaleOrderWorkflowService {
       where.procurementType = procurementType;
     }
 
-    if (customerId) {
-      where.customerId = parseInt(customerId, 10);
+    const parsedCustomerId = parseInt(customerId, 10);
+    if (!Number.isNaN(parsedCustomerId) && parsedCustomerId > 0) {
+      where.customerId = parsedCustomerId;
     }
 
-    if (lensProductId) {
-      where.lens_id = parseInt(lensProductId, 10);
+    const parsedLensProductId = parseInt(lensProductId, 10);
+    if (!Number.isNaN(parsedLensProductId) && parsedLensProductId > 0) {
+      where.lens_id = parsedLensProductId;
     }
 
     if (customerRefNo?.trim()) {
@@ -349,6 +356,11 @@ export class SaleOrderWorkflowService {
       where.orderNo = { contains: orderNo.trim(), mode: 'insensitive' };
     }
 
+    const orderDateRange = buildOrderDateRange(startDate, endDate);
+    if (orderDateRange) {
+      where.orderDate = orderDateRange;
+    }
+
     const andConditions = [];
     const poFilterWhere = buildPoNumberMatchWhere(poNumber);
     if (poFilterWhere) {
@@ -357,12 +369,11 @@ export class SaleOrderWorkflowService {
 
     if (search?.trim()) {
       const q = search.trim();
+      const searchTextOr = buildSaleOrderTextSearchOr(q) || [];
       const searchPoWhere = buildPoNumberMatchWhere(q);
       andConditions.push({
         OR: [
-          { orderNo: { contains: q, mode: 'insensitive' } },
-          { customerRefNo: { contains: q, mode: 'insensitive' } },
-          { customer: { name: { contains: q, mode: 'insensitive' } } },
+          ...searchTextOr,
           ...(searchPoWhere ? searchPoWhere.OR : []),
         ],
       });
